@@ -566,6 +566,13 @@ function beginDeployment() {
 }
 function startBattle() {
     if ((S.phase !== 'shop' && S.phase !== 'deploy') || mergePending) return;
+    // First round has no survivors. Later rounds only reset newly deployed pieces.
+    // Reassert this invariant at the actual battle boundary, before any simulation step.
+    for (const u of allBoard()) {
+        if (S.round === 1 || u.deployedRound === S.round) {
+            u.readyAtMs = initialReadyAtMs(u);
+        }
+    }
     S.phase = 'battle';
     S.roundStartTick = S.tick;
     S.fx = [];

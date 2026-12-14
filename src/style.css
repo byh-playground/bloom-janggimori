@@ -1430,10 +1430,6 @@ canvas {
     border-radius: 2px;
     background: var(--c);
 }
-.cd-hud[data-active='false'] .cd-fill {
-    width: 100%;
-    opacity: 0.85;
-}
 .cd-hud[data-active='false'] .cd-value {
     color: #95a6a0;
 }

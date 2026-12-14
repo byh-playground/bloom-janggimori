@@ -95,6 +95,8 @@ try {
     assert.equal(initialCharge.filter((u) => u.type === 'k').length, 2);
     assert.ok(initialCharge.every((u) => u.progress === 0 && !u.ready));
     assert.ok(initialCharge.every((u) => u.remainingMs === u.durationMs));
+    const emptyHudWidth = await page.locator('#hud-action-fill').evaluate((el) => el.style.width);
+    assert.equal(emptyHudWidth, '0%');
     assert.ok(secret.hidden > 0);
     assert.equal(secret.visible, 0);
     assert.equal(secret.occupied, 0);
@@ -171,14 +173,15 @@ try {
         let s = g.state;
         const rook = g.unit('r', 0);
         const enemy = g.unit('p', 1, 1, 4, 4);
-        enemy.readyAtMs = 0;
         s.units = [g.king(0), g.king(1), rook, enemy];
         if (!g.place(rook, 4, 5)) throw Error('New rook placement blocked');
         const before = g.cdState(rook);
         g.startBattle();
-        for (let i = 0; i < 8; i++) g.step();
-        const exposed = { hp: rook.hp, act: rook.act, progress: g.cdState(rook).progress };
+        const allInitiallyEmpty = g.visibleBoard().every((u) => g.cdState(u).progress === 0);
+        while (s.timeMs < 1450) g.step();
+        const noPrematureAction = g.visibleBoard().every((u) => !u.act);
         while (s.timeMs < 1750) g.step();
+        const exposed = { hp: rook.hp, act: rook.act, progress: g.cdState(rook).progress };
         const beforeReady = !rook.act && !g.canStart(rook);
         g.step();
         const firstActionMs = rook.act?.startMs;
@@ -187,9 +190,10 @@ try {
         s = g.state;
         const survivor = g.unit('r', 0, 1, 0, 8);
         const bench = g.unit('h', 0);
-        survivor.readyAtMs = 10500;
         s.units = [g.king(0), g.king(1), survivor, bench];
         g.startBattle();
+        // A controlled survivor with 500ms remaining when round one ends.
+        survivor.readyAtMs = 10500;
         while (s.phase === 'battle') g.step();
         const benchCharge = g.cdState(bench);
         const survivingCharge = g.cdState(survivor);
@@ -200,7 +204,18 @@ try {
         const secretCharges = s.units.filter(
             (u) => u.s === 1 && u.deployedRound === s.round && !u.dead && u.x !== null,
         );
+        const preserved = g.visibleBoard().filter((u) => u.deployedRound !== s.round);
+        const deadlines = preserved.map((u) => u.readyAtMs);
+        const aiChargeZero = secretCharges.every((u) => g.cdState(u).progress === 0);
+        g.startBattle();
+        const survivorsPreserved = preserved.every((u, i) => u.readyAtMs === deadlines[i]);
+        const newcomers = g.visibleBoard().filter((u) => u.deployedRound === s.round);
+        const newChargeZero = newcomers.every((u) => g.cdState(u).progress === 0);
         return {
+            allInitiallyEmpty,
+            noPrematureAction,
+            survivorsPreserved,
+            newChargeZero,
             before,
             exposed,
             beforeReady,
@@ -211,10 +226,14 @@ try {
             reinforcementCharge,
             aiGeneralSurvived: aiCharges.some((u) => u.t === 'k'),
             aiReinforcements: secretCharges.length,
-            aiChargeZero: secretCharges.every((u) => g.cdState(u).progress === 0),
+            aiChargeZero,
         };
     });
     console.log('Initial action charge scenarios:', JSON.stringify(charges));
+    assert.equal(charges.allInitiallyEmpty, true);
+    assert.equal(charges.noPrematureAction, true);
+    assert.equal(charges.survivorsPreserved, true);
+    assert.equal(charges.newChargeZero, true);
     assert.equal(charges.before.progress, 0);
     assert.ok(charges.exposed.hp < 155 && !charges.exposed.act);
     assert.ok(charges.exposed.progress > 0 && charges.exposed.progress < 1);
@@ -355,9 +374,10 @@ try {
                 g.unit('k', 0, 1, 3, 8),
                 g.unit('k', 1, 1, 5, 1),
             ];
-            for (const u of s.units) if (u !== cannon) u.readyAtMs = 10000;
             const initialHp = target.hp;
             g.startBattle();
+            // Freeze other actors only in this isolated impact fixture.
+            for (const u of s.units) if (u !== cannon) u.readyAtMs = 10000;
             while (s.timeMs < g.actionCooldownMs(cannon)) g.step();
             if (cannon.act?.kind !== 'attack') throw Error('Cannon did not start a legal attack');
             // Move out of the committed destination before impact; the screen stays in place.
