@@ -162,7 +162,10 @@ try {
                         { playerId: 'guest', commands: guest },
                     ],
                 });
-            tick([command('augment', { id: g.S.augmentOffers[0][0] })], [command('augment', { id: g.S.augmentOffers[1][0] })]);
+            tick(
+                [command('augment', { id: g.S.augmentOffers[0][0] })],
+                [command('augment', { id: g.S.augmentOffers[1][0] })],
+            );
             tick([command('buy', { index: 0 })], [command('buy', { index: 0 })]);
             const u = g.S.units.find((u) => u.t !== 'k' && u.s === 0);
             const w = g.S.units.find((u) => u.t !== 'k' && u.s === 1);

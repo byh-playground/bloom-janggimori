@@ -105,7 +105,12 @@ function canInput() {
     return !S.online || viewState.online?.canInput();
 }
 function canEditInputs() {
-    return S.phase === 'shop' && !S.ready[localSide] && !S.augmentOffers[localSide].length && canInput();
+    return (
+        S.phase === 'shop' &&
+        !S.ready[localSide] &&
+        !S.augmentOffers[localSide].length &&
+        canInput()
+    );
 }
 function command(kind, args = {}) {
     if (S.online) return viewState.online.submit({ kind, round: S.round, ...args });
@@ -249,7 +254,9 @@ function renderCooldownHUD(u) {
     chip.setAttribute('aria-label', chip.title);
     const movement = $('selectedMove');
     movement.hidden = !u || S.phase !== 'shop';
-    const description = movement.hidden ? '' : `${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' · ' : ''}${TYPES[u.t].name} · ${TYPES[u.t].movement}`;
+    const description = movement.hidden
+        ? ''
+        : `${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' · ' : ''}${TYPES[u.t].name} · ${TYPES[u.t].movement}`;
     if (movement.textContent !== description) movement.textContent = description;
 }
 function glyph(u, enemy = false) {
@@ -362,7 +369,8 @@ function renderUI() {
                 renderUI();
             };
     }
-    $('start').disabled = !phaseShop || !!mergePending || !!S.augmentOffers[localSide].length || !canInput();
+    $('start').disabled =
+        !phaseShop || !!mergePending || !!S.augmentOffers[localSide].length || !canInput();
     $('start').textContent =
         S.phase === 'battle'
             ? '자동 전투 중…'

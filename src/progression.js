@@ -4,10 +4,22 @@ import { statelessRandom } from '../vendor/deterministic.js';
 export const SYNERGY_THRESHOLDS = Object.freeze([2, 4, 6]);
 export const ELEMENTS = Object.freeze({
     fire: { name: '화', glyph: '火', color: '#f28a71', effect: 'attackPct', values: [10, 20, 30] },
-    water: { name: '수', glyph: '水', color: '#76b5f4', effect: 'cooldownMs', values: [100, 200, 300] },
+    water: {
+        name: '수',
+        glyph: '水',
+        color: '#76b5f4',
+        effect: 'cooldownMs',
+        values: [100, 200, 300],
+    },
     wood: { name: '목', glyph: '木', color: '#8ad69a', effect: 'actionHealPct', values: [2, 4, 6] },
     earth: { name: '토', glyph: '土', color: '#e2bd76', effect: 'guardPct', values: [10, 20, 30] },
-    metal: { name: '금', glyph: '金', color: '#c5d4e5', effect: 'counterPct', values: [15, 30, 45] },
+    metal: {
+        name: '금',
+        glyph: '金',
+        color: '#c5d4e5',
+        effect: 'counterPct',
+        values: [15, 30, 45],
+    },
 });
 export const ELEMENT_IDS = Object.freeze(Object.keys(ELEMENTS));
 export const AUGMENT_ROUNDS = Object.freeze([1, 3, 5]);
@@ -24,11 +36,20 @@ export const AUGMENTS = Object.freeze({
 export const AUGMENT_IDS = Object.freeze(Object.keys(AUGMENTS));
 
 export function elementFor(seed, side, rollIndex) {
-    return ELEMENT_IDS[statelessRandom(seed ^ (side === 0 ? 0xa3c5f192 : 0x96e8047b), rollIndex) % ELEMENT_IDS.length];
+    return ELEMENT_IDS[
+        statelessRandom(seed ^ (side === 0 ? 0xa3c5f192 : 0x96e8047b), rollIndex) %
+            ELEMENT_IDS.length
+    ];
 }
 export function offerAugments(seed, round, owned) {
     return AUGMENT_IDS.filter((id) => !owned.includes(id))
-        .map((id) => ({ id, rank: statelessRandom(seed ^ 0xb714f32d, round * AUGMENT_IDS.length + AUGMENT_IDS.indexOf(id)) }))
+        .map((id) => ({
+            id,
+            rank: statelessRandom(
+                seed ^ 0xb714f32d,
+                round * AUGMENT_IDS.length + AUGMENT_IDS.indexOf(id),
+            ),
+        }))
         .sort((a, b) => a.rank - b.rank || AUGMENT_IDS.indexOf(a.id) - AUGMENT_IDS.indexOf(b.id))
         .slice(0, 3)
         .map((entry) => entry.id);
@@ -53,7 +74,10 @@ export function augmentBonus(owned, effect) {
 }
 export function unitBonus(owned, counts, element, effect) {
     const synergy = ELEMENTS[element];
-    return augmentBonus(owned, effect) + (synergy?.effect === effect ? synergyValue(element, counts[element]) : 0);
+    return (
+        augmentBonus(owned, effect) +
+        (synergy?.effect === effect ? synergyValue(element, counts[element]) : 0)
+    );
 }
 export function describeEffect(effect, value) {
     if (effect === 'attackPct') return `공격 피해 +${value}%`;
@@ -68,5 +92,7 @@ export function describeEffect(effect, value) {
     throw new Error('Unknown progression effect: ' + effect);
 }
 export function describeAugment(id) {
-    return Object.entries(AUGMENTS[id].effects).map(([effect, value]) => describeEffect(effect, value)).join(' · ');
+    return Object.entries(AUGMENTS[id].effects)
+        .map(([effect, value]) => describeEffect(effect, value))
+        .join(' · ');
 }

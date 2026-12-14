@@ -1,7 +1,14 @@
 import { tickTime } from '../vendor/deterministic.js';
 import {
-    ELEMENTS, ELEMENT_IDS, AUGMENTS, AUGMENT_ROUNDS, elementFor, offerAugments,
-    countSynergies, augmentBonus, unitBonus,
+    ELEMENTS,
+    ELEMENT_IDS,
+    AUGMENTS,
+    AUGMENT_ROUNDS,
+    elementFor,
+    offerAugments,
+    countSynergies,
+    augmentBonus,
+    unitBonus,
 } from './progression.js';
 export const TICK_RATE = 10;
 export const DEPLOYMENT = { flightMs: 480, staggerMs: 100, settleMs: 120 };
@@ -97,8 +104,13 @@ function actionCooldownMs(u) {
     return Math.max(MIN_ACTION_COOLDOWN_MS, TYPES[u.t].cooldownMs - bonus(u, 'cooldownMs'));
 }
 const formatCooldown = (u) =>
-    ((typeof u === 'string' ? actionCooldownMs(u) : u.chargeDurationMs ?? actionCooldownMs(u)) / 1000).toFixed(1) + '초';
-const initialReadyAtMs = (u) => S.timeMs + (typeof u === 'string' ? actionCooldownMs(u) : TYPES[u.t].cooldownMs);
+    (
+        (typeof u === 'string'
+            ? actionCooldownMs(u)
+            : (u.chargeDurationMs ?? actionCooldownMs(u))) / 1000
+    ).toFixed(1) + '초';
+const initialReadyAtMs = (u) =>
+    S.timeMs + (typeof u === 'string' ? actionCooldownMs(u) : TYPES[u.t].cooldownMs);
 export function chargeAction(u, base = false) {
     u.chargeDurationMs = base ? TYPES[u.t].cooldownMs : actionCooldownMs(u);
     u.readyAtMs = S.timeMs + u.chargeDurationMs;
@@ -106,12 +118,15 @@ export function chargeAction(u, base = false) {
 export function attackDamage(u, target, counter = false) {
     const attack = bonus(u, 'attackPct') + (counter ? bonus(u, 'counterPct') : 0);
     const guard = bonus(target, 'guardPct');
-    return Math.max(1, Math.round(stat(u.t, u.star, 'atk') * (100 + attack) * (100 - guard) / 10000));
+    return Math.max(
+        1,
+        Math.round((stat(u.t, u.star, 'atk') * (100 + attack) * (100 - guard)) / 10000),
+    );
 }
 function heal(u, percent) {
     if (!percent || !alive(u)) return;
     const maxHp = stat(u.t, u.star, 'hp');
-    u.hp = Math.min(maxHp, u.hp + Math.round(maxHp * percent / 100));
+    u.hp = Math.min(maxHp, u.hp + Math.round((maxHp * percent) / 100));
 }
 export function healOnAction(u) {
     heal(u, bonus(u, 'actionHealPct'));
@@ -120,7 +135,9 @@ export function synergyCounts(side) {
     return countSynergies(S.units, side);
 }
 export function rerollCost(side) {
-    return !S.rerollUsed[side] && augmentBonus(S.augments[side], 'freeReroll') ? 0 : BASE_REROLL_COST;
+    return !S.rerollUsed[side] && augmentBonus(S.augments[side], 'freeReroll')
+        ? 0
+        : BASE_REROLL_COST;
 }
 export function chooseAugment(side, id) {
     if (S.phase !== 'shop' || S.ready[side] || !S.augmentOffers[side]?.includes(id)) return false;
@@ -604,10 +621,13 @@ function aiShop() {
 function aiBuyScore({ t, element }) {
     const own = ownUnits(1),
         count = own.filter((u) => u.t === t && u.star === 1).length;
-    const distinct = new Set(own.filter((u) => onBoard(u) && u.element === element).map((u) => u.t));
+    const distinct = new Set(
+        own.filter((u) => onBoard(u) && u.element === element).map((u) => u.t),
+    );
     const synergy = distinct.size && !distinct.has(t) ? 1.5 : 0;
     return (
-        synergy + count * 2.5 +
+        synergy +
+        count * 2.5 +
         (t === 'p' && own.length < 3 ? 3 : 0) +
         (t === 'r' ? 1 : 0) +
         (t === 'c' && own.length < 3 ? -4 : 0) +
@@ -662,7 +682,12 @@ function reset(useSeed = 1, { online = false } = {}) {
     dirty = true;
 }
 function beginDeployment() {
-    if (S.phase !== 'shop' || S.pending.some(Boolean) || S.augmentOffers.some((offers) => offers.length)) return false;
+    if (
+        S.phase !== 'shop' ||
+        S.pending.some(Boolean) ||
+        S.augmentOffers.some((offers) => offers.length)
+    )
+        return false;
     if (S.online && !S.ready.every(Boolean)) return false;
     freezeRoundSynergies();
     S.phase = 'deploy';
@@ -672,7 +697,12 @@ function beginDeployment() {
     return true;
 }
 function startBattle() {
-    if ((S.phase !== 'shop' && S.phase !== 'deploy') || S.pending.some(Boolean) || S.augmentOffers.some((offers) => offers.length)) return;
+    if (
+        (S.phase !== 'shop' && S.phase !== 'deploy') ||
+        S.pending.some(Boolean) ||
+        S.augmentOffers.some((offers) => offers.length)
+    )
+        return;
     if (S.online && (S.phase !== 'deploy' || S.deployElapsedMs < deploymentDurationMs)) return;
     // A direct simulation entry also freezes the traits. Deployment freezes them earlier.
     // Existing survivors retain both the current deadline and the original charge duration.
@@ -728,7 +758,8 @@ export function applyShopCommand(side, command) {
     const { kind, id, x, y, index, ready } = command;
     if (kind === 'augment') return typeof id === 'string' && chooseAugment(side, id);
     if (kind === 'ready') {
-        if (typeof ready !== 'boolean' || S.pending[side] || S.augmentOffers[side].length) return false;
+        if (typeof ready !== 'boolean' || S.pending[side] || S.augmentOffers[side].length)
+            return false;
         S.ready[side] = ready;
         invalidate();
         return true;
@@ -807,19 +838,55 @@ export function validMatchState(snapshot) {
         !pair(state.ready, (value) => typeof value === 'boolean') ||
         !pair(state.lock, (value) => typeof value === 'boolean') ||
         !pair(state.gold, (value) => Number.isSafeInteger(value) && value >= 0) ||
-        !Number.isInteger(state.matchSeed) || state.matchSeed < 1 || state.matchSeed > 0xffffffff ||
+        !Number.isInteger(state.matchSeed) ||
+        state.matchSeed < 1 ||
+        state.matchSeed > 0xffffffff ||
         !pair(state.elementRolls, (n) => Number.isSafeInteger(n) && n >= 0) ||
         !pair(state.rerollUsed, (v) => typeof v === 'boolean') ||
-        !pair(state.augments, (ids) => Array.isArray(ids) && ids.length <= AUGMENT_ROUNDS.length && new Set(ids).size === ids.length && ids.every((id) => Object.hasOwn(AUGMENTS, id))) ||
-        !pair(state.augmentOffers, (ids) => Array.isArray(ids) && (ids.length === 0 || ids.length === 3) && new Set(ids).size === ids.length && ids.every((id) => Object.hasOwn(AUGMENTS, id))) ||
-        !pair(state.roundSynergies, (counts) => counts && ELEMENT_IDS.every((id) => Number.isInteger(counts[id]) && counts[id] >= 0 && counts[id] <= 6)) ||
-        state.augmentOffers.some((offers, side) => offers.some((id) => state.augments[side].includes(id)) || (offers.length && (state.phase !== 'shop' || state.ready[side] || !AUGMENT_ROUNDS.includes(state.round)))) ||
+        !pair(
+            state.augments,
+            (ids) =>
+                Array.isArray(ids) &&
+                ids.length <= AUGMENT_ROUNDS.length &&
+                new Set(ids).size === ids.length &&
+                ids.every((id) => Object.hasOwn(AUGMENTS, id)),
+        ) ||
+        !pair(
+            state.augmentOffers,
+            (ids) =>
+                Array.isArray(ids) &&
+                (ids.length === 0 || ids.length === 3) &&
+                new Set(ids).size === ids.length &&
+                ids.every((id) => Object.hasOwn(AUGMENTS, id)),
+        ) ||
+        !pair(
+            state.roundSynergies,
+            (counts) =>
+                counts &&
+                ELEMENT_IDS.every(
+                    (id) => Number.isInteger(counts[id]) && counts[id] >= 0 && counts[id] <= 6,
+                ),
+        ) ||
+        state.augmentOffers.some(
+            (offers, side) =>
+                offers.some((id) => state.augments[side].includes(id)) ||
+                (offers.length &&
+                    (state.phase !== 'shop' ||
+                        state.ready[side] ||
+                        !AUGMENT_ROUNDS.includes(state.round))),
+        ) ||
         !pair(
             state.shops,
             (shop) =>
                 Array.isArray(shop) &&
                 shop.length === 5 &&
-                shop.every((offer) => offer === null || (Object.hasOwn(TYPES, offer?.t) && offer.t !== 'k' && Object.hasOwn(ELEMENTS, offer.element))),
+                shop.every(
+                    (offer) =>
+                        offer === null ||
+                        (Object.hasOwn(TYPES, offer?.t) &&
+                            offer.t !== 'k' &&
+                            Object.hasOwn(ELEMENTS, offer.element)),
+                ),
         ) ||
         !pair(
             state.pending,
@@ -853,7 +920,10 @@ export function validMatchState(snapshot) {
             !Number.isFinite(u.hp) ||
             u.hp < 0 ||
             !Number.isFinite(u.readyAtMs) ||
-            !Number.isInteger(u.chargeDurationMs) || u.chargeDurationMs < MIN_ACTION_COOLDOWN_MS || u.chargeDurationMs > TYPES[u.t].cooldownMs || u.chargeDurationMs % 100 !== 0 ||
+            !Number.isInteger(u.chargeDurationMs) ||
+            u.chargeDurationMs < MIN_ACTION_COOLDOWN_MS ||
+            u.chargeDurationMs > TYPES[u.t].cooldownMs ||
+            u.chargeDurationMs % 100 !== 0 ||
             !(u.t === 'k' ? u.element === null : Object.hasOwn(ELEMENTS, u.element)) ||
             typeof u.dead !== 'boolean' ||
             (!(u.x === null && u.y === null) &&

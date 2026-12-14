@@ -142,8 +142,16 @@ export async function verifyOnlineDuel(browser, url) {
             await peer.locator('#augmentChoices [data-augment]').first().click();
             await peer.locator('#augmentDialog').waitFor({ state: 'hidden' });
         }
-        await Promise.all([host, guest].map((peer) => peer.waitForFunction(() => window.__game.state.augments.every((owned) => owned.length === 1))));
-        const augments = await Promise.all([host, guest].map((peer) => peer.evaluate(() => window.__game.state.augments)));
+        await Promise.all(
+            [host, guest].map((peer) =>
+                peer.waitForFunction(() =>
+                    window.__game.state.augments.every((owned) => owned.length === 1),
+                ),
+            ),
+        );
+        const augments = await Promise.all(
+            [host, guest].map((peer) => peer.evaluate(() => window.__game.state.augments)),
+        );
         assert.deepEqual(augments[0], augments[1]);
 
         async function deploy(peer) {
@@ -213,7 +221,11 @@ export async function verifyOnlineDuel(browser, url) {
                 [5, 2],
             ],
         );
-        assert.ok(secret.every((s) => s.element && !s.visible && !s.occupied && s.preview === null && s.zero));
+        assert.ok(
+            secret.every(
+                (s) => s.element && !s.visible && !s.occupied && s.preview === null && s.zero,
+            ),
+        );
 
         // A remote ID is never treated as an owned sell/merge/placement command.
         const unauthorized = await guest.evaluate(async (id) => {

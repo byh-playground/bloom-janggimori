@@ -97,10 +97,15 @@ try {
     await page.evaluate(() => window.__game.reset(11));
     await page.locator('#augmentDialog').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#start').isDisabled(), true);
-    const selectedAugment = await page.locator('#augmentChoices [data-augment]').first().getAttribute('data-augment');
+    const selectedAugment = await page
+        .locator('#augmentChoices [data-augment]')
+        .first()
+        .getAttribute('data-augment');
     await page.locator('#augmentChoices [data-augment]').first().click();
     await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
-    assert.ok(await page.evaluate((id) => window.__game.state.augments[0].includes(id), selectedAugment));
+    assert.ok(
+        await page.evaluate((id) => window.__game.state.augments[0].includes(id), selectedAugment),
+    );
     assert.equal(await page.locator('#shop .element-badge').count(), 5);
     assert.equal(await page.locator('#synergyBar .synergy-chip').count(), 5);
     const secret = await page.evaluate(() => {
@@ -347,7 +352,10 @@ try {
         const healed = wood.hp;
         partner.hp = 0;
         partner.dead = true;
-        const freeze = state.roundSynergies[0].fire === 2 && model.synergyCounts(0).fire === 1 && model.attackDamage(fire, earth) === dmg;
+        const freeze =
+            state.roundSynergies[0].fire === 2 &&
+            model.synergyCounts(0).fire === 1 &&
+            model.attackDamage(fire, earth) === dmg;
         // One water type dies after the round has started; a surviving charge remains intact.
         waterPartner.hp = 0;
         waterPartner.dead = true;
@@ -381,13 +389,35 @@ try {
         g.resolveMerges(0);
         const merge = g.chooseMerge(anchor.id) && anchor.star === 2 && anchor.element === 'wood';
         return {
-            blocked, startBlocked, picked, duplicateRejected, counts, firstWater, dmg, counter,
-            noCounterBonus, healed, freeze, preserved, afterRound, afterNext, nextCooldown,
-            recharged, free, paid, elementOffers, merge,
+            blocked,
+            startBlocked,
+            picked,
+            duplicateRejected,
+            counts,
+            firstWater,
+            dmg,
+            counter,
+            noCounterBonus,
+            healed,
+            freeze,
+            preserved,
+            afterRound,
+            afterNext,
+            nextCooldown,
+            recharged,
+            free,
+            paid,
+            elementOffers,
+            merge,
         };
     });
     console.log('Progression scenarios:', JSON.stringify(progression));
-    assert.ok(progression.blocked && progression.startBlocked && progression.picked && progression.duplicateRejected);
+    assert.ok(
+        progression.blocked &&
+            progression.startBlocked &&
+            progression.picked &&
+            progression.duplicateRejected,
+    );
     assert.deepEqual(progression.counts, { fire: 2, water: 2, wood: 2, earth: 0, metal: 2 });
     assert.equal(progression.firstWater.durationMs, 900);
     assert.equal(progression.firstWater.progress, 0);
@@ -401,7 +431,9 @@ try {
     assert.equal(progression.nextCooldown, 1000);
     assert.equal(progression.recharged.durationMs, 1000);
     assert.equal(progression.recharged.progress, 0);
-    assert.ok(progression.free && progression.paid && progression.elementOffers && progression.merge);
+    assert.ok(
+        progression.free && progression.paid && progression.elementOffers && progression.merge,
+    );
 
     const results = await page.evaluate(() => {
         const g = window.__game,
