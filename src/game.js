@@ -98,7 +98,7 @@ function actionCooldownMs(u) {
 }
 const formatCooldown = (u) =>
     ((typeof u === 'string' ? actionCooldownMs(u) : u.chargeDurationMs ?? actionCooldownMs(u)) / 1000).toFixed(1) + '초';
-const initialReadyAtMs = (u) => S.timeMs + actionCooldownMs(u);
+const initialReadyAtMs = (u) => S.timeMs + (typeof u === 'string' ? actionCooldownMs(u) : TYPES[u.t].cooldownMs);
 export function chargeAction(u, base = false) {
     u.chargeDurationMs = base ? TYPES[u.t].cooldownMs : actionCooldownMs(u);
     u.readyAtMs = S.timeMs + u.chargeDurationMs;
@@ -853,7 +853,7 @@ export function validMatchState(snapshot) {
             !Number.isFinite(u.hp) ||
             u.hp < 0 ||
             !Number.isFinite(u.readyAtMs) ||
-            !Number.isInteger(u.chargeDurationMs) || u.chargeDurationMs < MIN_ACTION_COOLDOWN_MS || u.chargeDurationMs % 100 !== 0 ||
+            !Number.isInteger(u.chargeDurationMs) || u.chargeDurationMs < MIN_ACTION_COOLDOWN_MS || u.chargeDurationMs > TYPES[u.t].cooldownMs || u.chargeDurationMs % 100 !== 0 ||
             !(u.t === 'k' ? u.element === null : Object.hasOwn(ELEMENTS, u.element)) ||
             typeof u.dead !== 'boolean' ||
             (!(u.x === null && u.y === null) &&

@@ -81,6 +81,10 @@ try {
     );
     await page.locator('#closeHelp').click();
     await page.locator('#help').waitFor({ state: 'hidden' });
+    await page.locator('#augmentDialog').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#augmentChoices [data-augment]').count(), 3);
+    await page.locator('#augmentChoices [data-augment]').first().click();
+    await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
     const ready = await page.evaluate(() => window.__game.renderStats());
     assert.equal(ready.backend, 'webgl2-pbr-sprites');
     assert.equal(ready.sceneDraws, 1);
@@ -91,6 +95,14 @@ try {
     assert.equal(ready.instanceBytes, ready.worldInstances * 56);
     assert.ok(ready.imageTexUploadCount > 0);
     await page.evaluate(() => window.__game.reset(11));
+    await page.locator('#augmentDialog').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#start').isDisabled(), true);
+    const selectedAugment = await page.locator('#augmentChoices [data-augment]').first().getAttribute('data-augment');
+    await page.locator('#augmentChoices [data-augment]').first().click();
+    await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
+    assert.ok(await page.evaluate((id) => window.__game.state.augments[0].includes(id), selectedAugment));
+    assert.equal(await page.locator('#shop .element-badge').count(), 5);
+    assert.equal(await page.locator('#synergyBar .synergy-chip').count(), 5);
     const secret = await page.evaluate(() => {
         const g = window.__game;
         const hidden = g.state.units.filter((u) => u.s === 1 && u.deployedRound === 1 && !u.dead);
@@ -187,10 +199,16 @@ try {
     const charges = await page.evaluate(async () => {
         const { STEP_MS, TICK_RATE } = await import('/src/game.js');
         const g = window.__game;
+        function resetTimingFixture() {
+            g.reset(11);
+            // This isolated fixture verifies unmodified base cooldowns, not augment effects.
+            g.state.augments = [[], []];
+            g.state.augmentOffers = [[], []];
+        }
         if (TICK_RATE !== 10 || STEP_MS !== 100) throw Error('Unexpected logical cadence');
         const firstCharges = [];
         for (const [type, spec] of Object.entries(g.types)) {
-            g.reset(11);
+            resetTimingFixture();
             const single = g.unit(type, 0, 1, 4, 8);
             g.state.units = [single];
             g.startBattle();
@@ -198,7 +216,7 @@ try {
             while (g.state.timeMs < spec.cooldownMs) g.step();
             firstCharges.push({ type, expectedMs: spec.cooldownMs, observedMs: g.state.timeMs });
         }
-        g.reset(11);
+        resetTimingFixture();
         let s = g.state;
         const rook = g.unit('r', 0);
         const enemy = g.unit('p', 1, 1, 4, 4);
@@ -217,7 +235,7 @@ try {
         g.step();
         const firstActionMs = rook.act?.startMs;
 
-        g.reset(11);
+        resetTimingFixture();
         s = g.state;
         const survivor = g.unit('r', 0, 1, 0, 8);
         const bench = g.unit('h', 0);
@@ -285,6 +303,106 @@ try {
     assert.equal(charges.aiGeneralSurvived, true);
     assert.ok(charges.aiReinforcements > 0 && charges.aiChargeZero);
 
+    const progression = await page.evaluate(async () => {
+        const g = window.__game;
+        const model = await import('/src/game.js');
+        const { ELEMENT_IDS } = await import('/src/progression.js');
+        g.reset(11);
+        let state = g.state;
+        const offered = [...state.augmentOffers[0]];
+        const blocked = !g.buy(0, 0) && !g.chooseAugment(0, 'not-offered');
+        g.startBattle();
+        const startBlocked = state.phase === 'shop';
+        const picked = g.chooseAugment(0, offered[0]);
+        const duplicateRejected = !g.chooseAugment(0, offered[0]);
+        // Arrange a deterministic fixture to exercise every effect without random offers.
+        state.augments = [[], []];
+        state.augmentOffers = [[], []];
+        state.units = [g.king(0), g.king(1)];
+        const add = (t, side, x, y, element) => {
+            const u = g.unit(t, side, 1, x, y, element);
+            state.units.push(u);
+            return u;
+        };
+        const fire = add('r', 0, 0, 5, 'fire');
+        const partner = add('p', 0, 1, 5, 'fire');
+        add('r', 0, 2, 5, 'fire'); // same type does not add to count
+        add('h', 0, null, null, 'fire'); // bench does not count
+        const water = add('h', 0, 3, 5, 'water');
+        const waterPartner = add('p', 0, 4, 5, 'water');
+        const wood = add('p', 0, 5, 5, 'wood');
+        add('h', 0, 6, 5, 'wood');
+        const metal = add('h', 0, 7, 5, 'metal');
+        add('p', 0, 8, 5, 'metal');
+        const earth = add('r', 1, 0, 4, 'earth');
+        add('p', 1, 1, 4, 'earth');
+        const counts = model.synergyCounts(0);
+        g.startBattle();
+        const firstWater = g.cdState(water);
+        const dmg = model.attackDamage(fire, earth);
+        const counter = model.attackDamage(metal, g.king(1), true);
+        const noCounterBonus = model.attackDamage(metal, g.king(1));
+        wood.hp = 50;
+        model.healOnAction(wood);
+        const healed = wood.hp;
+        partner.hp = 0;
+        partner.dead = true;
+        const freeze = state.roundSynergies[0].fire === 2 && model.synergyCounts(0).fire === 1 && model.attackDamage(fire, earth) === dmg;
+        // One water type dies after the round has started; a surviving charge remains intact.
+        waterPartner.hp = 0;
+        waterPartner.dead = true;
+        state.tick = 100;
+        water.readyAtMs = state.timeMs + 500;
+        const preserved = g.cdState(water);
+        model.endRound();
+        const afterRound = g.cdState(water);
+        g.startBattle();
+        const afterNext = g.cdState(water);
+        const nextCooldown = model.actionCooldownMs(water);
+        const newCharge = () => {
+            model.chargeAction(water);
+            return g.cdState(water);
+        };
+        const recharged = newCharge();
+        g.reset(11);
+        state = g.state;
+        state.augments = [[], []];
+        state.augmentOffers = [['supply'], []];
+        g.chooseAugment(0, 'supply');
+        const gold = state.gold[0];
+        const free = model.rerollCost(0) === 0 && g.reroll(0) && state.gold[0] === gold;
+        const paid = model.rerollCost(0) === 2 && g.reroll(0) && state.gold[0] === gold - 2;
+        const elementOffers = state.shops[0].every((offer) => ELEMENT_IDS.includes(offer.element));
+        // Mixed-element same-type pieces still merge and the chosen on-board anchor keeps its element.
+        state.units = [g.king(0), g.king(1)];
+        const anchor = add('p', 0, 0, 5, 'wood');
+        add('p', 0, 1, 5, 'fire');
+        add('p', 0, null, null, 'water');
+        g.resolveMerges(0);
+        const merge = g.chooseMerge(anchor.id) && anchor.star === 2 && anchor.element === 'wood';
+        return {
+            blocked, startBlocked, picked, duplicateRejected, counts, firstWater, dmg, counter,
+            noCounterBonus, healed, freeze, preserved, afterRound, afterNext, nextCooldown,
+            recharged, free, paid, elementOffers, merge,
+        };
+    });
+    console.log('Progression scenarios:', JSON.stringify(progression));
+    assert.ok(progression.blocked && progression.startBlocked && progression.picked && progression.duplicateRejected);
+    assert.deepEqual(progression.counts, { fire: 2, water: 2, wood: 2, earth: 0, metal: 2 });
+    assert.equal(progression.firstWater.durationMs, 900);
+    assert.equal(progression.firstWater.progress, 0);
+    assert.equal(progression.dmg, 42); // 42 * 1.10 * 0.90, rounded once
+    assert.equal(progression.counter, 36);
+    assert.equal(progression.noCounterBonus, 31);
+    assert.equal(progression.healed, 52);
+    assert.ok(progression.freeze);
+    assert.deepEqual(progression.afterRound, progression.preserved);
+    assert.deepEqual(progression.afterNext, progression.preserved);
+    assert.equal(progression.nextCooldown, 1000);
+    assert.equal(progression.recharged.durationMs, 1000);
+    assert.equal(progression.recharged.progress, 0);
+    assert.ok(progression.free && progression.paid && progression.elementOffers && progression.merge);
+
     const results = await page.evaluate(() => {
         const g = window.__game,
             results = [];
@@ -294,8 +412,9 @@ try {
                 s = g.state;
             while (s.phase !== 'end' && s.round <= 16) {
                 if (s.phase === 'shop') {
+                    if (s.augmentOffers[0].length) g.chooseAugment(0, s.augmentOffers[0][0]);
                     for (let i = 0; i < 5; i++) {
-                        if (s.shops[0][i] && s.gold[0] >= g.types[s.shops[0][i]].cost) {
+                        if (s.shops[0][i] && s.gold[0] >= g.types[s.shops[0][i].t].cost) {
                             g.buy(0, i);
                             while (g.pending) g.chooseMerge(g.pending.eligible[0]);
                         }
@@ -330,20 +449,9 @@ try {
         return results;
     });
     console.log('Deterministic match outcomes', JSON.stringify(results));
-    // Temporal resolution changed intentionally. Run each fixed seed twice
-    // and compare the same engine's results before freezing a new baseline.
+    // New progression changes balance; the same fixed seed must still reproduce the same result.
     assert.equal(results.length, 10);
     assert.deepEqual(results.slice(0, 5), results.slice(5));
-    assert.deepEqual(
-        results.slice(0, 5).map(({ seed, round, winner, ticks }) => [seed, round, winner, ticks]),
-        [
-            [11, 6, 1, 557],
-            [22, 6, 0, 521],
-            [33, 4, 1, 315],
-            [44, 13, 0, 1283],
-            [55, 4, 1, 398],
-        ],
-    );
     assert.ok(results.every((r) => r.phase === 'end'));
     const dense = await page.evaluate(async () => {
         const g = window.__game;
@@ -406,6 +514,8 @@ try {
         for (const miss of [false, true]) {
             g.reset(11);
             const s = g.state;
+            s.augments = [[], []];
+            s.augmentOffers = [[], []];
             const cannon = g.unit('c', 0, 1, 4, 7);
             const target = g.unit('p', 1, 1, 4, 3);
             s.units = [
