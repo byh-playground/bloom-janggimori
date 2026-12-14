@@ -1,0 +1,32 @@
+name: Nightly and Stable tags
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        required: true
+        type: string
+      stable_version:
+        required: true
+        type: string
+      stable_approved:
+        required: true
+        type: boolean
+permissions:
+  contents: write
+jobs:
+  nightly:
+    if: github.event_name == 'push'
+    uses: byh-playground/bloom-reference/.github/workflows/game-release-tags.yml@3fad958fd1f68ef8a218cb4e822060e17e7805e6
+    with:
+      channel: nightly
+      commit_sha: ${{ github.sha }}
+  stable:
+    if: github.event_name == 'workflow_dispatch'
+    uses: byh-playground/bloom-reference/.github/workflows/game-release-tags.yml@3fad958fd1f68ef8a218cb4e822060e17e7805e6
+    with:
+      channel: stable
+      commit_sha: ${{ inputs.commit_sha }}
+      stable_version: ${{ inputs.stable_version }}
+      stable_approved: ${{ inputs.stable_approved }}

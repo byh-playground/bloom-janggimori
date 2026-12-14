@@ -1,5 +1,7 @@
-'use strict';
-function visual(u,t){if(!u.act)return{x:u.x,y:u.y,z:0};const a=u.act,p=clamp((t-a.start)/Math.max(.001,a.end-a.start),0,1);let v=a.kind==='counter'?Math.sin(p*Math.PI):a.kind==='attack'||a.kind==='counterCapture'?p*p*(3-2*p):1-(1-p)*(1-p);const z=Math.sin(p*Math.PI)*(a.kind==='attack'||a.kind.startsWith('counter')?11:a.kind==='settle'?2:7);return{x:a.fromX+(a.toX-a.fromX)*v,y:a.fromY+(a.toY-a.fromY)*v,z};}
+import { S,W,H,STEP_MS,TYPES,clamp,stat,diagonals,selection,mergePending,allBoard,onBoard,get,occ,key,canPlace,legal,invalidate } from './game.js';
+import { EPS,guardsAt,planActions,cdState } from './combat.js';
+import { $,viewState } from './view-state.js';
+function visual(u,t){if(!u.act)return{x:u.x,y:u.y,z:0};const a=u.act,p=clamp((t-a.startMs)/Math.max(1,a.endMs-a.startMs),0,1);let v=a.kind==='counter'?Math.sin(p*Math.PI):a.kind==='attack'||a.kind==='counterCapture'?p*p*(3-2*p):1-(1-p)*(1-p);const z=Math.sin(p*Math.PI)*(a.kind==='attack'||a.kind.startsWith('counter')?11:a.kind==='settle'?2:7);return{x:a.fromX+(a.toX-a.fromX)*v,y:a.fromY+(a.toY-a.fromY)*v,z};}
 // 2.5D rendering: a trapezoidal board in world coordinates, depth-sorted octagonal pieces.
 const cv=$('board'),ctx=cv.getContext('2d');const CW=760,CH=650;
 function proj(x,y){const f=y/9,dx=65+12*f;return{x:380+(x-4)*dx,y:74+y*58.0};}
@@ -60,25 +62,23 @@ const ART_RIGS={
 const ART_SCALE=[0,1,1.10,1.20];
 const ART_PATHS=new Map(Object.values(ART_PARTS).flat().map(([d])=>[d,new Path2D(d)]));
 const artColor=(key,s)=>ART_PALETTES[s?1:0][key]||ART_COLORS[key]||key;
-const escapeAttr=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;');
 const artPartSVG=(name,s)=>ART_PARTS[name].map(([d,c,w])=>`<path d="${d}" fill="${artColor(c,s)}"${w?` stroke="${ART_COLORS.ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`:''}/>`).join('');
 function artSVG(t,s){return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-65 -112 136 120">${ART_RIGS[t].map(p=>`<g transform="translate(${p.x} ${p.y}) rotate(${p.r*180/Math.PI}) scale(${p.s})">${artPartSVG(p.name,s)}</g>`).join('')}</svg>`;}
 const ART_ICONS={};for(const t of Object.keys(ART_RIGS))for(const s of [0,1])ART_ICONS[t+s]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artSVG(t,s));
 const ART_EMBLEMS={p:['spear',.72,0,15],g:['shield',1.05,0,0],h:['horseHead',.88,-4,2],e:['elephantHead',.9,0,6],c:['barrel',.68,-3,0],r:['chariot',.69,0,7],k:['crown',.86,0,24]};
 function symbolSVG(t,s){const [n,z,x,y]=ART_EMBLEMS[t];return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-36 -36 72 72"><circle r="33" fill="#f4dfb4" stroke="${artColor('shade',s)}" stroke-width="4"/><g transform="translate(${x} ${y}) scale(${z})">${artPartSVG(n,s)}</g></svg>`;}
 const SYMBOL_ICONS={};for(const t of Object.keys(ART_RIGS))for(const s of [0,1])SYMBOL_ICONS[t+s]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(symbolSVG(t,s));
-let skinMode='cute';try{const stored=localStorage.getItem('janggi-skin');if(['cute','classic','symbol'].includes(stored))skinMode=stored;}catch(e){}
-const ART_SYMBOLS={p:'⚔',g:'⬟',h:'♞',e:'♝',c:'●',r:'➤',k:'♛'};
+let skinMode='cute';try{const stored=localStorage.getItem('janggi-skin');if(['cute','classic','symbol'].includes(stored))skinMode=stored;}catch { /* storage unavailable; keep the current skin */ }
 const SKIN_LABELS={cute:'캐릭터',classic:'장기말',symbol:'심볼'};
-function setSkin(mode){if(!SKIN_LABELS[mode])return;skinMode=mode;document.body.dataset.skin=mode;try{localStorage.setItem('janggi-skin',mode);}catch(e){}$('skinBtn').textContent=SKIN_LABELS[mode];$('skinBtn').setAttribute('aria-label','그래픽: '+SKIN_LABELS[mode]+' · 변경');$('shop').dataset.sig='';$('bench').dataset.sig='';dirty=true;renderUI();}
+function setSkin(mode){if(!SKIN_LABELS[mode])return;skinMode=mode;document.body.dataset.skin=mode;try{localStorage.setItem('janggi-skin',mode);}catch { /* storage unavailable; keep the current skin */ }$('skinBtn').textContent=SKIN_LABELS[mode];$('skinBtn').setAttribute('aria-label','그래픽: '+SKIN_LABELS[mode]+' · 변경');$('shop').dataset.sig='';$('bench').dataset.sig='';invalidate();}
 function paintArtPart(ctx,name,s){for(const [d,c,w] of ART_PARTS[name]){const path=ART_PATHS.get(d);ctx.fillStyle=artColor(c,s);ctx.fill(path);if(w){ctx.strokeStyle=ART_COLORS.ink;ctx.lineWidth=w;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke(path);}}}
 function artPose(u,time,wall,pos){const a=u.act;let phase=0,kind='idle',face=u.artFace|| (u.s?-1:1),lean=0,stretch=1,squash=1,bob=0;
- if(a){kind=a.kind;phase=clamp((time-a.start)/Math.max(.001,a.end-a.start),0,1);const dx=a.toX-a.fromX;if(dx&&kind!=='return')face=Math.sign(dx);u.artFace=face;const swing=Math.sin(phase*Math.PI);
+ if(a){kind=a.kind;phase=clamp((time-a.startMs)/Math.max(1,a.endMs-a.startMs),0,1);const dx=a.toX-a.fromX;if(dx&&kind!=='return')face=Math.sign(dx);const swing=Math.sin(phase*Math.PI);
  if(kind==='move'||kind==='return'){lean=.14*swing*(kind==='return'?-1:1);bob=-Math.abs(Math.sin(phase*Math.PI*2))*2.2;stretch=1+.035*swing;squash=1-.035*swing;}
  else if(kind==='attack'||kind.startsWith('counter')){lean=.22*swing;stretch=1+.13*swing;squash=1-.08*swing;}
  else if(kind==='settle'){stretch=1+.12*Math.sin(phase*Math.PI);squash=1-.18*Math.sin(phase*Math.PI);}}
- else {const breath=Math.sin(wall*3.5+u.id*1.7);squash=1+.022*breath;stretch=1-.012*breath;bob=-.9*(breath+1);}
- const hit=clamp(1-(time-(u.artHitAt??-100))/.20,0,1);if(hit){stretch*=1+.14*hit;squash*=1-.16*hit;lean-=.13*hit;}
+ else {const breath=Math.sin(wall*.0035+u.id*1.7);squash=1+.022*breath;stretch=1-.012*breath;bob=-.9*(breath+1);}
+ const hit=clamp(1-(time-(u.artHitAtMs??-100000))/200,0,1);if(hit){stretch*=1+.14*hit;squash*=1-.16*hit;lean-=.13*hit;}
  return {kind,phase,face,lean,stretch,squash,bob,hit};}
 function drawRig(ctx,u,pos,time,wall,opacity=1,death=0){const p=proj(pos.x,pos.y),depth=.90+clamp(pos.y/9,0,1)*.22;const s=.407*depth*ART_SCALE[u.star||1],pose=artPose(u,time,wall,pos);const move=pose.kind==='move'||pose.kind==='return',strike=pose.kind==='attack'||pose.kind.startsWith('counter'),swing=Math.sin(pose.phase*Math.PI),step=Math.sin(pose.phase*Math.PI*4);
  ctx.save();ctx.globalAlpha*=opacity;ctx.translate(p.x,p.y+1-pos.z+pose.bob*s);ctx.scale(s*pose.face,s);ctx.rotate(pose.lean);ctx.scale(pose.stretch*(1+.25*death),pose.squash*(1-.78*death));
@@ -104,19 +104,19 @@ function drawCuteStatus(u,pos){const p=proj(pos.x,pos.y),sc=.90+clamp(pos.y/9,0,
  if(u.t!=='k'){const stars='★'.repeat(u.star);ctx.font=`900 ${9*sc}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#473527';ctx.lineWidth=2;ctx.strokeText(stars,p.x,p.y-4.8*sc);ctx.fillStyle='#ffdb70';ctx.fillText(stars,p.x,p.y-4.8*sc);}}
 
 let previewCache={key:null,value:null};
+function clearPreview(){previewCache={key:null,value:null};}
 function previewFor(u,spot=null){
  if(S.phase!=='shop'||mergePending||!u)return null;
  const ghost=u.x===null,b=occ();if(ghost&&(!spot||!canPlace(u,spot.x,spot.y,b)))return null;
- const sig=JSON.stringify([S.round,S.t,u.id,ghost?spot:null,b.filter(Boolean).map(v=>[v.id,v.t,v.s,v.star,v.x,v.y,v.hp,v.readyAt])]);
+ const sig=JSON.stringify([S.round,S.timeMs,u.id,ghost?spot:null,b.filter(Boolean).map(v=>[v.id,v.t,v.s,v.star,v.x,v.y,v.hp,v.readyAtMs])]);
  if(previewCache.key===sig)return previewCache.value;
- const ox=u.x,oy=u.y;if(ghost){u.x=spot.x;u.y=spot.y;b[key(u.x,u.y)]=u;}
- try{const now=S.t+STEP,plans=planActions(b,now,STEP,S.tick+1,u.id),p=plans.get(u.id);
+ if(ghost){u={...u,x:spot.x,y:spot.y};b[key(u.x,u.y)]=u;}
+ {const now=S.timeMs+STEP_MS,plans=planActions(b,now,STEP_MS,S.tick+1,u.id),p=plans.get(u.id);
  const hypothetical={t:'p',s:1-u.s,x:null,y:null,hp:1,star:1,dead:false};
  const cover=guardsAt(hypothetical,u.x,u.y,b,now).map(v=>({x:v.x,y:v.y}));
  const risk=p.q?.v?guardsAt(u,p.q.x,p.q.y,b,now).filter(v=>p.kind!=='attack'||plans.get(v.id)?.kind!=='attack').map(v=>({x:v.x,y:v.y})):[];
- const label=(p.kind==='attack'?`${TYPES[p.q.v.t].name} 공격`:p.kind==='move'?'이동':p.reason+(p.remaining?` ${Math.ceil(p.remaining*10-EPS)/10}초`:''))+(risk.length?' · 반격 위험': '');
+ const label=(p.kind==='attack'?`${TYPES[p.q.v.t].name} 공격`:p.kind==='move'?'이동':p.reason+(p.remainingMs?` ${Math.ceil(p.remainingMs/100-1e-8)/10}초`:''))+(risk.length?' · 반격 위험': '');
  const result={...p,x:u.x,y:u.y,ghost,legal:legal(u,b),cover,risk,label};previewCache={key:sig,value:result};return result;}
- finally{if(ghost){b[key(u.x,u.y)]=null;u.x=ox;u.y=oy;}}
 }
 function drawIntent(p){if(!p)return;const a=proj(p.x,p.y);const color=p.kind==='attack'?'#a8332c':p.kind==='move'?'#126846':'#775a29';
  for(const q of p.legal){const z=proj(q.x,q.y);ellipse(z.x,z.y,6,4,q.v?'#b44b3ecc':'#287c4ba0');}
@@ -142,18 +142,18 @@ function drawBoard(){ctx.clearRect(0,0,CW,CH);let bg=ctx.createLinearGradient(0,
  // Team identity is displayed in the header; reserve the entire canvas for the board.
  const selected=get(selection),b=occ();if(S.phase==='shop'&&selected&&selected.s===0&&selected.x===null&&!mergePending){for(let y=5;y<10;y++)for(let x=0;x<W;x++)if(canPlace(selected,x,y,b)){const p=proj(x,y);ellipse(p.x,p.y,10,7,'#20764b58');ellipse(p.x,p.y,3.2,2.3,'#d0f2b6cc');}}
  if(selected&&onBoard(selected)&&S.phase!=='end'){const p=proj(selected.x,selected.y);ellipse(p.x,p.y,25+(selected.y/9)*8,17,'#ffec924b');}
- if(hover&&S.phase==='shop'&&selected&&selected.x===null&&canPlace(selected,hover.x,hover.y,b)){const p=proj(hover.x,hover.y);ellipse(p.x,p.y,22,14,'#d1f0ab77');}
- const preview=previewFor(selected,hover);drawIntent(preview);
+ if(viewState.hover&&S.phase==='shop'&&selected&&selected.x===null&&canPlace(selected,viewState.hover.x,viewState.hover.y,b)){const p=proj(viewState.hover.x,viewState.hover.y);ellipse(p.x,p.y,22,14,'#d1f0ab77');}
+ const preview=previewFor(selected,viewState.hover);drawIntent(preview);
  // motion trails
- for(const u of allBoard())if(u.act?.kind==='attack'||u.act?.kind?.startsWith('counter')){let a=u.act,from=proj(a.fromX,a.fromY),to=proj(visual(u,S.t).x,visual(u,S.t).y);ctx.save();ctx.globalAlpha=.45;line(from,to,u.act.kind.startsWith('counter')?'#ffbd61':u.s?'#e17d67':'#76caa0',3);ctx.restore();}
- const time=S.phase==='battle'?S.t+acc: S.t, wall=S.phase==='battle'?time:performance.now()/1000;let arr=allBoard().map(u=>({u,p:visual(u,time)})).sort((a,b)=>a.p.y-b.p.y||a.p.x-b.p.x);
+ for(const u of allBoard())if(u.act?.kind==='attack'||u.act?.kind?.startsWith('counter')){let a=u.act,from=proj(a.fromX,a.fromY),to=proj(visual(u,S.timeMs).x,visual(u,S.timeMs).y);ctx.save();ctx.globalAlpha=.45;line(from,to,u.act.kind.startsWith('counter')?'#ffbd61':u.s?'#e17d67':'#76caa0',3);ctx.restore();}
+ const time=S.phase==='battle'?S.timeMs+viewState.offsetMs: S.timeMs, wall=S.phase==='battle'?time:viewState.frameTimeMs;let arr=allBoard().map(u=>({u,p:visual(u,time)})).sort((a,b)=>a.p.y-b.p.y||a.p.x-b.p.x);
  if(skinMode==='cute'){
-  for(const e of S.fx)if(e.kind==='death'&&e.art){const f=clamp((time-e.t)/.38,0,1);if(f<1)drawRig(ctx,e.art,{x:e.x,y:e.y,z:0},time,wall,1-f,f);}
+  for(const e of S.fx)if(e.kind==='death'&&e.art){const f=clamp((time-e.timeMs)/380,0,1);if(f<1)drawRig(ctx,e.art,{x:e.x,y:e.y,z:0},time,wall,1-f,f);}
   for(const {u,p} of arr)drawCutePiece(u,p,time,wall);
   for(const {u,p} of arr)drawCuteStatus(u,p);
  }else for(const {u,p} of arr)drawPiece(u,p);
  if(preview){const a=proj(preview.x,preview.y),label='예상 · '+preview.label;ctx.font='800 17px system-ui';const w=ctx.measureText(label).width+20,x=clamp(a.x-w/2,8,CW-w-8),y=clamp(a.y-65,62,CH-50);rr(x,y,w,26,5,'#20332ff2','#e6d7a9');text(label,x+w/2,y+13,17,preview.kind==='attack'?'#ffb0a2':preview.kind==='move'?'#93e7bc':'#f5d698',800);}
- for(const e of S.fx){const f=clamp((time-e.t)/e.life,0,1),p=proj(e.x,e.y);ctx.save();ctx.globalAlpha=1-f;if(e.kind==='hit'||e.kind==='counter'){for(let i=0;i<7;i++){let a=i*Math.PI*2/7+e.x;line({x:p.x+Math.cos(a)*8,y:p.y-10+Math.sin(a)*6},{x:p.x+Math.cos(a)*(17+f*16),y:p.y-10+Math.sin(a)*(12+f*11)},'#fff3c4',2);}}if(e.kind==='death'||e.kind==='trail'){ctx.strokeStyle=e.kind==='death'?'#ffb06d':'#bce8ff';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y,12+f*22,7+f*12,0,0,Math.PI*2);ctx.stroke();}if(e.text){const c=e.kind==='counter'?'#ffbd61':e.kind==='hit'?'#ffe3a2':'#d3f2ff';ctx.font='800 16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=3;ctx.strokeStyle='#25312b';ctx.strokeText(e.text,p.x,p.y-37-f*22);ctx.fillStyle=c;ctx.fillText(e.text,p.x,p.y-37-f*22);}ctx.restore();}
+ for(const e of S.fx){const f=clamp((time-e.timeMs)/e.lifeMs,0,1),p=proj(e.x,e.y);ctx.save();ctx.globalAlpha=1-f;if(e.kind==='hit'||e.kind==='counter'){for(let i=0;i<7;i++){let a=i*Math.PI*2/7+e.x;line({x:p.x+Math.cos(a)*8,y:p.y-10+Math.sin(a)*6},{x:p.x+Math.cos(a)*(17+f*16),y:p.y-10+Math.sin(a)*(12+f*11)},'#fff3c4',2);}}if(e.kind==='death'||e.kind==='trail'){ctx.strokeStyle=e.kind==='death'?'#ffb06d':'#bce8ff';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y,12+f*22,7+f*12,0,0,Math.PI*2);ctx.stroke();}if(e.text){const c=e.kind==='counter'?'#ffbd61':e.kind==='hit'?'#ffe3a2':'#d3f2ff';ctx.font='800 16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=3;ctx.strokeStyle='#25312b';ctx.strokeText(e.text,p.x,p.y-37-f*22);ctx.fillStyle=c;ctx.fillText(e.text,p.x,p.y-37-f*22);}ctx.restore();}
 }
 function drawPiece(u,pos){const p=proj(pos.x,pos.y),sc=.90+clamp(pos.y/9,0,1)*.22;const r=(u.t==='k'?24:22)*sc*(1+.065*(u.star-1)),h=r*.70;const depth=7*sc;let cy=p.y-8*sc-pos.z;ellipse(p.x,p.y+5*sc,r*.93,h*.47,'#31261e50');const sel=selection===u.id,merge=mergePending?.eligible.includes(u.id);if(sel||merge){ctx.save();ctx.setLineDash(merge?[4,3]:[]);ctx.strokeStyle='#fff0a0';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y,r+6,h+4,0,0,Math.PI*2);ctx.stroke();ctx.restore();}
  const edge=u.s?'#a54c3f':'#357a64',top=u.s?'#b96751':'#4f9272';oct(p.x,cy+depth,r,h,edge,'#634b32',1);oct(p.x,cy,r,h,top,'#3e5142',1);let face=ctx.createLinearGradient(p.x-r,cy-h,p.x+r,cy+h);face.addColorStop(0,u.star===3?'#fff1a7':u.star===2?'#ffe6a9':'#fff1ce');face.addColorStop(1,u.star>1?'#e5b55b':'#dfc18d');oct(p.x,cy,r-2.5*sc,h-2*sc,face,u.star>1?'#c79440':'#f4e1b5',1.1);if(skinMode==='symbol'){const [n,z,x,y]=ART_EMBLEMS[u.t];ctx.save();ctx.translate(p.x,cy);ctx.scale(.40*sc,.40*sc);ctx.translate(x,y);ctx.scale(z,z);paintArtPart(ctx,n,u.s);ctx.restore();}else text(TYPES[u.t].glyph,p.x,cy+1,Math.round((u.t==='k'?28:25)*sc),u.s?'#a03b34':'#23684f',900,'center','Georgia, "Noto Serif CJK KR", serif');
@@ -166,3 +166,5 @@ function drawPiece(u,pos){const p=proj(pos.x,pos.y),sc=.90+clamp(pos.y/9,0,1)*.2
  if(v.available)rr(sx+dw-2.5*sc,sy+1.2*sc,1.4*sc,dh-2.4*sc,.7*sc,'#f9f8e9');
  if(u.act)rr(sx-.5,sy-.5,dw+1,dh+1,1.6*sc,null,'#f5b24d');
 }
+
+export {cv,CW,CH,proj,visual,ART_SCALE,ART_RIGS,ART_PARTS,ART_PALETTES,ART_NAMES,ART_ICONS,SYMBOL_ICONS,artSVG,artPartSVG,artPose,skinMode,setSkin,previewFor,clearPreview,drawBoard};

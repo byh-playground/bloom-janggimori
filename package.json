@@ -1,0 +1,24 @@
+{
+    "name": "bloom-janggimori",
+    "private": true,
+    "type": "module",
+    "engines": {
+        "node": ">=22"
+    },
+    "scripts": {
+        "serve": "python3 -m http.server 8000",
+        "format": "prettier --write .",
+        "check": "prettier --check . && eslint .",
+        "check:changed": "node tools/check-changed.mjs",
+        "test": "node tools/browser.e2e.mjs"
+    },
+    "devDependencies": {
+        "@eslint/js": "9.39.5",
+        "eslint": "9.39.5",
+        "eslint-plugin-html": "8.2.1",
+        "globals": "17.14.0",
+        "playwright": "1.63.0",
+        "prettier": "3.9.10"
+    },
+    "version": "0.1.0"
+}

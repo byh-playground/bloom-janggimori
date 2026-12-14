@@ -1,14 +1,14 @@
-'use strict';
+import { S,W,H,ROUND_MS,actionCooldownMs,onBoard,allBoard,occ,inside,at,key,legal,attacksFrom,dist,stat,TYPES,event,endRound,finish,clamp,invalidate } from './game.js';
 // Battle decisions use board geometry only; purchases / unit IDs do not grant priority.
-const EPS=1e-7;
-const ready=(u,now=S.t)=>u.readyAt<=now+EPS;
+const EPS=1e-4;
+const ready=(u,now=S.timeMs)=>u.readyAtMs<=now+EPS;
 // Every action spends the same gauge. A running action is exclusive.
 const idle=u=>!u.act;
 const actionLabel=k=>({attack:'공격',return:'복귀',settle:'착지',counter:'반격',counterCapture:'반격',move:'이동'})[k]||'대기';
-const canStart=(u,now=S.t)=>onBoard(u)&&idle(u)&&ready(u,now);
-function startAction(u,act){if(!canStart(u))return false;u.readyAt=S.t+actionCooldown(u);u.act=act;return true;}
+const canStart=(u,now=S.timeMs)=>onBoard(u)&&idle(u)&&ready(u,now);
+function startAction(u,act){if(!canStart(u))return false;u.readyAtMs=S.timeMs+actionCooldownMs(u);u.act=act;const dx=act.toX-act.fromX;if(dx&&act.kind!=='return')u.artFace=Math.sign(dx);return true;}
 function transitionAction(u,previous,next){if(u.act!==previous)return false;u.act=next;return true;}
-function releaseCompleted(now=S.t){for(const u of allBoard())if(u.act&&u.act.kind!=='attack'&&u.act.end<=now+EPS)u.act=null;}
+function releaseCompleted(now=S.timeMs){for(const u of allBoard())if(u.act&&u.act.kind!=='attack'&&u.act.endMs<=now+EPS)u.act=null;}
 // Side-relative row / column, invariant under a 180-degree board rotation.
 const relKey=(x,y,s)=>s===0?(9-y)*W+x:y*W+(8-x);
 const lex=(a,b)=>{for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];return a.length-b.length;};
@@ -17,7 +17,7 @@ function threats(u,b){let n=0;for(const v of b)if(v&&v.s!==u.s&&attacksFrom(v,b)
 // preserves cannon restrictions, horse/elephant blocking and newly opened rays.
 function landingBoard(u,x,y,b){const next=b.slice();if(u.x!==null&&u.y!==null&&inside(u.x,u.y)&&at(next,u.x,u.y)===u)next[key(u.x,u.y)]=null;const entrant={...u,x,y,dead:false};next[key(x,y)]=entrant;return {b:next,entrant};}
 function guardAvailable(v,now){return canStart(v,now);}
-function guardsAt(u,x,y,b=occ(),now=S.t){
+function guardsAt(u,x,y,b=occ(),now=S.timeMs){
  const {b:land,entrant}=landingBoard(u,x,y,b);
  return land.filter(v=>v&&v.s!==u.s&&guardAvailable(v,now)&&legal(v,land).some(q=>q.v===entrant)).sort((a,b)=>dist(a.x,a.y,x,y)-dist(b.x,b.y,x,y)||relKey(a.x,a.y,a.s)-relKey(b.x,b.y,b.s));
 }
@@ -74,34 +74,34 @@ function chooseMove(u,b,moves){
 }
 function attackRank(u,q){const v=q.v;return [v.t==='k'?0:1,dist(u.x,u.y,v.x,v.y),v.hp,relKey(v.x,v.y,u.s)];}
 function chooseAttack(u,att){return att.slice().sort((a,b)=>lex(attackRank(u,a),attackRank(u,b)))[0]||null;}
-function decide(u,b,now=S.t,elapsed=S.elapsed,predict=true){
+function decide(u,b,now=S.timeMs,elapsed=S.elapsedMs,predict=true){
  if(!idle(u))return {kind:'wait',reason:`${actionLabel(u.act.kind)} 중`};
  // Skip expensive searches while charging, except for the selected preview.
- if(!predict&&!ready(u,now))return {kind:'wait',reason:'행동 충전 중',remaining:Math.max(0,u.readyAt-now)};
+ if(!predict&&!ready(u,now))return {kind:'wait',reason:'행동 충전 중',remainingMs:Math.max(0,u.readyAtMs-now)};
  const opt=legal(u,b),att=opt.filter(q=>q.v),mov=opt.filter(q=>!q.v),hit=chooseAttack(u,att);
  // The king makes ordinary safety moves on its own turn, not a hit reaction.
- if(u.t==='k'&&ready(u,now)&&elapsed<ROUND_SECONDS-.18&&threats(u,b)>0){const q=chooseMove(u,b,mov);if(q)return {kind:'move',q,reason:'장군 안전 확보'};}
- if(hit){if(!ready(u,now))return {kind:'wait',q:hit,reason:'공격 대기',remaining:Math.max(0,u.readyAt-now)};
-  if(elapsed+travel(u,hit.x,hit.y)>ROUND_SECONDS-.0001)return {kind:'wait',reason:'라운드 종료 대기'};
+ if(u.t==='k'&&ready(u,now)&&elapsed<ROUND_MS-180&&threats(u,b)>0){const q=chooseMove(u,b,mov);if(q)return {kind:'move',q,reason:'장군 안전 확보'};}
+ if(hit){if(!ready(u,now))return {kind:'wait',q:hit,reason:'공격 대기',remainingMs:Math.max(0,u.readyAtMs-now)};
+  if(elapsed+travelMs(u,hit.x,hit.y)>ROUND_MS-0.1)return {kind:'wait',reason:'라운드 종료 대기'};
   return {kind:'attack',q:hit,reason:'공격'};}
  // Preserve the shared gauge when an ally is threatened and can be protected.
  // A direct attack above still has priority; an active lunge is handled in
  // planActions. The general's safety move above remains the exception.
  const protecting=protectedAllies(u,b);
- if(protecting.length)return {kind:'wait',reason:'아군 보호 대기',protecting,...(!ready(u,now)?{remaining:Math.max(0,u.readyAt-now)}:{})};
+ if(protecting.length)return {kind:'wait',reason:'아군 보호 대기',protecting,...(!ready(u,now)?{remainingMs:Math.max(0,u.readyAtMs-now)}:{})};
  const q=chooseMove(u,b,mov);
  if(!q)return {kind:'wait',reason:mov.length?(u.t==='k'?'장군 위치 유지':'공격 경로 없음 · 대기'):'이동 경로 없음'};
- if(!ready(u,now))return {kind:'wait',q,reason:'이동 대기',remaining:Math.max(0,u.readyAt-now)};
- if(elapsed>=ROUND_SECONDS-.18)return {kind:'wait',reason:'라운드 종료 대기'};
+ if(!ready(u,now))return {kind:'wait',q,reason:'이동 대기',remainingMs:Math.max(0,u.readyAtMs-now)};
+ if(elapsed>=ROUND_MS-180)return {kind:'wait',reason:'라운드 종료 대기'};
  return {kind:'move',q,reason:'이동'};
 }
-function planActions(b=occ(),now=S.t,elapsed=S.elapsed,tick=S.tick,predictId=null){
+function planActions(b=occ(),now=S.timeMs,elapsed=S.elapsedMs,tick=S.tick,predictId=null){
  const units=b.filter(Boolean),out=new Map();
  for(const u of units)out.set(u.id,decide(u,b,now,elapsed,u.id===predictId));
  // Reserve a ready protector for a committed incoming lunge before starting
  // a new action. Simultaneous fresh attacks keep their declared priority to
  // avoid cyclic cancellation; ready protectors can still hold their moves.
- const incoming=units.filter(u=>u.act?.kind==='attack').sort((a,b)=>a.act.impact-b.act.impact||relKey(a.x,a.y,a.s)-relKey(b.x,b.y,b.s)||a.s-b.s);
+ const incoming=units.filter(u=>u.act?.kind==='attack').sort((a,b)=>a.act.impactMs-b.act.impactMs||relKey(a.x,a.y,a.s)-relKey(b.x,b.y,b.s)||a.s-b.s);
  const holdGuard=(u,x,y,committed)=>{
   const target=at(b,x,y);if(!target||target.s===u.s)return;
   const guard=guardsAt(u,x,y,b,now).find(v=>{
@@ -125,32 +125,32 @@ function planActions(b=occ(),now=S.t,elapsed=S.elapsed,tick=S.tick,predictId=nul
  }
  return out;
 }
-function travel(u,x,y){return clamp(.14+Math.hypot(u.x-x,u.y-y)*.039,.18,.36);}
+function travelMs(u,x,y){return clamp(140+Math.hypot(u.x-x,u.y-y)*39,180,360);}
 function move(u,q){
  if(!q||!canStart(u)||!inside(q.x,q.y))return false;
  const b=occ();if(!legal(u,b).some(v=>!v.v&&v.x===q.x&&v.y===q.y))return false;
- const ox=u.x,oy=u.y,len=clamp(.12+Math.hypot(ox-q.x,oy-q.y)*.035,.15,.36);
- if(!startAction(u,{kind:'move',start:S.t,end:S.t+len,fromX:ox,fromY:oy,toX:q.x,toY:q.y}))return false;
+ const ox=u.x,oy=u.y,len=clamp(120+Math.hypot(ox-q.x,oy-q.y)*35,150,360);
+ if(!startAction(u,{kind:'move',startMs:S.timeMs,endMs:S.timeMs+len,fromX:ox,fromY:oy,toX:q.x,toY:q.y}))return false;
  u.prev={x:ox,y:oy};u.x=q.x;u.y=q.y;return true;
 }
 function beginAttack(u,q){
  if(!q?.v||!canStart(u)||!onBoard(q.v)||!legal(u,occ()).some(v=>v.v===q.v&&v.x===q.x&&v.y===q.y))return false;
- const len=travel(u,q.x,q.y);if(S.elapsed+len>ROUND_SECONDS-.0001)return false;
- return startAction(u,{kind:'attack',start:S.t,impact:S.t+len,end:S.t+len,fromX:u.x,fromY:u.y,toX:q.x,toY:q.y,target:q.v.id});
+ const len=travelMs(u,q.x,q.y);if(S.elapsedMs+len>ROUND_MS-0.1)return false;
+ return startAction(u,{kind:'attack',startMs:S.timeMs,impactMs:S.timeMs+len,endMs:S.timeMs+len,fromX:u.x,fromY:u.y,toX:q.x,toY:q.y,target:q.v.id});
 }
-function fx(kind,x,y,text,s){S.fx.push({kind,x,y,text,s,t:S.t,life:kind==='trail'?.32:.65});}
+function fx(kind,x,y,text,s){S.fx.push({kind,x,y,text,s,timeMs:S.timeMs,lifeMs:kind==='trail'?320:650});}
 function damage(u,v,x,y,kind='hit'){
- const dmg=stat(u.t,u.star,'atk');v.hp=Math.max(0,v.hp-dmg);v.artHitAt=S.t;fx(kind,x,y,kind==='counter'?`반격 −${dmg}`:`−${dmg}`,v.s);
+ const dmg=stat(u.t,u.star,'atk');v.hp=Math.max(0,v.hp-dmg);v.artHitAtMs=S.timeMs;fx(kind,x,y,kind==='counter'?`반격 −${dmg}`:`−${dmg}`,v.s);
  if(v.hp>0)return false;v.dead=true;v.act=null;S.stats[u.s].kills++;S.stats[v.s].lost++;event(`${u.s?'한':'초'} ${TYPES[u.t].name} → ${TYPES[v.t].name} ${kind==='counter'?'반격 처치':'처치'}`);fx('death',x,y,'',v.s);S.fx[S.fx.length-1].art={t:v.t,s:v.s,star:v.star,id:v.id,artFace:v.artFace};return true;
 }
 function counterAt(u,a,target){
  const b=occ(),guard=guardsAt(u,a.toX,a.toY,b).find(v=>v!==target);if(!guard)return 'none';
- const gx=guard.x,gy=guard.y,len=travel(guard,a.toX,a.toY);
- const lunge={kind:'counter',start:S.t,end:S.t+len*1.55,fromX:gx,fromY:gy,toX:a.toX,toY:a.toY};
+ const gx=guard.x,gy=guard.y,len=travelMs(guard,a.toX,a.toY);
+ const lunge={kind:'counter',startMs:S.timeMs,endMs:S.timeMs+len*1.55,fromX:gx,fromY:gy,toX:a.toX,toY:a.toY};
  if(!startAction(guard,lunge))return 'none';
  // The attacker is committed to its attack. No additional action can be taken.
  const killed=damage(guard,u,a.toX,a.toY,'counter');
- if(killed){if(!at(occ(),a.toX,a.toY)){guard.prev={x:gx,y:gy};guard.x=a.toX;guard.y=a.toY;transitionAction(guard,lunge,{...lunge,kind:'counterCapture',end:S.t+len});}if(u.t==='k')finish(guard.s);return 'killed';}
+ if(killed){if(!at(occ(),a.toX,a.toY)){guard.prev={x:gx,y:gy};guard.x=a.toX;guard.y=a.toY;transitionAction(guard,lunge,{...lunge,kind:'counterCapture',endMs:S.timeMs+len});}if(u.t==='k')finish(guard.s);return 'killed';}
  return 'hit';
 }
 function impact(u){
@@ -161,21 +161,24 @@ function impact(u){
   if(target){killed=damage(u,target,a.toX,a.toY);if(killed&&target.t==='k'){u.x=a.toX;u.y=a.toY;finish(u.s);return;}}
   else fx('miss',a.toX,a.toY,'빗나감',u.s);
   // Even a missed lunge enters the threatened point, so protection still matters.
-  const response=counterAt(u,a,target);if(response==='killed'){dirty=true;return;}
+  const response=counterAt(u,a,target);if(response==='killed'){invalidate();return;}
  }else fx('miss',a.toX,a.toY,'빗나감',u.s);
- if(killed){u.prev={x:u.x,y:u.y};u.x=a.toX;u.y=a.toY;transitionAction(u,a,{kind:'settle',start:S.t,end:S.t+.12,fromX:u.x,fromY:u.y,toX:u.x,toY:u.y});}
- else transitionAction(u,a,{kind:'return',start:S.t,end:S.t+clamp((a.impact-a.start)*.8,.14,.29),fromX:a.toX,fromY:a.toY,toX:u.x,toY:u.y});
- dirty=true;
+ if(killed){u.prev={x:u.x,y:u.y};u.x=a.toX;u.y=a.toY;transitionAction(u,a,{kind:'settle',startMs:S.timeMs,endMs:S.timeMs+120,fromX:u.x,fromY:u.y,toX:u.x,toY:u.y});}
+ else transitionAction(u,a,{kind:'return',startMs:S.timeMs,endMs:S.timeMs+clamp((a.impactMs-a.startMs)*.8,140,290),fromX:a.toX,fromY:a.toY,toX:u.x,toY:u.y});
+ invalidate();
 }
-function step(dt=STEP){if(S.phase!=='battle')return;S.t+=dt;S.elapsed=Math.min(ROUND_SECONDS,S.elapsed+dt);S.tick++;
+function step(){if(S.phase!=='battle')return;S.tick++;
  releaseCompleted();
  const order=(a,b)=>a.s===b.s?relKey(a.x,a.y,a.s)-relKey(b.x,b.y,b.s):(S.tick%2===0?a.s-b.s:b.s-a.s);
- const impacts=allBoard().filter(u=>u.act?.kind==='attack'&&u.act.impact<=S.t+EPS).sort((a,b)=>Math.abs(a.act.impact-b.act.impact)>EPS?a.act.impact-b.act.impact:order(a,b));
+ const impacts=allBoard().filter(u=>u.act?.kind==='attack'&&u.act.impactMs<=S.timeMs+EPS).sort((a,b)=>Math.abs(a.act.impactMs-b.act.impactMs)>EPS?a.act.impactMs-b.act.impactMs:order(a,b));
  for(const u of impacts){if(!onBoard(u)||u.act?.kind!=='attack')continue;impact(u);if(S.phase!=='battle')return;}
- if(S.elapsed>=ROUND_SECONDS-EPS){endRound();return;}
+ if(S.elapsedMs>=ROUND_MS-EPS){endRound();return;}
  const b=occ(),plans=planActions(b),units=b.filter(Boolean);
  // Declare all attacks first, then execute the winning moves. A failed move never consumes cooldown.
  for(const u of units){const p=plans.get(u.id);if(p.kind==='attack')beginAttack(u,p.q);}
  for(const u of units){const p=plans.get(u.id);if(p.kind==='move')move(u,p.q);}
- S.fx=S.fx.filter(e=>S.t-e.t<e.life);dirty=true;
+ S.fx=S.fx.filter(e=>S.timeMs-e.timeMs<e.lifeMs);invalidate();
 }
+
+function cdState(u){const durationMs=actionCooldownMs(u),remainingMs=Math.max(0,u.readyAtMs-S.timeMs),ready=remainingMs<=EPS;return {durationMs,remainingMs:ready?0:remainingMs,ready,available:ready&&idle(u),progress:ready?1:clamp(1-remainingMs/durationMs,0,1)};}
+export {EPS,idle,actionLabel,canStart,threats,guardsAt,protectedAllies,chooseMove,decide,planActions,beginAttack,impact,move,step,cdState};
