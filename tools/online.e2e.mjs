@@ -261,8 +261,22 @@ export async function verifyOnlineDuel(browser, url) {
                     () =>
                         window.__game.state.phase === 'deploy' &&
                         window.__game.state.tick === 0 &&
-                        window.__game.visibleBoard().length === 4,
+                        window.__game.visibleBoard().length === 2,
                 ),
+            ),
+        );
+        await Promise.all(
+            [host, guest].map((peer) =>
+                peer.waitForFunction(() => {
+                    const g = window.__game;
+                    const units = g.visibleBoard();
+                    return (
+                        g.state.phase === 'battle' &&
+                        g.state.raid?.length === 2 &&
+                        units.some((u) => u.raidFor === g.localSide && u.t === 'bt') &&
+                        units.every((u) => (u.raidFor ?? u.s) === g.localSide)
+                    );
+                }),
             ),
         );
         await Promise.all(

@@ -384,6 +384,8 @@ function allBoard() {
 function isVisible(u) {
     if (!u) return false;
     if (S.raid) return raidSide(u) === localSide;
+    if (isRaidRound(S.round) && (S.phase === 'shop' || S.phase === 'deploy'))
+        return u.s === localSide;
     return !(S.phase === 'shop' && u.s !== localSide && u.deployedRound === S.round);
 }
 export const raidSide = (u) => u.raidFor ?? u.s;
@@ -824,7 +826,11 @@ function beginDeployment() {
     S.phase = 'deploy';
     S.deployElapsedMs = 0;
     selection = null;
-    say('양쪽의 신규 병력이 전장에 합류합니다.');
+    say(
+        isRaidRound(S.round)
+            ? '레이드에 내 신규 병력이 합류합니다.'
+            : '양쪽의 신규 병력이 전장에 합류합니다.',
+    );
     return true;
 }
 function startBattle() {
@@ -848,7 +854,8 @@ function startBattle() {
     dirty = true;
 }
 function endRound() {
-    if (S.raid) endRaid();
+    const wasRaid = !!S.raid;
+    if (wasRaid) endRaid();
     for (const u of allBoard()) {
         u.act = null;
         u.shield = 0;
@@ -869,7 +876,11 @@ function endRound() {
     }
     prepareAugments();
     if (!S.online) aiShop();
-    say('전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.');
+    say(
+        wasRaid
+            ? '레이드 종료 · 생존 기물은 전투 전 위치와 체력으로 복귀합니다.'
+            : '전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.',
+    );
     event(`라운드 ${S.round} · 병력 보충`);
     dirty = true;
 }
