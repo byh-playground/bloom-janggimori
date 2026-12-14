@@ -17,3 +17,6 @@ third_party/
 *.gen.json
 assets/atlases/
 assets/generated/
+sw.js
+pwa/
+manifest.webmanifest

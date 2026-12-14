@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 import { createServer } from 'node:net';
+import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 const port = await new Promise((resolve, reject) => {
     const s = createServer();
     s.on('error', reject);
@@ -10,9 +11,22 @@ const port = await new Promise((resolve, reject) => {
         s.close(() => resolve(port));
     });
 });
-const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {
-    stdio: 'ignore',
-});
+const server = spawn(
+    'python3',
+    [
+        '-c',
+        'from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer\n' +
+            'import sys\n' +
+            'class Handler(SimpleHTTPRequestHandler):\n' +
+            '    def end_headers(self):\n' +
+            '        self.send_header("Cache-Control", "public, max-age=600")\n' +
+            '        super().end_headers()\n' +
+            'ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()',
+        String(port),
+    ],
+    { stdio: 'ignore' },
+);
+const probe = 'pwa-probe-' + port + '.txt';
 const url = 'http://127.0.0.1:' + port + '/';
 let browser;
 const timeout = setTimeout(() => {
@@ -40,6 +54,7 @@ try {
     });
     await page.goto(url);
     await page.locator('#mainMenu').waitFor({ state: 'visible' });
+    await page.locator('#pwaInstall').waitFor({ state: 'visible' });
     await page.locator('#showcaseHost iframe').waitFor({ state: 'attached' });
     await page.locator('#menuStart').click();
     await page.waitForURL('**/?tutorial=1');
@@ -406,8 +421,71 @@ try {
     }
     console.log('Cannon hit and miss VFX:', JSON.stringify(impacts));
     assert.deepEqual(errors, []);
+
+    // Real service worker, generated manifest and icon pixels, cached re-entry.
+    await page.goto(url);
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.reload();
+    await page.locator('#pwaInstall').waitFor({ state: 'visible' });
+    const pwa = await page.evaluate(async () => {
+        const manifest = await fetch('manifest.webmanifest').then((response) => response.json());
+        const icons = [];
+        for (const icon of manifest.icons) {
+            const response = await fetch(icon.src);
+            const bitmap = await createImageBitmap(await response.blob());
+            const canvas = document.createElement('canvas');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(bitmap, 0, 0);
+            const pixels = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+            const colors = new Set();
+            for (let i = 0; i < pixels.length; i += 64) {
+                colors.add(pixels.slice(i, i + 3).join(','));
+            }
+            icons.push({
+                size: bitmap.width + 'x' + bitmap.height,
+                purpose: icon.purpose,
+                colorful: colors.size > 30,
+            });
+            bitmap.close();
+        }
+        return { display: manifest.display, start: manifest.start_url, icons };
+    });
+    assert.equal(pwa.display, 'standalone');
+    assert.equal(pwa.start, './');
+    assert.deepEqual(pwa.icons, [
+        { size: '192x192', purpose: 'any', colorful: true },
+        { size: '512x512', purpose: 'any', colorful: true },
+        { size: '512x512', purpose: 'maskable', colorful: true },
+    ]);
+
+    writeFileSync(probe, 'old');
+    utimesSync(probe, new Date('2025-01-01'), new Date('2025-01-01'));
+    const readProbe = () => page.evaluate((path) => fetch(path).then((r) => r.text()), probe);
+    assert.equal(await readProbe(), 'old');
+    writeFileSync(probe, 'latest');
+    utimesSync(probe, new Date('2025-01-02'), new Date('2025-01-02'));
+    assert.equal(await readProbe(), 'latest');
+
+    await page.locator('#menuStart').click();
+    await page.waitForURL('**/?play=1');
+    await page.waitForFunction(() => window.__game?.renderStats().frame > 0);
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.waitForFunction(() => window.__game?.renderStats().frame > 0);
+    assert.equal(await readProbe(), 'latest');
+    await page.locator('#resetBtn').click();
+    await page.waitForURL(url);
+    await page.locator('#menuStart').click();
+    await page.waitForURL('**/?play=1');
+    await page.waitForFunction(() => window.__game?.renderStats().frame > 0);
+    await page.context().setOffline(false);
+    console.log('PWA manifest, network revalidation and offline game:', JSON.stringify(pwa));
+    assert.deepEqual(errors, []);
 } finally {
     clearTimeout(timeout);
     await browser?.close();
     server.kill();
+    rmSync(probe, { force: true });
 }

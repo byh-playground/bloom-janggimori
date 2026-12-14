@@ -10,6 +10,8 @@
         "format": "prettier --write .",
         "check": "node tools/check-gamekit.mjs && prettier --check . && eslint .",
         "check:changed": "node tools/check-gamekit.mjs && node tools/check-changed.mjs",
+        "generate:pwa": "node tools/pwa.mjs",
+        "check:pwa": "node tools/pwa.mjs --check",
         "test": "node tools/browser.e2e.mjs"
     },
     "devDependencies": {
@@ -20,5 +22,5 @@
         "playwright": "1.63.0",
         "prettier": "3.9.10"
     },
-    "version": "0.1.5"
+    "version": "0.1.6"
 }

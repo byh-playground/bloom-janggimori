@@ -1,0 +1,53 @@
+import { registerPwa } from '../vendor/pwa.js';
+import { $ } from './view-state.js';
+
+export function initPwa() {
+    const button = $('pwaInstall');
+    const notice = $('pwaNotice');
+    const display = matchMedia('(display-mode: standalone)');
+    const installed = () => display.matches || navigator.standalone === true;
+    const setNotice = (message) => {
+        notice.textContent = message;
+        notice.hidden = !message;
+    };
+    const sync = () => {
+        button.hidden = installed();
+        if (installed()) setNotice('');
+    };
+
+    const pwa = registerPwa({
+        serviceWorker: './sw.js',
+        onError(error) {
+            console.warn('PWA registration failed:', error);
+            if (!installed()) setNotice('앱 설치를 사용할 수 없어요. 브라우저에서 계속 플레이할 수 있어요.');
+        },
+        onInstallable() {
+            sync();
+        },
+    });
+    sync();
+    display.addEventListener('change', sync);
+    window.addEventListener('appinstalled', () => {
+        button.hidden = true;
+        setNotice('');
+    });
+    button.onclick = async () => {
+        if (!pwa.installable) {
+            setNotice('브라우저 메뉴의 앱 설치 또는 공유 메뉴의 홈 화면에 추가를 선택하세요.');
+            return;
+        }
+        button.disabled = true;
+        try {
+            const result = await pwa.install();
+            if (result === 'accepted') {
+                button.hidden = true;
+                setNotice('');
+            }
+        } catch (error) {
+            console.warn('PWA install failed:', error);
+            setNotice('브라우저 메뉴에서 홈 화면에 추가를 선택하세요.');
+        } finally {
+            button.disabled = false;
+        }
+    };
+}

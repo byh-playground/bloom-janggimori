@@ -1778,3 +1778,26 @@ body.showcase-mode .wrap {
         grid-column: 1 / -1;
     }
 }
+
+/* Install remains secondary to starting the game. */
+.menu-actions .pwa-install {
+    min-height: 36px;
+    height: 36px;
+    background: transparent;
+    color: var(--muted);
+    border-color: #52685c;
+}
+.pwa-notice {
+    margin: 0;
+    padding: 3px 8px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+    text-align: center;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+    .menu-actions .pwa-install,
+    .pwa-notice {
+        grid-column: 1 / -1;
+    }
+}

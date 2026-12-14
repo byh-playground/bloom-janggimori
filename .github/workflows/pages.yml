@@ -26,7 +26,8 @@ jobs:
       - name: Stage unmodified runtime files
         run: |
           mkdir -p /tmp/janggimori-pages
-          cp -a index.html src vendor assets /tmp/janggimori-pages/
+          cp -a index.html src vendor assets manifest.webmanifest sw.js pwa /tmp/janggimori-pages/
+          rm /tmp/janggimori-pages/vendor/pwa-build.mjs
           touch /tmp/janggimori-pages/.nojekyll
       - name: Select immutable artifact name for this attempt
         id: artifact

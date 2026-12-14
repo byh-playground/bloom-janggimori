@@ -14,6 +14,14 @@
         {
             "file": "rendering.js",
             "sha256": "42fa39fef1b66227df26338a92e727f5819ddac6ecca767509ba6db1f9ad0774"
+        },
+        {
+            "file": "pwa.js",
+            "sha256": "02a6dfc400fcdae847b6e5dfc0ec19ecbe8144ecf77ecfe15f20981310693022"
+        },
+        {
+            "file": "pwa-build.mjs",
+            "sha256": "36422356cf48f7378eea98c52aacc373fd3618ee5a747bd103c7d7ebb0c84188"
         }
     ]
 }

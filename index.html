@@ -4,6 +4,8 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
         <title>장기모리 · 실시간 오토배틀러</title>
+        <!-- bloom-pwa:start -->
+        <!-- bloom-pwa:end -->
         <link rel="stylesheet" href="src/style.css" />
     </head>
     <body>
@@ -19,6 +21,8 @@
             <div class="menu-actions">
                 <button id="menuStart" class="primary" type="button">게임 시작</button>
                 <button id="menuTutorial" type="button">튜토리얼</button>
+                <button id="pwaInstall" class="pwa-install" type="button" hidden>앱 설치</button>
+                <p id="pwaNotice" class="pwa-notice" role="status" hidden></p>
                 <span id="menuVersion" class="menu-version"></span>
             </div>
         </section>
@@ -36,7 +40,7 @@
                                 letter-spacing: 0;
                                 font-weight: 600;
                             "
-                            >v0.1.5</span
+                            >v0.1.6</span
                         >
                     </div>
                 </div>
