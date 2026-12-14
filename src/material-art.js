@@ -190,7 +190,8 @@ function bossSurface(plane, parts) {
     const heights = new Float32Array(n);
     const rough = new Float32Array(n);
     const metal = new Float32Array(n);
-    const aoValues = new Float32Array(n);
+    const aoValues = new Float32Array(n).fill(1);
+    rough.fill(1);
     for (const part of parts) {
         const [px, py, pw, ph] = part.frame;
         const mask = new Uint8Array(pw * ph);
@@ -199,7 +200,10 @@ function bossSurface(plane, parts) {
             for (let x = 0; x < pw; x++) {
                 const i = y * pw + x;
                 const at = ((py + y) * w + px + x) * 4;
-                const [r, g, b, alpha] = data.subarray(at, at + 4);
+                const r = data[at];
+                const g = data[at + 1];
+                const b = data[at + 2];
+                const alpha = data[at + 3];
                 if (alpha < 64) continue;
                 const dark = Math.max(r, g, b) < 104;
                 const shell = part.tag === 'shell' || (g > r * 1.05 && g > b * 1.1);

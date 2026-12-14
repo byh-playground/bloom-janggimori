@@ -561,6 +561,71 @@ try {
     assert.deepEqual(raid.restored, raid.expectedRestored);
     assert.equal(raid.bossesRemoved, true);
 
+    // A real telegraph resolves once, regardless of whether its marked cells are occupied.
+    const strikeCases = await page.evaluate(async () => {
+        const g = window.__game;
+        const model = await import('/src/game.js');
+        const { drawBoard } = await import('/src/render.js');
+        const { viewState } = await import('/src/view-state.js');
+        const results = [];
+        for (const escape of [false, true]) {
+            g.reset(11);
+            g.setSkin('cute');
+            const s = g.state;
+            s.augments = [[], []];
+            s.augmentOffers = [[], []];
+            s.units = [g.king(0), g.king(1)];
+            const rook = g.unit('r', 0, 1, null, null, 'fire');
+            s.units.push(rook);
+            if (!g.place(rook, 4, 5)) throw Error('Raid fixture placement failed');
+            g.startBattle();
+            const boss = model.bossFor(0);
+            for (const u of s.units) if (u !== boss) u.readyAtMs = 20000;
+            const hp = rook.hp;
+            while (boss.act?.kind !== 'raidWindup' && s.tick < 60) g.step();
+            if (boss.act?.kind !== 'raidWindup') throw Error('No boss telegraph');
+            const cells = boss.act.cells;
+            if (!cells.some(([x, y]) => x === rook.x && y === rook.y))
+                throw Error('Rook was not targeted');
+            if (escape) {
+                const safe = model.legal(rook, model.occFor(rook)).find(
+                    (q) => !q.v && !cells.some(([x, y]) => q.x === x && q.y === y),
+                );
+                rook.readyAtMs = s.timeMs;
+                if (!safe || !g.move(rook, safe)) throw Error('Legal dodge failed');
+                rook.readyAtMs = 20000;
+            }
+            while (
+                !s.fx.some((e) => e.kind === 'raidImpact' && e.sourceId === boss.id) &&
+                s.tick < 100
+            ) g.step();
+            const impact = s.fx.find((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
+            const hits = s.fx.filter((e) => e.kind === 'hit' && e.sourceId === boss.id);
+            viewState.offsetMs = 0;
+            drawBoard();
+            const stats = g.renderStats();
+            const glError = document.getElementById('board').getContext('webgl2').getError();
+            results.push({
+                escape,
+                damage: hp - rook.hp,
+                impactCount: s.fx.filter((e) => e.kind === 'raidImpact' && e.sourceId === boss.id).length,
+                sameCells: JSON.stringify(impact?.cells) === JSON.stringify(cells),
+                hits: hits.length,
+                lights: stats.activeLights,
+                draws: stats.sceneDraws,
+                uploads: stats.imageTexUploadCount,
+                glError,
+            });
+        }
+        return results;
+    });
+    console.log('Raid impact and evasion:', JSON.stringify(strikeCases));
+    assert.deepEqual(strikeCases.map((r) => [r.damage, r.hits]), [[35, 1], [0, 0]]);
+    assert.ok(strikeCases.every((r) =>
+        r.impactCount === 1 && r.sameCells && r.lights > 2 &&
+        r.draws === 1 && r.uploads === ready.imageTexUploadCount && r.glError === 0,
+    ));
+
     const results = await page.evaluate(() => {
         const g = window.__game,
             results = [];

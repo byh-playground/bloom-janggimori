@@ -93,7 +93,8 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const dy = to.y - from.y;
     const distance = Math.hypot(dx, dy);
     const lateral = distance ? Math.abs(dx) / distance : 1;
-    const face = Math.abs(dx) > 1 ? Math.sign(dx) : pose.face;
+    const boardDx = action ? (action.landingX ?? action.toX) - action.fromX : 0;
+    const face = boardDx ? Math.sign(dx) : pose.face;
     // Foreshorten a vertical charge; a 2D side-view sprite cannot be turned into a rear view.
     const foreshorten = pattern === 'charge' && (windup || strike) ? 0.84 + 0.16 * lateral : 1;
     const lean =
