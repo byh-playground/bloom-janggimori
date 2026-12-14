@@ -11,6 +11,8 @@ import {
     unitBonus,
     STAR_MULTIPLIERS,
 } from './progression.js';
+import { BOSS_TYPES, isRaidRound, raidSpec } from './raid.js';
+export { isRaidRound, raidSpec };
 export const TICK_RATE = 10;
 export const DEPLOYMENT = { flightMs: 480, staggerMs: 100, settleMs: 120 };
 export const deploymentDurationMs =
@@ -24,6 +26,7 @@ export const W = 9,
     MAX_STAR = 3;
 const palaceMovement = '궁성의 선을 따라 한 칸. 궁성 밖으로 이동 불가.';
 const TYPES = {
+    ...BOSS_TYPES,
     p: {
         cooldownMs: 1200,
         name: '졸',
@@ -98,6 +101,7 @@ const TYPES = {
 const MIN_ACTION_COOLDOWN_MS = 500;
 const BASE_REROLL_COST = 2;
 function bonus(u, effect) {
+    if (u.raidFor != null) return 0;
     return unitBonus(S.augments[u.s], S.roundSynergies[u.s], u.element, effect);
 }
 function actionCooldownMs(u) {
@@ -124,25 +128,25 @@ export function attackDamage(u, target, counter = false, multiplier = 1) {
     const guard = bonus(target, 'guardPct');
     return Math.max(
         1,
-        Math.round((stat(u.t, u.star, 'atk') * multiplier * (100 + attack) * (100 - guard)) / 10000),
+        Math.round((unitStat(u, 'atk') * multiplier * (100 + attack) * (100 - guard)) / 10000),
     );
 }
 export function healHp(u, amount) {
     if (!amount || !alive(u)) return 0;
     const before = u.hp;
-    u.hp = Math.min(stat(u.t, u.star, 'hp'), before + amount);
+    u.hp = Math.min(unitStat(u, 'hp'), before + amount);
     return u.hp - before;
 }
 export function healPercent(u, percent) {
-    return healHp(u, Math.round((stat(u.t, u.star, 'hp') * percent) / 100));
+    return healHp(u, Math.round((unitStat(u, 'hp') * percent) / 100));
 }
 export function regenerate(u) {
     const percent = bonus(u, 'regenPctPerSec');
-    if (!percent || u.hp >= stat(u.t, u.star, 'hp')) {
+    if (!percent || u.hp >= unitStat(u, 'hp')) {
         u.regenCarry = 0;
         return;
     }
-    const amount = stat(u.t, u.star, 'hp') * percent * STEP_MS + u.regenCarry;
+    const amount = unitStat(u, 'hp') * percent * STEP_MS + u.regenCarry;
     u.regenCarry = amount % 100000;
     healHp(u, Math.floor(amount / 100000));
 }
@@ -176,7 +180,7 @@ export function buyCost(side, type) {
 export function tryRescue(u) {
     const uses = S.augmentUses[u.s];
     if (
-        u.t === 'k' ||
+        u.t === 'k' || u.raidFor != null ||
         u.star !== 1 ||
         uses.rescue ||
         !hasAugment(u.s, 'rescue') ||
@@ -196,11 +200,12 @@ export function tryRescue(u) {
     return true;
 }
 export function rewardElite(u) {
+    if (u.raidFor != null) return [];
     const uses = S.augmentUses[u.s];
     const percent = hasAugment(u.s, 'eliteChargePct');
     if (!percent || u.star < 2 || uses.elite) return [];
     uses.elite = true;
-    const allies = allBoard().filter((v) => v.s === u.s && dist(u.x, u.y, v.x, v.y) === 1);
+    const allies = arenaUnits(raidSide(u)).filter((v) => v.raidFor == null && v.s === u.s && dist(u.x, u.y, v.x, v.y) === 1);
     for (const ally of allies) addCharge(ally, percent);
     return allies;
 }
@@ -223,7 +228,7 @@ function freezeRoundSynergies() {
         const newcomer = u.deployedRound === S.round;
         if (S.round === 1 || newcomer) chargeAction(u);
         u.shield = newcomer && u.star === 1
-            ? Math.round((stat(u.t, u.star, 'hp') * hasAugment(u.s, 'spawnShieldPct')) / 100)
+            ? Math.round((unitStat(u, 'hp') * hasAugment(u.s, 'spawnShieldPct')) / 100)
             : 0;
         u.openingPending = newcomer && !!hasAugment(u.s, 'openingReset');
         u.regenCarry = 0;
@@ -246,6 +251,7 @@ const palace = (x, y, s) => x >= 3 && x <= 5 && (s === 0 ? y >= 7 && y <= 9 : y 
 const ownHalf = (y, s) => (s === 0 ? y >= 5 : y <= 4);
 const fwd = (s) => (s === 0 ? -1 : 1);
 const stat = (t, star, k) => Math.round(TYPES[t][k] * Math.pow(STAR_MULTIPLIERS[k] ?? 1, star - 1));
+export const unitStat = (u, k) => u.raidStats?.[k] ?? stat(u.t, u.star, k);
 const diagonals = [
     [
         [3, 0],
@@ -361,6 +367,8 @@ function unit(t, s, star = 1, x = null, y = null, element = null) {
         followCrit: false,
         regenCarry: 0,
         freeCopies: 0,
+        raidFor: null,
+        raidStats: null,
     };
 }
 function alive(u) {
@@ -374,13 +382,35 @@ function allBoard() {
 }
 // Surviving pieces stay visible; only this round's enemy reinforcements are secret.
 function isVisible(u) {
-    return !!u && !(S.phase === 'shop' && u.s !== localSide && u.deployedRound === S.round);
+    if (!u) return false;
+    if (S.raid) return raidSide(u) === localSide;
+    return !(S.phase === 'shop' && u.s !== localSide && u.deployedRound === S.round);
+}
+export const raidSide = (u) => u.raidFor ?? u.s;
+export function arenaUnits(side) {
+    return S.raid ? allBoard().filter((u) => raidSide(u) === side) : allBoard();
+}
+export function occFor(u) {
+    return occ(arenaUnits(raidSide(u)));
+}
+export function battleActive(u) {
+    return S.phase === 'battle' && (!S.raid || !S.raid[raidSide(u)].done);
+}
+export function bossFor(side) {
+    return S.raid ? S.units.find((u) => u.id === S.raid[side].bossId) : null;
+}
+export function visibleEffects() {
+    return S.raid ? S.fx.filter((e) => e.arena === localSide) : S.fx;
+}
+export function raidDanger(u) {
+    if (!S.raid || u.raidFor != null) return [];
+    return bossFor(u.s)?.act?.cells ?? [];
 }
 function visibleBoard() {
     return allBoard().filter(isVisible);
 }
 function ownUnits(s) {
-    return S.units.filter((u) => u.s === s && alive(u));
+    return S.units.filter((u) => u.s === s && u.raidFor == null && alive(u));
 }
 function get(id) {
     return S.units.find((u) => u.id === id && alive(u));
@@ -416,7 +446,7 @@ function palLines(x, y) {
     return out;
 }
 function legal(u, b) {
-    if (!onBoard(u)) return [];
+    if (!onBoard(u) || u.raidFor != null) return [];
     const { x, y, t, s } = u,
         out = [];
     const dirs = [
@@ -739,6 +769,7 @@ function reset(useSeed = 1, { online = false } = {}) {
     seed = useSeed >>> 0 || 1;
     S = {
         phase: 'shop',
+        raid: null,
         online,
         ready: [false, false],
         pending: [null, null],
@@ -810,12 +841,14 @@ function startBattle() {
     S.phase = 'battle';
     S.roundStartTick = S.tick;
     S.fx = [];
+    if (isRaidRound(S.round)) beginRaid();
     if (!get(selection) || !onBoard(get(selection))) selection = null;
-    say('전투 중 · 모든 기물이 자동으로 행동합니다.');
+    say(S.raid ? '보스 레이드 · 위험 범위를 피하며 공격합니다.' : '전투 중 · 모든 기물이 자동으로 행동합니다.');
     event(`라운드 ${S.round} 전투 시작`);
     dirty = true;
 }
 function endRound() {
+    if (S.raid) endRaid();
     for (const u of allBoard()) {
         u.act = null;
         u.shield = 0;
@@ -839,6 +872,74 @@ function endRound() {
     say('전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.');
     event(`라운드 ${S.round} · 병력 보충`);
     dirty = true;
+}
+function beginRaid() {
+    const spec = raidSpec(S.round);
+    S.raid = [0, 1].map((side) => ({
+        bossId: null, done: false, won: false,
+        before: S.units.filter((u) => u.s === side && onBoard(u)).map((u) => ({
+            id: u.id, x: u.x, y: u.y, hp: u.hp,
+            remainingMs: Math.max(0, u.readyAtMs - S.timeMs),
+            chargeDurationMs: u.chargeDurationMs,
+            prev: u.prev, artFace: u.artFace ?? 0,
+        })),
+    }));
+    for (const side of [0, 1]) {
+        const board = occ(arenaUnits(side));
+        const choices = [];
+        for (let y = 0; y < H; y++)
+            for (let x = 0; x < W; x++)
+                if (!at(board, x, y)) choices.push({ x, y });
+        const spawnY = side === 0 ? 3 : 6;
+        const order = (q) => side === 0 ? key(q.x, q.y) : key(W - 1 - q.x, H - 1 - q.y);
+        choices.sort((a, b) => dist(a.x, a.y, 4, spawnY) - dist(b.x, b.y, 4, spawnY) || order(a) - order(b));
+        const spawn = choices[0];
+        if (!spawn) {
+            S.raid[side].done = true;
+            continue;
+        }
+        const boss = unit(spec.type, 1 - side, 1, spawn.x, spawn.y);
+        boss.raidFor = side;
+        boss.raidStats = { hp: spec.hp, atk: spec.atk };
+        boss.hp = spec.hp;
+        S.units.push(boss);
+        S.raid[side].bossId = boss.id;
+        chargeAction(boss);
+    }
+}
+export function finishRaid(side, won) {
+    const arena = S.raid?.[side];
+    if (!arena || arena.done) return;
+    arena.done = true;
+    arena.won = won;
+    for (const u of arenaUnits(side)) u.act = null;
+    event(`PvE · ${side === 0 ? '초' : '한'} ${won ? '보스 처치 +4G' : '파밍 실패'}`);
+    invalidate();
+}
+function endRaid() {
+    for (const side of [0, 1]) {
+        const arena = S.raid[side];
+        if (arena.won) S.gold[side] += 4;
+        for (const before of arena.before) {
+            const u = S.units.find((v) => v.id === before.id);
+            if (!u || (u.t !== 'k' && (!alive(u) || u.x === null))) continue;
+            u.dead = false;
+            u.hp = before.hp;
+            u.x = before.x;
+            u.y = before.y;
+            u.readyAtMs = S.timeMs + before.remainingMs;
+            u.chargeDurationMs = before.chargeDurationMs;
+            u.prev = before.prev;
+            u.artFace = before.artFace;
+            u.act = null;
+            u.shield = 0;
+            u.openingPending = false;
+            u.followCrit = false;
+            u.regenCarry = 0;
+        }
+    }
+    S.units = S.units.filter((u) => u.raidFor == null);
+    S.raid = null;
 }
 function finish(w) {
     S.winner = w;
@@ -988,7 +1089,7 @@ export function validMatchState(snapshot) {
                     (offer) =>
                         offer === null ||
                         (Object.hasOwn(TYPES, offer?.t) &&
-                            offer.t !== 'k' &&
+                            TYPES[offer.t].cost > 0 &&
                             Object.hasOwn(ELEMENTS, offer.element)),
                 ),
         ) ||
@@ -1027,8 +1128,9 @@ export function validMatchState(snapshot) {
             !Number.isInteger(u.chargeDurationMs) ||
             u.chargeDurationMs < MIN_ACTION_COOLDOWN_MS ||
             u.chargeDurationMs > TYPES[u.t].cooldownMs ||
-            !(u.t === 'k' ? u.element === null : Object.hasOwn(ELEMENTS, u.element)) ||
+            !(u.t === 'k' || Object.hasOwn(BOSS_TYPES, u.t) ? u.element === null : Object.hasOwn(ELEMENTS, u.element)) ||
             typeof u.dead !== 'boolean' ||
+            !(u.raidFor === null ? !Object.hasOwn(BOSS_TYPES, u.t) && u.raidStats === null : [0, 1].includes(u.raidFor) && u.s === 1 - u.raidFor && Object.hasOwn(BOSS_TYPES, u.t) && u.raidStats && Number.isSafeInteger(u.raidStats.hp) && u.raidStats.hp > 0 && Number.isSafeInteger(u.raidStats.atk) && u.raidStats.atk > 0 && state.raid !== null) ||
             !Number.isSafeInteger(u.shield) || u.shield < 0 ||
             !Number.isSafeInteger(u.freeCopies) || u.freeCopies < 0 ||
             !Number.isSafeInteger(u.regenCarry) || u.regenCarry < 0 || u.regenCarry >= 100000 ||
@@ -1039,11 +1141,26 @@ export function validMatchState(snapshot) {
             return false;
         ids.add(u.id);
         if (onBoard(u)) {
-            const cell = key(u.x, u.y);
+            const cell = key(u.x, u.y) + (state.raid ? (u.raidFor ?? u.s) * W * H : 0);
             if (cells.has(cell)) return false;
             cells.add(cell);
         }
     }
+    if (state.raid !== null) {
+        if (state.phase !== 'battle' || !isRaidRound(state.round) || !pair(state.raid, (a) =>
+            a && typeof a.done === 'boolean' && typeof a.won === 'boolean' &&
+            (a.bossId === null || Number.isSafeInteger(a.bossId)) &&
+            Array.isArray(a.before) && a.before.every((v) =>
+                ids.has(v.id) && inside(v.x, v.y) && Number.isFinite(v.hp) && v.hp > 0 &&
+                Number.isFinite(v.remainingMs) && v.remainingMs >= 0 &&
+                Number.isSafeInteger(v.chargeDurationMs)
+            )
+        )) return false;
+        for (const side of [0, 1]) {
+            const a = state.raid[side];
+            if (a.bossId !== null && !state.units.some((u) => u.id === a.bossId && u.raidFor === side)) return false;
+        }
+    } else if (state.units.some((u) => u.raidFor !== null)) return false;
     return [0, 1].every(
         (side) => state.units.filter((u) => u.s === side && u.t === 'k').length === 1,
     );
