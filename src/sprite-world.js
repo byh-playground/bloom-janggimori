@@ -353,7 +353,15 @@ export class SpriteWorld {
         this.instances.push(record);
     }
     board(cute, shop) {
-        this.sprite(this.get('board:' + Number(cute) + Number(shop)), 1, 0, 0, viewHeight / CH, 0, 0);
+        this.sprite(
+            this.get('board:' + Number(cute) + Number(shop)),
+            1,
+            0,
+            0,
+            viewHeight / CH,
+            0,
+            0,
+        );
     }
     disc(x, y, rx, ry, color) {
         this.sprite(this.get('disc:' + color), rx / 30, 0, 0, ry / 30, x, y);

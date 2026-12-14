@@ -97,3 +97,6 @@
 
 - 기준 ffcd8a829d69e0496a253986933cec575752790d. 전투 규칙·10 TPS·멀티 wire 버전은 유지한다. 상단 팀 체력/시간/메뉴 통합, 하단 압축 도크, 자동 전투 중 구매 UI 접기, 짧은 가로 화면 측면 도크. 기존 정보 팝오버와 native dialog 재사용.
 - 세로 화면에서 field ResizeObserver로 표시용 viewHeight(650~1000)를 갱신한다. 모델 9×10 좌표와 고정 760×650 텍스처/렌더 타깃은 그대로이며 배경 쿼드와 위치 투영만 세로로 확장한다. 기물·VFX·HUD 크기는 확장된 표시 좌표에서 유지하며 PBR projection, vector transform, SVG viewBox, 포인터 역좌표가 같은 viewHeight를 참조한다. 매 프레임 레이아웃 조회·새 GPU 타깃·텍스처 업로드 없음. 화면 회전과 도크 변화는 표현 상태만 변경한다.
+
+- 실제 Chromium/SwiftShader 비교 후보 6d0a96e, seed 11 / round 1 / tick 0 / 첫 증강 동일. [비교 및 회귀 검사](https://github.com/byh-playground/bloom-janggimori/actions/runs/49288739784), [화면 및 좌표 기록](https://github.com/byh-playground/bloom-janggimori/actions/runs/49288739784/artifacts/16753410264). 장기판 캔버스 면적(CSS px²): 390×844 122207→193435(+58.3%), 360×640 48763→111121(+127.9%), 844×390 74947→101077(+34.9%), 1280×720 88559→314929(+255.6%). 전체 장기판과 주요 조작 버튼이 뷰포트 안에 있고 SVG/캔버스 좌표가 일치한다. 회전/크기 변경 후 모델 상태 동일, 실제 배치/모달/기존 AI 시드/PWA/RTC 재연결 회귀 통과. 기존 GPU 타깃 5928000B, dense world 389 instances / sceneDraws 1 / resolveDraws 4 / glError 0 유지.
+- 과검증 감사(AI-022): 레이아웃, 투영/피킹, 메뉴 접근, 전투 단계별 도크를 검증 대상으로 한정. 기존 시나리오의 GPU 카운트와 실제 화면만 확인하고 추가 성능 벤치마크·실기기 전력 측정은 생략했다. 실기기 터치 체감과 외부 검수자는 미확인이다.

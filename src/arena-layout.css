@@ -238,7 +238,9 @@ body.battle-mode:not(.showcase-mode) #gameScreen .synergy-bar {
 body.battle-mode:not(.showcase-mode) #gameScreen .startrow:has(#speed[hidden]) {
     display: none;
 }
-body.battle-mode:not(.showcase-mode) #gameScreen .arena-context:not(:has(#cdHud[data-active='true'], #tutorialExit:not([hidden]))) {
+body.battle-mode:not(.showcase-mode)
+    #gameScreen
+    .arena-context:not(:has(#cdHud[data-active='true'], #tutorialExit:not([hidden]))) {
     display: none;
 }
 body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
