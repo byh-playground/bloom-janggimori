@@ -9,6 +9,7 @@ export default [
             '**/dist/**',
             '**/build/**',
             '**/vendor/**',
+            'sw.js',
             '**/third_party/**',
             '**/*.min.js',
             '**/*.generated.js',

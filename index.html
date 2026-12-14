@@ -4,6 +4,31 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
         <title>장기모리 · 실시간 오토배틀러</title>
+        <!-- bloom-pwa:start -->
+        <link rel="manifest" href="manifest.webmanifest" />
+        <meta name="theme-color" content="#123e2d" />
+        <meta
+            name="description"
+            content="한 수의 배치, 열 초의 전투. 장기 기물을 모아 상대 장군을 쓰러뜨리는 실시간 전략 오토배틀러."
+        />
+        <link rel="icon" type="image/png" sizes="192x192" href="pwa/icon-192.png" />
+        <link rel="apple-touch-icon" href="pwa/apple-touch-icon.png" />
+        <meta name="apple-mobile-web-app-title" content="장기모리" />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://byh-playground.github.io/bloom-janggimori/" />
+        <meta property="og:title" content="장기모리" />
+        <meta
+            property="og:description"
+            content="한 수의 배치, 열 초의 전투. 장기 기물을 모아 상대 장군을 쓰러뜨리는 실시간 전략 오토배틀러."
+        />
+        <meta
+            property="og:image"
+            content="https://byh-playground.github.io/bloom-janggimori/pwa/share.png"
+        />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <!-- bloom-pwa:end -->
         <link rel="stylesheet" href="src/style.css" />
     </head>
     <body>
@@ -19,6 +44,8 @@
             <div class="menu-actions">
                 <button id="menuStart" class="primary" type="button">게임 시작</button>
                 <button id="menuTutorial" type="button">튜토리얼</button>
+                <button id="pwaInstall" class="pwa-install" type="button" hidden>앱 설치</button>
+                <p id="pwaNotice" class="pwa-notice" role="status" hidden></p>
                 <span id="menuVersion" class="menu-version"></span>
             </div>
         </section>
@@ -36,7 +63,7 @@
                                 letter-spacing: 0;
                                 font-weight: 600;
                             "
-                            >v0.1.5</span
+                            >v0.1.6</span
                         >
                     </div>
                 </div>
