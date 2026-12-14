@@ -206,8 +206,8 @@ function renderCooldownHUD(u) {
     label.textContent = u
         ? `${u.act ? actionLabel(u.act.kind) + ' 중' : '행동 게이지'} · ${formatCooldown(u)}`
         : '행동 게이지';
-    value.textContent = u ? cdText(u) : '가득 차면 공격·이동·반격';
-    bar.style.width = (u ? 100 * cdState(u).progress : 100) + '%';
+    value.textContent = u ? cdText(u) : '기물 선택 시 충전량 표시';
+    bar.style.width = (u ? 100 * cdState(u).progress : 0) + '%';
     chip.title = u
         ? `${value.textContent} · 공격·이동 공용 / ${formatCooldown(u)}`
         : '공격 또는 이동 중 한 수 · 기물별 행동 쿨타임';

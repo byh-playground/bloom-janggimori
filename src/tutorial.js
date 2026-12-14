@@ -41,7 +41,7 @@ export function renderTutorial() {
         label = '4/5 양쪽의 비밀 배치가 공개되고 기물이 합류합니다.';
     } else if (S.phase === 'battle') {
         target = 'cdHud';
-        label = '4/5 새 기물은 0%부터 충전! 가득 차면 자동으로 행동해요.';
+        label = '4/5 첫 라운드는 모두 0%부터 충전! 가득 차면 행동해요.';
     } else if (own.some((u) => u.x !== null)) {
         target = 'start';
         label = '3/5 상대의 움직임을 예상했다면 전투 시작!';
