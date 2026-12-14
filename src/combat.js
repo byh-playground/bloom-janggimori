@@ -665,6 +665,17 @@ function advanceBoss(boss) {
             return;
         }
         if (a.kind === 'raidStrike') {
+            // One presentation event for the committed pattern, even if every unit evades.
+            // Actual HP loss and per-target hit events remain in damage().
+            fx('raidImpact', a.toX, a.toY, '', boss.s, raidSide(boss));
+            Object.assign(S.fx.at(-1), {
+                sourceType: boss.t,
+                sourceId: boss.id,
+                sourceStar: boss.star,
+                fromX: a.fromX,
+                fromY: a.fromY,
+                cells: a.cells,
+            });
             const b = occFor(boss);
             for (const [x, y] of a.cells) {
                 const target = at(b, x, y);

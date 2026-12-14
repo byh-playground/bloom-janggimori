@@ -133,11 +133,14 @@ export class SpriteWorld {
         }));
         this.instances = [];
         this.last = { worldInstances: 0, sceneDraws: 0, resolveDraws: 0, instanceBytes: 0 };
+        this.raid = false;
+        this.defaultAmbient = [0.66, 0.69, 0.73];
+        this.raidAmbient = [0.49, 0.53, 0.59];
         this.options = {
             target: this.post.target,
             projection: PROJECTION,
             lights: this.lights,
-            ambient: [0.66, 0.69, 0.73],
+            ambient: this.defaultAmbient,
         };
     }
     register(key, canvas, originX = 0, originY = 0, trim = true, options = {}) {
@@ -165,10 +168,10 @@ export class SpriteWorld {
     }
     registerAtlas(canvas, frames) {
         const plane = rasterPlane(canvas, false);
-        const textures = authorSurface(plane, 'part');
+        const textures = authorSurface(plane, 'boss', frames);
         const material = this.renderer.createMaterial({
             textures,
-            factors: { emissiveColor: [1, 0.85, 0.63], emissiveIntensity: 1 },
+            factors: { normalStrength: 1.1, emissiveColor: [1, 0.85, 0.63], emissiveIntensity: 1 },
         });
         this.mapCount++;
         for (const part of frames) {
@@ -334,9 +337,13 @@ export class SpriteWorld {
     prepareEffects() {
         prepareVfx(this, rasterSurface);
     }
-    begin() {
+    begin(raid = false) {
         this.instances.length = 0;
         this.lights.length = 2;
+        this.raid = raid;
+        this.options.ambient = raid ? this.raidAmbient : this.defaultAmbient;
+        this.sun.intensity = raid ? 1.54 : 1.32;
+        this.fill.intensity = raid ? 0.44 : 0.27;
     }
     pointLight(x, y, z, radius, color, intensity) {
         if (intensity <= 0) return;
@@ -388,8 +395,8 @@ export class SpriteWorld {
     board(cute, shop) {
         this.sprite(this.get('board:' + Number(cute) + Number(shop)), ...IDENTITY);
     }
-    disc(x, y, rx, ry, color) {
-        this.sprite(this.get('disc:' + color), rx / 30, 0, 0, ry / 30, x, y);
+    disc(x, y, rx, ry, color, opacity = 1) {
+        this.sprite(this.get('disc:' + color), rx / 30, 0, 0, ry / 30, x, y, opacity);
     }
     ring(x, y, rx, ry, color, dashed = false, opacity = 1) {
         this.sprite(
@@ -459,11 +466,11 @@ export class SpriteWorld {
             device.unbindRenderTarget(post.target);
         }
         const resolveDraws = post.resolve({
-            exposure: 0.9,
+            exposure: this.raid ? 0.94 : 0.9,
             toneMapping: 'filmic',
-            bloomIntensity: this.hdr ? 0.35 : 0,
-            bloomThreshold: 1.12,
-            bloomKnee: 0.5,
+            bloomIntensity: this.hdr ? (this.raid ? 0.46 : 0.35) : 0,
+            bloomThreshold: this.raid ? 1.24 : 1.12,
+            bloomKnee: this.raid ? 0.4 : 0.5,
         });
         this.last = {
             worldInstances: this.instances.length,

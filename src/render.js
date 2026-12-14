@@ -1,8 +1,13 @@
-import { drawAttackMotion, collectImpactLights, drawImpactEffects } from './combat-vfx.js';
+import {
+    drawAttackMotion,
+    collectImpactLights,
+    drawImpactEffects,
+    drawRaidWarning,
+} from './combat-vfx.js';
 import { ELEMENTS } from './progression.js';
 import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
 import { SpriteWorld } from './sprite-world.js';
-import { isBoss, loadBossArt, drawBossArt } from './boss-art.js';
+import { isBoss, loadBossArt, drawBossArt, bossVisualMotion } from './boss-art.js';
 import { CW, CH, unitViewScale, viewProj as proj, viewX, viewY, viewTeam } from './board-art.js';
 import { beginLabels, endLabels, drawLabel, measureLabel } from './board-labels.js';
 import {
@@ -63,6 +68,8 @@ function visual(u, t) {
     if (!u.act) return { x: u.x, y: u.y, z: 0 };
     const a = u.act,
         p = clamp((t - a.startMs) / Math.max(1, a.endMs - a.startMs), 0, 1);
+    const bossMotion = isBoss(u) ? bossVisualMotion(u, a, p) : null;
+    if (bossMotion) return bossMotion;
     let v =
         a.kind === 'counter'
             ? Math.sin(p * Math.PI)
@@ -73,17 +80,11 @@ function visual(u, t) {
         Math.sin(p * Math.PI) *
         (a.kind === 'raidWindup'
             ? 0
-            : a.kind === 'raidStrike'
-              ? u.t === 'bg'
-                  ? 44
-                  : u.t === 'bt'
-                    ? 18
-                    : 0
-              : a.kind === 'attack' || a.kind.startsWith('counter')
-                ? 11
-                : a.kind === 'settle'
-                  ? 2
-                  : 7);
+            : a.kind === 'attack' || a.kind.startsWith('counter')
+              ? 11
+              : a.kind === 'settle'
+                ? 2
+                : 7);
     return { x: a.fromX + (a.toX - a.fromX) * v, y: a.fromY + (a.toY - a.fromY) * v, z };
 }
 // 2.5D rendering: a trapezoidal board in world coordinates, depth-sorted octagonal pieces.
@@ -222,12 +223,12 @@ function artPose(u, time, wall) {
     }
     return { kind, phase, face: localSide ? -face : face, lean, stretch, squash, bob, hit };
 }
-function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
+function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
     const p = proj(pos.x, pos.y),
         depth = unitViewScale(pos.y);
     const pose = artPose(u, time, wall);
     if (isBoss(u)) {
-        drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death);
+        drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death, recovery);
         return;
     }
     const s = 0.407 * depth * ART_SCALE[u.star || 1];
@@ -336,16 +337,20 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
         );
     }
 }
-function drawCutePiece(u, pos, time, wall) {
+function drawCutePiece(u, pos, time, wall, recovery = 0) {
     const p = proj(pos.x, pos.y),
         sc = unitViewScale(pos.y),
         grade = ART_SCALE[u.star || 1],
         r = (isBoss(u) ? 38 : 22) * sc * grade;
-    world.disc(p.x, p.y + 2, r * 0.98, 8 * sc, '#3e2e2350');
+    if (isBoss(u)) {
+        const height = clamp(pos.z / 80, 0, 1);
+        world.disc(p.x, p.y + 3, r * (1.08 + height * 0.24), 12 * sc, '#3e2e2350', 0.9 - height * 0.48);
+        world.disc(p.x + 5 * sc, p.y + 5 * sc, r * 0.72, 8 * sc, '#31261e50', 1 - height * 0.75);
+    } else world.disc(p.x, p.y + 2, r * 0.98, 8 * sc, '#3e2e2350');
     if (selection === u.id || mergePending?.eligible.includes(u.id)) {
         world.ring(p.x, p.y, r + 4, 11 * sc, '#fff0a0', !!mergePending?.eligible.includes(u.id));
     }
-    drawRig(u, pos, time, wall);
+    drawRig(u, pos, time, wall, 1, 0, recovery);
 }
 function drawElement(u, x, y, scale) {
     const element = ELEMENTS[u.element];
@@ -491,16 +496,15 @@ function drawBoard() {
     if (!ctx.beginFrame({ width: CW, height: CH, clearColor: [0, 0, 0, 1] })) return;
     beginLabels();
     ctx.resetTransform();
-    world.begin();
+    world.begin(!!S.raid);
     world.board(skinMode === 'cute', S.phase === 'shop');
     const boss = bossFor(localSide);
-    if (boss?.act?.cells) {
-        for (const [x, y] of boss.act.cells) {
-            const p = proj(x, y);
-            world.disc(p.x, p.y, 28, 20, '#b44b3ecc');
-            world.ring(p.x, p.y, 28, 20, '#ffb06d');
-        }
-    }
+    const time = S.phase === 'battle' ? S.timeMs + viewState.offsetMs : S.timeMs;
+    const wall = S.phase === 'battle' ? time : viewState.frameTimeMs;
+    const effects = visibleEffects();
+    if (boss?.act?.cells) drawRaidWarning(world, boss, time);
+    const impact = boss && effects.findLast((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
+    const recovery = impact ? (1 - clamp((time - impact.timeMs) / 300, 0, 1)) ** 2 : 0;
     // Team identity is displayed in the header; reserve the entire canvas for the board.
     const picked = get(selection),
         selected = isVisible(picked) ? picked : null,
@@ -537,13 +541,11 @@ function drawBoard() {
     }
     const preview = previewFor(selected, viewState.hover);
     drawIntent(preview);
-    const time = S.phase === 'battle' ? S.timeMs + viewState.offsetMs : S.timeMs,
-        wall = S.phase === 'battle' ? time : viewState.frameTimeMs;
     const arr = visibleBoard()
         .map((u) => ({ u, p: visual(u, time) }))
         .sort((a, b) => viewY(a.p.y) - viewY(b.p.y) || viewX(a.p.x) - viewX(b.p.x));
-    collectImpactLights(world, visibleEffects(), time);
-    drawImpactEffects(world, visibleEffects(), time, 'ground');
+    collectImpactLights(world, effects, time);
+    drawImpactEffects(world, effects, time, 'ground');
     for (const { u, p } of arr) {
         if (p.landing > 0 && p.landing < 1) {
             const pos = proj(u.x, u.y);
@@ -560,19 +562,19 @@ function drawBoard() {
         drawAttackMotion(world, u, p, time);
     }
     if (skinMode === 'cute') {
-        for (const e of visibleEffects())
+        for (const e of effects)
             if (e.kind === 'death' && e.art) {
                 const f = clamp((time - e.timeMs) / 380, 0, 1);
                 if (f < 1) drawRig(e.art, { x: e.x, y: e.y, z: 0 }, time, wall, 1 - f, f);
             }
-        for (const { u, p } of arr) drawCutePiece(u, p, time, wall);
+        for (const { u, p } of arr) drawCutePiece(u, p, time, wall, u === boss ? recovery : 0);
     } else
         for (const { u, p } of arr) {
-            if (isBoss(u)) drawCutePiece(u, p, time, wall);
+            if (isBoss(u)) drawCutePiece(u, p, time, wall, u === boss ? recovery : 0);
             else drawPiece(u, p);
         }
     // World-space FX belong to the same ordered sprite pass; UI is emitted after resolve.
-    drawImpactEffects(world, visibleEffects(), time, 'air');
+    drawImpactEffects(world, effects, time, 'air');
     world.render();
     if (skinMode === 'cute') {
         for (const { u, p } of arr) if (!p.arriving) drawCuteStatus(u, p);
@@ -600,7 +602,7 @@ function drawBoard() {
             800,
         );
     }
-    for (const e of visibleEffects()) {
+    for (const e of effects) {
         const f = clamp((time - e.timeMs) / e.lifeMs, 0, 1),
             p = proj(e.x, e.y);
         if (e.text) {
