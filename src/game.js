@@ -1,4 +1,5 @@
 import { tickTime } from '../vendor/deterministic.js';
+import { baseStats, starMultiplier, starAbilityValue, cooldownWithReduction, quantizeMs, COOLDOWN_QUANTUM_MS, MIN_ACTION_COOLDOWN_MS, REGEN_INTERVAL_MS, MAX_DAMAGE_REDUCTION_RATIO } from './balance.js';
 import {
     ELEMENTS,
     ELEMENT_IDS,
@@ -24,84 +25,69 @@ export const W = 9,
 const palaceMovement = '궁성의 선을 따라 한 칸. 궁성 밖으로 이동 불가.';
 const TYPES = {
     p: {
-        cooldownMs: 1500,
+        ...baseStats(1, 0.8, 1.5),
         name: '졸',
         glyph: '卒',
         cost: 1,
-        hp: 95,
-        atk: 19,
         role: '전선',
         movement: '앞·좌우 한 칸. 적 궁성의 전방 대각선도 가능.',
     },
     g: {
-        cooldownMs: 1200,
+        ...baseStats(2, 1, 1.5),
         name: '사',
         glyph: '士',
         cost: 2,
-        hp: 160,
-        atk: 23,
         role: '호위',
         movement: palaceMovement,
     },
     h: {
-        cooldownMs: 1000,
+        ...baseStats(1, 1, 1),
         name: '마',
         glyph: '馬',
         cost: 2,
-        hp: 110,
-        atk: 31,
         role: '기동',
         movement: '직선 한 칸 후 대각선 한 칸. 길이 막히면 불가.',
     },
     e: {
-        cooldownMs: 1500,
+        ...baseStats(1.5, 1.6, 1.5),
         name: '상',
         glyph: '象',
         cost: 2,
-        hp: 130,
-        atk: 35,
         role: '우회',
         movement: '직선 한 칸 후 대각선 두 칸. 길이 막히면 불가.',
     },
     c: {
-        cooldownMs: 2000,
+        ...baseStats(1, 3, 2),
         name: '포',
         glyph: '包',
         cost: 3,
-        hp: 105,
-        atk: 48,
         role: '화력',
         movement: '기물 하나를 넘어 이동·공격. 포는 넘거나 잡지 못함.',
     },
     r: {
-        cooldownMs: 1800,
+        ...baseStats(2, 2, 1.8),
         name: '차',
         glyph: '車',
         cost: 3,
-        hp: 155,
-        atk: 42,
         role: '돌파',
         movement: '막히기 전까지 직선 이동. 궁성 대각선도 가능.',
     },
     k: {
-        cooldownMs: 2000,
+        ...baseStats(3, 1, 2),
         name: '장군',
         glyph: '將',
         cost: 0,
-        hp: 320,
-        atk: 25,
         role: '생존 · 사망하면 패배',
         movement: palaceMovement,
     },
 };
-const MIN_ACTION_COOLDOWN_MS = 500;
 const BASE_REROLL_COST = 2;
 function bonus(u, effect) {
     return unitBonus(S.augments[u.s], S.roundSynergies[u.s], u.element, effect);
 }
 function actionCooldownMs(u) {
     if (typeof u === 'string') return TYPES[u].cooldownMs;
-    return Math.max(MIN_ACTION_COOLDOWN_MS, TYPES[u.t].cooldownMs - bonus(u, 'cooldownMs'));
+    return cooldownWithReduction(TYPES[u.t].cooldownMs, bonus(u, 'cooldownReductionRatio'));
 }
 const formatCooldown = (u) =>
     (
@@ -115,21 +101,40 @@ export function chargeAction(u, base = false) {
     u.chargeDurationMs = base ? TYPES[u.t].cooldownMs : actionCooldownMs(u);
     u.readyAtMs = S.timeMs + u.chargeDurationMs;
 }
-export function attackDamage(u, target, counter = false) {
-    const attack = bonus(u, 'attackPct') + (counter ? bonus(u, 'counterPct') : 0);
-    const guard = bonus(target, 'guardPct');
-    return Math.max(
-        1,
-        Math.round((stat(u.t, u.star, 'atk') * (100 + attack) * (100 - guard)) / 10000),
+export function attackDamage(u, target, counter = false, { powerMultiplier = 1, attackBonusRatio = 0 } = {}) {
+    const attack = bonus(u, 'attackRatio') + (counter ? bonus(u, 'counterRatio') : 0) + attackBonusRatio;
+    const support = starAbilityValue(target, 'adjacentGuardRatio');
+    const adjacent = support > 0 && onBoard(target) && allBoard().some(
+        (ally) => ally.s === target.s && dist(ally.x, ally.y, target.x, target.y) === 1,
     );
+    const guard = clamp(bonus(target, 'damageReductionRatio') + (adjacent ? support : 0), 0, MAX_DAMAGE_REDUCTION_RATIO);
+    const counterGuard = counter ? starAbilityValue(target, 'counterGuardRatio') : 0;
+    return Math.max(1, Math.round(stat(u.t, u.star, 'atk') * powerMultiplier * (1 + attack) * (1 - guard) * (1 - counterGuard)));
 }
-function heal(u, percent) {
-    if (!percent || !alive(u)) return;
-    const maxHp = stat(u.t, u.star, 'hp');
-    u.hp = Math.min(maxHp, u.hp + Math.round((maxHp * percent) / 100));
+export function healHp(u, amount) {
+    if (!amount || !u || !alive(u)) return 0;
+    const before = u.hp;
+    u.hp = Math.min(stat(u.t, u.star, 'hp'), u.hp + Math.round(amount));
+    return u.hp - before;
 }
-export function healOnAction(u) {
-    heal(u, bonus(u, 'actionHealPct'));
+function heal(u, ratio) {
+    return healHp(u, stat(u.t, u.star, 'hp') * ratio);
+}
+export function regenerateRound() {
+    // 1000ms authored interval, using GameKit's elapsed time instead of N ticks.
+    const elapsed = Math.floor(S.elapsedMs / REGEN_INTERVAL_MS);
+    const previousMs = TIME.tickToMs(Math.max(0, S.tick - S.roundStartTick - 1));
+    const previous = Math.floor(previousMs / REGEN_INTERVAL_MS);
+    if (elapsed <= previous) return;
+    for (const u of allBoard()) {
+        const rate = stat(u.t, u.star, 'hp') * bonus(u, 'regenMaxHpRatioPerSec');
+        const amount = Math.floor(rate * elapsed + 1e-8) - Math.floor(rate * previous + 1e-8);
+        if (amount > 0) healHp(u, amount);
+    }
+}
+export function rewardKillCharge(u) {
+    const ratio = starAbilityValue(u, 'killChargeRatio');
+    if (ratio) u.readyAtMs = Math.max(S.timeMs, u.readyAtMs - quantizeMs(u.chargeDurationMs * ratio));
 }
 export function synergyCounts(side) {
     return countSynergies(S.units, side);
@@ -174,7 +179,7 @@ const inside = (x, y) => x >= 0 && x < W && y >= 0 && y < H;
 const palace = (x, y, s) => x >= 3 && x <= 5 && (s === 0 ? y >= 7 && y <= 9 : y >= 0 && y <= 2);
 const ownHalf = (y, s) => (s === 0 ? y >= 5 : y <= 4);
 const fwd = (s) => (s === 0 ? -1 : 1);
-const stat = (t, star, k) => Math.round(TYPES[t][k] * Math.pow(1.8, star - 1));
+const stat = (t, star, k) => Math.round(TYPES[t][k] * starMultiplier(star));
 const diagonals = [
     [
         [3, 0],
@@ -265,6 +270,7 @@ function unit(t, s, star = 1, x = null, y = null, element = null) {
         hp: stat(t, star, 'hp'),
         readyAtMs: initialReadyAtMs(t),
         chargeDurationMs: TYPES[t].cooldownMs,
+        momentum: false,
         act: null,
         prev: null,
         dead: false,
@@ -713,7 +719,7 @@ function startBattle() {
 function endRound() {
     for (const u of allBoard()) {
         u.act = null;
-        if (u.t !== 'k') heal(u, augmentBonus(S.augments[u.s], 'roundHealPct'));
+        if (u.t !== 'k') heal(u, augmentBonus(S.augments[u.s], 'roundHealRatio'));
     }
     S.fx = [];
     S.phase = 'shop';
@@ -918,7 +924,8 @@ export function validMatchState(snapshot) {
             !Number.isInteger(u.chargeDurationMs) ||
             u.chargeDurationMs < MIN_ACTION_COOLDOWN_MS ||
             u.chargeDurationMs > TYPES[u.t].cooldownMs ||
-            u.chargeDurationMs % 100 !== 0 ||
+            u.chargeDurationMs % COOLDOWN_QUANTUM_MS !== 0 ||
+            typeof u.momentum !== 'boolean' ||
             !(u.t === 'k' ? u.element === null : Object.hasOwn(ELEMENTS, u.element)) ||
             typeof u.dead !== 'boolean' ||
             (!(u.x === null && u.y === null) &&

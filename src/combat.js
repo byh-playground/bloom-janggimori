@@ -6,7 +6,9 @@ import {
     actionCooldownMs,
     chargeAction,
     attackDamage,
-    healOnAction,
+    healHp,
+    regenerateRound,
+    rewardKillCharge,
     onBoard,
     allBoard,
     occ,
@@ -23,6 +25,7 @@ import {
     clamp,
     invalidate,
 } from './game.js';
+import { starAbilityValue } from './balance.js';
 // Battle decisions use board geometry only; purchases / unit IDs do not grant priority.
 const EPS = 1e-4;
 const ready = (u, now = S.timeMs) => u.readyAtMs <= now + EPS;
@@ -41,7 +44,6 @@ const canStart = (u, now = S.timeMs) => onBoard(u) && idle(u) && ready(u, now);
 function startAction(u, act) {
     if (!canStart(u)) return false;
     chargeAction(u);
-    healOnAction(u);
     u.act = act;
     const dx = act.toX - act.fromX;
     if (dx && act.kind !== 'return') u.artFace = Math.sign(dx);
@@ -360,6 +362,7 @@ function move(u, q) {
     )
         return false;
     u.prev = { x: ox, y: oy };
+    u.momentum = starAbilityValue(u, 'chargeDamageRatio') > 0;
     u.x = q.x;
     u.y = q.y;
     return true;
@@ -374,8 +377,9 @@ function beginAttack(u, q) {
         return false;
     const len = travelMs(u, q.x, q.y);
     if (S.elapsedMs + len > ROUND_MS - 0.1) return false;
-    return startAction(u, {
+    const started = startAction(u, {
         kind: 'attack',
+        attackBonusRatio: u.momentum ? starAbilityValue(u, 'chargeDamageRatio') : 0,
         startMs: S.timeMs,
         impactMs: S.timeMs + len,
         endMs: S.timeMs + len,
@@ -385,15 +389,17 @@ function beginAttack(u, q) {
         toY: q.y,
         target: q.v.id,
     });
+    if (started) u.momentum = false;
+    return started;
 }
 function fx(kind, x, y, text, s) {
     S.fx.push({ kind, x, y, text, s, timeMs: S.timeMs, lifeMs: kind === 'trail' ? 320 : 650 });
 }
-function damage(u, v, x, y, kind = 'hit') {
-    const dmg = attackDamage(u, v, kind === 'counter');
+function damage(u, v, x, y, kind = 'hit', options = {}) {
+    const dmg = attackDamage(u, v, kind === 'counter', options);
     v.hp = Math.max(0, v.hp - dmg);
     v.artHitAtMs = S.timeMs;
-    fx(kind, x, y, kind === 'counter' ? `반격 −${dmg}` : `−${dmg}`, v.s);
+    fx(kind, x, y, options.label ? `${options.label} −${dmg}` : kind === 'counter' ? `반격 −${dmg}` : `−${dmg}`, v.s);
     Object.assign(S.fx.at(-1), {
         sourceType: u.t,
         sourceId: u.id,
@@ -418,7 +424,7 @@ function damage(u, v, x, y, kind = 'hit') {
     });
     return true;
 }
-function counterAt(u, a, target) {
+function counterAt(u, a, target, receivedHp = 0) {
     const b = occ(),
         guard = guardsAt(u, a.toX, a.toY, b).find((v) => v !== target);
     if (!guard) return 'none';
@@ -437,6 +443,8 @@ function counterAt(u, a, target) {
     if (!startAction(guard, lunge)) return 'none';
     // The attacker is committed to its attack. No additional action can be taken.
     const killed = damage(guard, u, a.toX, a.toY, 'counter');
+    const recovered = healHp(target, receivedHp * starAbilityValue(guard, 'guardRestoreRatio'));
+    if (recovered) fx('heal', target.x, target.y, `호위 +${recovered}`, target.s);
     if (killed) {
         if (!at(occ(), a.toX, a.toY)) {
             guard.prev = { x: gx, y: gy };
@@ -460,25 +468,41 @@ function impact(u) {
         landing = legal(u, b).find((q) => q.x === a.toX && q.y === a.toY),
         target = landing?.v;
     let killed = false;
+    let receivedHp = 0;
     // No hit-time movement or reaction dodge. The attack is committed to a board point.
     if (landing) {
         if (target) {
-            killed = damage(u, target, a.toX, a.toY);
+            const beforeHp = target.hp;
+            killed = damage(u, target, a.toX, a.toY, 'hit', { attackBonusRatio: a.attackBonusRatio ?? 0 });
+            receivedHp = beforeHp - target.hp;
             if (killed && target.t === 'k') {
                 u.x = a.toX;
                 u.y = a.toY;
                 finish(u.s);
                 return;
             }
+            const splash = starAbilityValue(u, 'splashRatio');
+            if (splash) {
+                // Only one layer of adjacent targets; never re-trigger another attack/counter.
+                const neighbors = allBoard().filter((v) => v.s !== u.s && v !== target && dist(v.x, v.y, a.toX, a.toY) === 1)
+                    .sort((v, w) => relKey(v.x, v.y, u.s) - relKey(w.x, w.y, u.s));
+                let generalKilled = false;
+                for (const v of neighbors) {
+                    const dead = damage(u, v, v.x, v.y, 'hit', { powerMultiplier: splash, label: '폭격' });
+                    if (dead && v.t === 'k') generalKilled = true;
+                }
+                if (generalKilled) { finish(u.s); return; }
+            }
         } else fx('miss', a.toX, a.toY, '빗나감', u.s);
         // Even a missed lunge enters the threatened point, so protection still matters.
-        const response = counterAt(u, a, target);
+        const response = counterAt(u, a, target, receivedHp);
         if (response === 'killed') {
             invalidate();
             return;
         }
     } else fx('miss', a.toX, a.toY, '빗나감', u.s);
     if (killed) {
+        rewardKillCharge(u);
         u.prev = { x: u.x, y: u.y };
         u.x = a.toX;
         u.y = a.toY;
@@ -525,6 +549,7 @@ function step() {
         impact(u);
         if (S.phase !== 'battle') return;
     }
+    regenerateRound();
     if (S.elapsedMs >= ROUND_MS - EPS) {
         endRound();
         return;

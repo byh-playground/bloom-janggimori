@@ -142,7 +142,7 @@ try {
         let firstActionMs = null;
         while (s.timeMs < 2200 && s.phase === 'battle') {
             c.step();
-            if (hitMs === null && rook.hp < 155) hitMs = s.timeMs;
+            if (hitMs === null && rook.hp < g.TYPES.r.hp) hitMs = s.timeMs;
             if (firstActionMs === null && rook.act) firstActionMs = rook.act.startMs;
         }
         return { rate, first, hitMs, firstActionMs };
