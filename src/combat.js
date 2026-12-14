@@ -391,7 +391,13 @@ function damage(u, v, x, y, kind = 'hit') {
     v.hp = Math.max(0, v.hp - dmg);
     v.artHitAtMs = S.timeMs;
     fx(kind, x, y, kind === 'counter' ? `반격 −${dmg}` : `−${dmg}`, v.s);
-    Object.assign(S.fx.at(-1), { sourceType:u.t, sourceId:u.id, sourceStar:u.star, fromX:u.x, fromY:u.y });
+    Object.assign(S.fx.at(-1), {
+        sourceType: u.t,
+        sourceId: u.id,
+        sourceStar: u.star,
+        fromX: u.x,
+        fromY: u.y,
+    });
     if (v.hp > 0) return false;
     v.dead = true;
     v.act = null;
@@ -401,7 +407,12 @@ function damage(u, v, x, y, kind = 'hit') {
         `${u.s ? '한' : '초'} ${TYPES[u.t].name} → ${TYPES[v.t].name} ${kind === 'counter' ? '반격 처치' : '처치'}`,
     );
     fx('death', x, y, '', v.s);
-    Object.assign(S.fx.at(-1), { sourceType:u.t, sourceId:u.id, sourceStar:u.star, art: { t: v.t, s: v.s, star: v.star, id: v.id, artFace: v.artFace } });
+    Object.assign(S.fx.at(-1), {
+        sourceType: u.t,
+        sourceId: u.id,
+        sourceStar: u.star,
+        art: { t: v.t, s: v.s, star: v.star, id: v.id, artFace: v.artFace },
+    });
     return true;
 }
 function counterAt(u, a, target) {

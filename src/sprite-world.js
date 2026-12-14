@@ -96,13 +96,32 @@ export class SpriteWorld {
             atlas: { width: ATLAS_SIZE, height: ATLAS_SIZE, colorLayers: 1, dataLayers: 2 },
         });
         this.hdr = device.halfFloatRenderTargetsSupported;
-        this.post = new PostProcess2D(device, { width: CW, height: CH, hdr: this.hdr, bloomScale: this.hdr ? 0.5 : 0 });
+        this.post = new PostProcess2D(device, {
+            width: CW,
+            height: CH,
+            hdr: this.hdr,
+            bloomScale: this.hdr ? 0.5 : 0,
+        });
         this.lightPool = Array.from({ length: MAX_IMPACT_LIGHTS }, () => ({
-            type: 'point', position: [0,0,0], radius: 1, color: [1,1,1], intensity: 0,
+            type: 'point',
+            position: [0, 0, 0],
+            radius: 1,
+            color: [1, 1, 1],
+            intensity: 0,
         }));
-        this.sun = {type:'directional',direction:[-0.62,-0.46,0.64],color:[1,0.92,0.78],intensity:1.45};
-        this.fill = {type:'directional',direction:[0.55,0.30,0.78],color:[0.58,0.76,1],intensity:0.36};
-        this.lights = [this.sun,this.fill];
+        this.sun = {
+            type: 'directional',
+            direction: [-0.62, -0.46, 0.64],
+            color: [1, 0.92, 0.78],
+            intensity: 1.45,
+        };
+        this.fill = {
+            type: 'directional',
+            direction: [0.55, 0.3, 0.78],
+            color: [0.58, 0.76, 1],
+            intensity: 0.36,
+        };
+        this.lights = [this.sun, this.fill];
         this.mapCount = 0;
         this.sprites = new Map();
         this.pool = Array.from({ length: CAPACITY }, () => ({
@@ -114,17 +133,28 @@ export class SpriteWorld {
         }));
         this.instances = [];
         this.last = { worldInstances: 0, sceneDraws: 0, resolveDraws: 0, instanceBytes: 0 };
-        this.options = { target: this.post.target, projection: PROJECTION, lights: this.lights, ambient: [0.76, 0.78, 0.82] };
+        this.options = {
+            target: this.post.target,
+            projection: PROJECTION,
+            lights: this.lights,
+            ambient: [0.76, 0.78, 0.82],
+        };
     }
     register(key, canvas, originX = 0, originY = 0, trim = true, options = {}) {
         if (this.sprites.has(key)) throw new Error('Duplicate sprite ' + key);
         const plane = rasterPlane(canvas, trim);
-        const surface = options.surface ?? (key.startsWith('board:') ? 'board' : key.startsWith('token:') ? 'token' : null);
+        const surface =
+            options.surface ??
+            (key.startsWith('board:') ? 'board' : key.startsWith('token:') ? 'token' : null);
         const textures = surface ? authorSurface(plane, surface) : { albedo: plane };
         if (surface) this.mapCount++;
-        const emissiveColor = options.emissiveColor ?? (surface === 'part' ? [1,0.85,0.63] : [0,0,0]);
+        const emissiveColor =
+            options.emissiveColor ?? (surface === 'part' ? [1, 0.85, 0.63] : [0, 0, 0]);
         const sprite = {
-            material: this.renderer.createMaterial({ textures, factors: { emissiveColor, emissiveIntensity: 1 } }),
+            material: this.renderer.createMaterial({
+                textures,
+                factors: { emissiveColor, emissiveIntensity: 1 },
+            }),
             x: plane.x - originX,
             y: plane.y - originY,
             width: plane.width,
@@ -179,12 +209,12 @@ export class SpriteWorld {
                 'disc:' + color,
                 rasterSurface(64, 64, (ctx) => {
                     if (color === '#3e2e2350' || color === '#31261e50') {
-                        const gradient = ctx.createRadialGradient(32,32,0,32,32,32);
-                        gradient.addColorStop(0,'#261b179e');
-                        gradient.addColorStop(0.46,'#34241e65');
-                        gradient.addColorStop(1,'#392b2900');
+                        const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+                        gradient.addColorStop(0, '#261b179e');
+                        gradient.addColorStop(0.46, '#34241e65');
+                        gradient.addColorStop(1, '#392b2900');
                         ctx.fillStyle = gradient;
-                        ctx.fillRect(0,0,64,64);
+                        ctx.fillRect(0, 0, 64, 64);
                     } else {
                         ctx.fillStyle = color;
                         ctx.beginPath();
@@ -270,25 +300,31 @@ export class SpriteWorld {
         }
     }
     prepareEffects() {
-        prepareVfx(this,rasterSurface);
+        prepareVfx(this, rasterSurface);
     }
     begin() {
         this.instances.length = 0;
         this.lights.length = 2;
     }
-    pointLight(x,y,z,radius,color,intensity) {
-        if(intensity<=0)return;
-        let i=this.lights.length-2;
-        if(i>=MAX_IMPACT_LIGHTS){
-            i=0;
-            for(let k=1;k<MAX_IMPACT_LIGHTS;k++)if(this.lightPool[k].intensity<this.lightPool[i].intensity)i=k;
-            if(this.lightPool[i].intensity>=intensity)return;
+    pointLight(x, y, z, radius, color, intensity) {
+        if (intensity <= 0) return;
+        let i = this.lights.length - 2;
+        if (i >= MAX_IMPACT_LIGHTS) {
+            i = 0;
+            for (let k = 1; k < MAX_IMPACT_LIGHTS; k++)
+                if (this.lightPool[k].intensity < this.lightPool[i].intensity) i = k;
+            if (this.lightPool[i].intensity >= intensity) return;
         }
-        const l=this.lightPool[i];
-        l.position[0]=x;l.position[1]=y;l.position[2]=z;
-        l.color[0]=color[0];l.color[1]=color[1];l.color[2]=color[2];
-        l.radius=radius;l.intensity=intensity;
-        this.lights[i+2]=l;
+        const l = this.lightPool[i];
+        l.position[0] = x;
+        l.position[1] = y;
+        l.position[2] = z;
+        l.color[0] = color[0];
+        l.color[1] = color[1];
+        l.color[2] = color[2];
+        l.radius = radius;
+        l.intensity = intensity;
+        this.lights[i + 2] = l;
     }
     sprite(sprite, a, b, c, d, x, y, opacity = 1, emission = 0) {
         if (opacity <= 0 || Math.abs(a * d - b * c) < 1e-8) return;
@@ -389,7 +425,13 @@ export class SpriteWorld {
         } finally {
             device.unbindRenderTarget(post.target);
         }
-        const resolveDraws = post.resolve({ exposure: 0.94, toneMapping: 'filmic', bloomIntensity: this.hdr ? 0.42 : 0, bloomThreshold: 1.05, bloomKnee: 0.5 });
+        const resolveDraws = post.resolve({
+            exposure: 0.94,
+            toneMapping: 'filmic',
+            bloomIntensity: this.hdr ? 0.42 : 0,
+            bloomThreshold: 1.05,
+            bloomKnee: 0.5,
+        });
         this.last = {
             worldInstances: this.instances.length,
             sceneDraws,

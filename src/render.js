@@ -460,8 +460,8 @@ function drawBoard() {
     const arr = allBoard()
         .map((u) => ({ u, p: visual(u, time) }))
         .sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
-    collectImpactLights(world,S.fx,time);
-    for(const {u,p} of arr)drawAttackMotion(world,u,p,time);
+    collectImpactLights(world, S.fx, time);
+    for (const { u, p } of arr) drawAttackMotion(world, u, p, time);
     if (skinMode === 'cute') {
         for (const e of S.fx)
             if (e.kind === 'death' && e.art) {
@@ -471,7 +471,7 @@ function drawBoard() {
         for (const { u, p } of arr) drawCutePiece(u, p, time, wall);
     } else for (const { u, p } of arr) drawPiece(u, p);
     // World-space FX belong to the same ordered sprite pass; UI is emitted after resolve.
-    drawImpactEffects(world,S.fx,time);
+    drawImpactEffects(world, S.fx, time);
     world.render();
     if (skinMode === 'cute') {
         for (const { u, p } of arr) drawCuteStatus(u, p);
