@@ -148,7 +148,10 @@ try {
     await page.locator('#selectedMove').waitFor({ state: 'visible' });
     const cameraAfterBuy = await page.locator('#arenaCamera').boundingBox();
     for (const key of ['x', 'y', 'width', 'height'])
-        assert.ok(Math.abs(cameraBeforeBuy[key] - cameraAfterBuy[key]) <= 1, 'camera must not jump when buying: ' + key);
+        assert.ok(
+            Math.abs(cameraBeforeBuy[key] - cameraAfterBuy[key]) <= 1,
+            'camera must not jump when buying: ' + key,
+        );
     assert.equal(await page.locator('#quickSell').isVisible(), true);
     const selectedMovement = await page.evaluate(() => {
         const g = window.__game;

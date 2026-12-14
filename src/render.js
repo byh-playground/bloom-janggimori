@@ -2,15 +2,7 @@ import { drawAttackMotion, collectImpactLights, drawImpactEffects } from './comb
 import { ELEMENTS } from './progression.js';
 import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
 import { SpriteWorld } from './sprite-world.js';
-import {
-    CW,
-    CH,
-    unitViewScale,
-    viewProj as proj,
-    viewX,
-    viewY,
-    viewTeam,
-} from './board-art.js';
+import { CW, CH, unitViewScale, viewProj as proj, viewX, viewY, viewTeam } from './board-art.js';
 import { beginLabels, endLabels, drawLabel, measureLabel } from './board-labels.js';
 import {
     ART_SCALE,
