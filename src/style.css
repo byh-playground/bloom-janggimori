@@ -1857,3 +1857,116 @@ body.showcase-mode .wrap {
     font-size: 11px;
     line-height: 1.3;
 }
+
+/* Compact trait HUD; uses existing UI layer, not a new texture or render pass. */
+.synergy-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    min-height: 25px;
+    padding: 2px 5px;
+    font-size: 11px;
+    line-height: 1;
+}
+.synergy-chip {
+    display: inline-flex;
+    flex: 1;
+    justify-content: center;
+    gap: 3px;
+    align-items: center;
+    color: var(--muted);
+    white-space: nowrap;
+    border-radius: 4px;
+    padding: 3px 1px;
+}
+.synergy-chip b,
+.element-badge,
+.trait-detail > b {
+    color: var(--element-color);
+}
+.synergy-chip.active {
+    background: #506754;
+    color: #fff5dc;
+    box-shadow: inset 0 -2px var(--element-color);
+}
+.augment-count {
+    flex: none;
+    font-size: 10px;
+    color: var(--gold);
+}
+.offer,
+.slot {
+    position: relative;
+}
+.element-badge {
+    position: absolute;
+    z-index: 1;
+    top: 2px;
+    left: 2px;
+    font-size: 12px;
+    font-weight: 900;
+    line-height: 1;
+    padding: 2px 3px;
+    background: #142720ed;
+    border-radius: 3px;
+    pointer-events: none;
+}
+.augment-choices,
+.trait-list {
+    display: grid;
+    gap: 6px;
+}
+.augment-choice {
+    display: grid;
+    gap: 5px;
+    text-align: left;
+    padding: 10px 12px;
+    min-height: 64px;
+    border-color: #a1814e;
+}
+.augment-choice strong {
+    color: var(--gold);
+    font-size: 15px;
+}
+.augment-choice span {
+    color: #dcebdd;
+    font-size: 12px;
+}
+.trait-detail {
+    display: grid;
+    grid-template-columns: 66px 1fr;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    padding: 4px 0;
+    border-bottom: 1px solid #41574a;
+}
+.trait-detail div {
+    display: grid;
+    gap: 2px;
+}
+.trait-detail div span {
+    color: var(--muted);
+}
+.trait-detail div span.active {
+    color: #ecf5dd;
+    font-weight: 700;
+}
+#ownedAugments {
+    display: grid;
+    gap: 4px;
+}
+.showcase-mode .synergy-bar {
+    display: none;
+}
+@media (max-height: 620px) {
+    .synergy-bar {
+        min-height: 21px;
+        padding: 1px 4px;
+    }
+    .element-badge {
+        font-size: 10px;
+        padding: 1px 2px;
+    }
+}

@@ -63,7 +63,7 @@
                                 letter-spacing: 0;
                                 font-weight: 600;
                             "
-                            >v0.2.0</span
+                            >v0.3.0</span
                         >
                     </div>
                 </div>
@@ -154,6 +154,7 @@
                     </div>
                 </section>
                 <div class="side">
+                    <button id="synergyBar" type="button" class="synergy-bar" aria-label="오행 시너지와 증강 상세"></button>
                     <section class="panel dock bench-dock">
                         <div class="section-top">
                             <h2>대기석 <span class="muted" id="benchCount">0 / 9</span></h2>
@@ -189,6 +190,24 @@
             </main>
         </div>
         <div class="drag-ghost" id="dragGhost"></div>
+        <dialog class="help duel-dialog" id="augmentDialog" aria-labelledby="augmentTitle">
+            <div class="duel-card">
+                <h2 id="augmentTitle">전술 증강</h2>
+                <p>이번 경기 동안 유지되는 전술을 하나 고르세요.</p>
+                <div id="augmentChoices" class="augment-choices"></div>
+                <button id="augmentExit" type="button">메인으로 나가기</button>
+            </div>
+        </dialog>
+        <dialog class="help duel-dialog" id="synergyDialog" aria-labelledby="synergyTitle">
+            <div class="duel-card">
+                <h2 id="synergyTitle">오행 시너지</h2>
+                <p class="duel-caption">전장에 배치된 같은 속성의 서로 다른 병과 수로 활성화. 전투 시작 시 확정되고 해당 라운드 동안 유지돼요.</p>
+                <div id="synergyDetail" class="trait-list"></div>
+                <h2>선택한 증강</h2>
+                <div id="ownedAugments" class="duel-caption"></div>
+                <button id="synergyClose" class="primary" type="button">확인</button>
+            </div>
+        </dialog>
         <dialog class="help duel-dialog" id="modeDialog" aria-labelledby="modeTitle">
             <div class="duel-card">
                 <h2 id="modeTitle">대전 방식 선택</h2>
@@ -257,7 +276,8 @@
                 <div class="guide-summary">
                     <span><b>목표</b> 상대 장군 처치</span>
                     <span><b>배치</b> 구매 후 내 진영</span>
-                    <span><b>성장</b> 같은 기물 3개 합성</span>
+                    <span><b>성장</b> 같은 병과·등급 3개 합성</span>
+                    <span><b>오행</b> 같은 속성 다른 병과 2·4·6종</span>
                     <span><b>전투</b> 10초 자동 전투, 생존 기물 유지</span>
                 </div>
                 <button id="closeHelp" class="primary" autofocus>확인</button>
