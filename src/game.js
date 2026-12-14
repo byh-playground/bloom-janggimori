@@ -7,6 +7,7 @@ export const W = 9,
     ROUND_MS = 10000,
     BENCH = 9,
     MAX_STAR = 3;
+const palaceMovement = '궁성의 선을 따라 한 칸. 궁성 밖으로 이동 불가.';
 const TYPES = {
     p: {
         cooldownMs: 1500,
@@ -15,7 +16,8 @@ const TYPES = {
         cost: 1,
         hp: 95,
         atk: 19,
-        role: '전선 · 전방 및 좌우 한 칸',
+        role: '전선',
+        movement: '앞·좌우 한 칸. 적 궁성의 전방 대각선도 가능.',
     },
     g: {
         cooldownMs: 1200,
@@ -24,7 +26,8 @@ const TYPES = {
         cost: 2,
         hp: 160,
         atk: 23,
-        role: '호위 · 자기 궁성 방어',
+        role: '호위',
+        movement: palaceMovement,
     },
     h: {
         cooldownMs: 1000,
@@ -33,7 +36,8 @@ const TYPES = {
         cost: 2,
         hp: 110,
         atk: 31,
-        role: '기동 · ㄱ자 이동, 빠른 행동',
+        role: '기동',
+        movement: '직선 한 칸 후 대각선 한 칸. 길이 막히면 불가.',
     },
     e: {
         cooldownMs: 1500,
@@ -42,7 +46,8 @@ const TYPES = {
         cost: 2,
         hp: 130,
         atk: 35,
-        role: '우회 · 긴 대각 이동',
+        role: '우회',
+        movement: '직선 한 칸 후 대각선 두 칸. 길이 막히면 불가.',
     },
     c: {
         cooldownMs: 2000,
@@ -51,7 +56,8 @@ const TYPES = {
         cost: 3,
         hp: 105,
         atk: 48,
-        role: '화력 · 기물 한 개를 넘어 돌진',
+        role: '화력',
+        movement: '기물 하나를 넘어 이동·공격. 포는 넘거나 잡지 못함.',
     },
     r: {
         cooldownMs: 1800,
@@ -60,7 +66,8 @@ const TYPES = {
         cost: 3,
         hp: 155,
         atk: 42,
-        role: '돌파 · 직선 및 궁성 대각선',
+        role: '돌파',
+        movement: '막히기 전까지 직선 이동. 궁성 대각선도 가능.',
     },
     k: {
         cooldownMs: 2000,
@@ -70,6 +77,7 @@ const TYPES = {
         hp: 320,
         atk: 25,
         role: '생존 · 사망하면 패배',
+        movement: palaceMovement,
     },
 };
 const actionCooldownMs = (u) => TYPES[typeof u === 'string' ? u : u.t].cooldownMs;
