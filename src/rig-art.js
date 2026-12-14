@@ -111,7 +111,35 @@ const ART_EMBLEMS = {
     k: ['crown', 0.86, 0, 24],
 };
 
-const PART_NAMES = ["head","helmet","plume","torso","arm","boot","spear","sword","shield","crown","cape","scepter","horseBody","horseHead","horseLeg","horseTail","elephantBody","elephantHead","elephantEar","elephantTrunk","elephantLeg","elephantTail","cannonBase","barrel","wheel","chariot","flag"];
+const PART_NAMES = [
+    'head',
+    'helmet',
+    'plume',
+    'torso',
+    'arm',
+    'boot',
+    'spear',
+    'sword',
+    'shield',
+    'crown',
+    'cape',
+    'scepter',
+    'horseBody',
+    'horseHead',
+    'horseLeg',
+    'horseTail',
+    'elephantBody',
+    'elephantHead',
+    'elephantEar',
+    'elephantTrunk',
+    'elephantLeg',
+    'elephantTail',
+    'cannonBase',
+    'barrel',
+    'wheel',
+    'chariot',
+    'flag',
+];
 const ART_PARTS = Object.create(null);
 const ART_ICONS = {};
 const SYMBOL_ICONS = {};
@@ -140,15 +168,17 @@ function symbolSVG(type, side) {
 async function loadRigArt(world) {
     // Same authored SVG source supplies the shop portrait and the albedo sprite.
     // Browser rasterization occurs once, before starting the game.
-    await Promise.all(PART_NAMES.map(async (name) => {
-        const url = new URL('../assets/parts/' + name + '.svg', import.meta.url);
-        const response = await fetch(url);
-        if (!response.ok) throw new Error('Part asset unavailable: ' + url);
-        const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
-        const group = svg.getElementById('part');
-        if (!group) throw new Error('Invalid part SVG: ' + name);
-        ART_PARTS[name] = group.innerHTML;
-    }));
+    await Promise.all(
+        PART_NAMES.map(async (name) => {
+            const url = new URL('../assets/parts/' + name + '.svg', import.meta.url);
+            const response = await fetch(url);
+            if (!response.ok) throw new Error('Part asset unavailable: ' + url);
+            const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
+            const group = svg.getElementById('part');
+            if (!group) throw new Error('Invalid part SVG: ' + name);
+            ART_PARTS[name] = group.innerHTML;
+        }),
+    );
     // Deterministic atlas registration order, independent of network timing.
     for (const name of PART_NAMES) {
         const first = artPartSVG(name, 0);
@@ -163,13 +193,25 @@ async function loadRigArt(world) {
             world.register(key, await rasterSvg(svg, SIZE), PIVOT, PIVOT);
         }
     }
-    for (const type of Object.keys(ART_RIGS)) for (const side of [0, 1]) {
-        const key = type + side;
-        ART_ICONS[key] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(artSVG(type, side));
-        SYMBOL_ICONS[key] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(symbolSVG(type, side));
-    }
+    for (const type of Object.keys(ART_RIGS))
+        for (const side of [0, 1]) {
+            const key = type + side;
+            ART_ICONS[key] =
+                'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(artSVG(type, side));
+            SYMBOL_ICONS[key] =
+                'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(symbolSVG(type, side));
+        }
 }
 export {
-    ART_NAMES, ART_RIGS, ART_PARTS, ART_PALETTES, ART_SCALE, ART_ICONS,
-    ART_EMBLEMS, SYMBOL_ICONS, artSVG, artPartSVG, loadRigArt,
+    ART_NAMES,
+    ART_RIGS,
+    ART_PARTS,
+    ART_PALETTES,
+    ART_SCALE,
+    ART_ICONS,
+    ART_EMBLEMS,
+    SYMBOL_ICONS,
+    artSVG,
+    artPartSVG,
+    loadRigArt,
 };

@@ -24,16 +24,32 @@ export function endLabels() {
 export function measureLabel(value, size, weight) {
     const key = size + ':' + weight + ':' + value;
     if (!measurements.has(key)) {
-        attributes(measure, { 'font-size': size, 'font-weight': weight, 'font-family': 'system-ui' });
+        attributes(measure, {
+            'font-size': size,
+            'font-weight': weight,
+            'font-family': 'system-ui',
+        });
         measure.textContent = value;
         if (measurements.size >= 128) measurements.clear();
         measurements.set(key, measure.getComputedTextLength());
     }
     return measurements.get(key);
 }
-export function drawLabel(value, x, y, size, fill, {
-    weight = 700, align = 'center', font = 'system-ui', stroke = 'none', strokeWidth = 0, alpha = 1,
-} = {}) {
+export function drawLabel(
+    value,
+    x,
+    y,
+    size,
+    fill,
+    {
+        weight = 700,
+        align = 'center',
+        font = 'system-ui',
+        stroke = 'none',
+        strokeWidth = 0,
+        alpha = 1,
+    } = {},
+) {
     let node = nodes[used];
     if (!node) {
         node = document.createElementNS(SVG_NS, 'text');
@@ -42,11 +58,20 @@ export function drawLabel(value, x, y, size, fill, {
     }
     used++;
     attributes(node, {
-        x, y, fill, stroke, 'stroke-width': strokeWidth, 'stroke-linejoin': 'round',
-        'paint-order': 'stroke fill', 'font-size': size, 'font-weight': weight,
-        'font-family': font, 'dominant-baseline': 'central',
+        x,
+        y,
+        fill,
+        stroke,
+        'stroke-width': strokeWidth,
+        'stroke-linejoin': 'round',
+        'paint-order': 'stroke fill',
+        'font-size': size,
+        'font-weight': weight,
+        'font-family': font,
+        'dominant-baseline': 'central',
         'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start',
-        opacity: alpha, display: 'inline',
+        opacity: alpha,
+        display: 'inline',
     });
     if (node.textContent !== String(value)) node.textContent = value;
 }

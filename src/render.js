@@ -2,11 +2,22 @@ import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
 import { SpriteWorld } from './sprite-world.js';
 import { CW, CH, proj } from './board-art.js';
 import { beginLabels, endLabels, drawLabel, measureLabel } from './board-labels.js';
-import { ART_SCALE, ART_RIGS, ART_PARTS, ART_PALETTES, ART_NAMES, ART_ICONS, ART_EMBLEMS, SYMBOL_ICONS, artSVG, artPartSVG, loadRigArt } from './rig-art.js';
+import {
+    ART_SCALE,
+    ART_RIGS,
+    ART_PARTS,
+    ART_PALETTES,
+    ART_NAMES,
+    ART_ICONS,
+    ART_EMBLEMS,
+    SYMBOL_ICONS,
+    artSVG,
+    artPartSVG,
+    loadRigArt,
+} from './rig-art.js';
 import {
     S,
     W,
-    H,
     STEP_MS,
     TYPES,
     clamp,
@@ -61,7 +72,13 @@ async function initRenderer() {
     $('renderStatus').hidden = true;
 }
 function renderStats() {
-    return { ...frameStats, ...world?.stats(), state: device?.state ?? 'loading', backend: 'webgl2-pbr-sprites', pipelineCount: device?.stats.pipelineCount ?? 0 };
+    return {
+        ...frameStats,
+        ...world?.stats(),
+        state: device?.state ?? 'loading',
+        backend: 'webgl2-pbr-sprites',
+        pipelineCount: device?.stats.pipelineCount ?? 0,
+    };
 }
 function text(
     t,
@@ -163,12 +180,16 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
         strike = pose.kind === 'attack' || pose.kind.startsWith('counter'),
         swing = Math.sin(pose.phase * Math.PI),
         step = Math.sin(pose.phase * Math.PI * 4);
-    const cos = Math.cos(pose.lean), sin = Math.sin(pose.lean);
+    const cos = Math.cos(pose.lean),
+        sin = Math.sin(pose.lean);
     const rx = pose.stretch * (1 + 0.25 * death);
     const ry = pose.squash * (1 - 0.78 * death);
-    const a = s * pose.face * cos * rx, b = s * sin * rx;
-    const c = -s * pose.face * sin * ry, d = s * cos * ry;
-    const tx = p.x, ty = p.y + 1 - pos.z + pose.bob * s;
+    const a = s * pose.face * cos * rx,
+        b = s * sin * rx;
+    const c = -s * pose.face * sin * ry,
+        d = s * cos * ry;
+    const tx = p.x,
+        ty = p.y + 1 - pos.z + pose.bob * s;
     const wrists = {};
     for (const part of ART_RIGS[u.t]) {
         let x = part.x,
@@ -211,16 +232,25 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
         }
         if (tag === 'plume' || tag === 'flag' || tag === 'cape' || tag === 'tail') {
             rot +=
-                Math.sin(wall * 0.005 + u.id) * 0.055 + (move ? step * 0.12 : strike ? 0.2 * swing : 0);
+                Math.sin(wall * 0.005 + u.id) * 0.055 +
+                (move ? step * 0.12 : strike ? 0.2 * swing : 0);
         }
         if (tag === 'mountHead') {
             rot += move ? step * 0.07 : strike ? -0.16 * swing : 0;
         }
         if (tag === 'ear') {
-            rot += move ? step * 0.11 : strike ? 0.16 * swing : Math.sin(wall * 0.004 + u.id) * 0.04;
+            rot += move
+                ? step * 0.11
+                : strike
+                  ? 0.16 * swing
+                  : Math.sin(wall * 0.004 + u.id) * 0.04;
         }
         if (tag === 'trunk') {
-            rot += move ? step * 0.14 : strike ? -0.48 * swing : Math.sin(wall * 0.003 + u.id) * 0.07;
+            rot += move
+                ? step * 0.14
+                : strike
+                  ? -0.48 * swing
+                  : Math.sin(wall * 0.003 + u.id) * 0.07;
         }
         if (tag.startsWith('wheel')) rot += (pos.x * 2.1 + pos.y * 2.0) * pose.face;
         if (tag === 'barrel') {
@@ -236,11 +266,18 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
         if (tag.startsWith('rider')) {
             y += move ? Math.abs(step) * -1.7 : strike ? -2 * swing : 0;
         }
-        const pc = Math.cos(rot), ps = Math.sin(rot);
-        world.sprite(world.get(part.name + u.s),
-            (a * pc + c * ps) * sx, (b * pc + d * ps) * sx,
-            (-a * ps + c * pc) * sy, (-b * ps + d * pc) * sy,
-            tx + a * x + c * y, ty + b * x + d * y, opacity);
+        const pc = Math.cos(rot),
+            ps = Math.sin(rot);
+        world.sprite(
+            world.get(part.name + u.s),
+            (a * pc + c * ps) * sx,
+            (b * pc + d * ps) * sx,
+            (-a * ps + c * pc) * sy,
+            (-b * ps + d * pc) * sy,
+            tx + a * x + c * y,
+            ty + b * x + d * y,
+            opacity,
+        );
     }
 }
 function drawCutePiece(u, pos, time, wall) {
@@ -280,7 +317,9 @@ function drawCuteStatus(u, pos) {
     if (u.t !== 'k') {
         const stars = '★'.repeat(u.star);
         drawLabel(stars, p.x, p.y - 4.8 * sc, 9 * sc, '#ffdb70', {
-            weight: 900, stroke: '#473527', strokeWidth: 2,
+            weight: 900,
+            stroke: '#473527',
+            strokeWidth: 2,
         });
     }
 }
@@ -419,7 +458,14 @@ function drawBoard() {
             let a = u.act,
                 from = proj(a.fromX, a.fromY),
                 to = proj(visual(u, S.timeMs).x, visual(u, S.timeMs).y);
-            world.line(from, to, u.act.kind.startsWith('counter') ? '#ffbd61' : u.s ? '#e17d67' : '#76caa0', 3, null, 0.45);
+            world.line(
+                from,
+                to,
+                u.act.kind.startsWith('counter') ? '#ffbd61' : u.s ? '#e17d67' : '#76caa0',
+                3,
+                null,
+                0.45,
+            );
         }
     const time = S.phase === 'battle' ? S.timeMs + viewState.offsetMs : S.timeMs,
         wall = S.phase === 'battle' ? time : viewState.frameTimeMs;
@@ -464,7 +510,10 @@ function drawBoard() {
         if (e.text) {
             const c = e.kind === 'counter' ? '#ffbd61' : e.kind === 'hit' ? '#ffe3a2' : '#d3f2ff';
             drawLabel(e.text, p.x, p.y - 37 - f * 22, 16, c, {
-                weight: 800, stroke: '#25312b', strokeWidth: 3, alpha: 1 - f,
+                weight: 800,
+                stroke: '#25312b',
+                strokeWidth: 3,
+                alpha: 1 - f,
             });
         }
     }
@@ -486,12 +535,22 @@ function drawWorldEffects(time) {
                         y: p.y - 10 + Math.sin(a) * (12 + f * 11),
                     },
                     '#fff3c4',
-                    2, null, 1 - f,
+                    2,
+                    null,
+                    1 - f,
                 );
             }
         }
         if (e.kind === 'death' || e.kind === 'trail') {
-            world.ring(p.x, p.y, 12 + f * 22, 7 + f * 12, e.kind === 'death' ? '#ffb06d' : '#bce8ff', false, 1 - f);
+            world.ring(
+                p.x,
+                p.y,
+                12 + f * 22,
+                7 + f * 12,
+                e.kind === 'death' ? '#ffb06d' : '#bce8ff',
+                false,
+                1 - f,
+            );
         }
     }
 }
@@ -509,7 +568,15 @@ function drawPiece(u, pos) {
     if (skinMode === 'symbol') {
         const [n, z, x, y] = ART_EMBLEMS[u.t];
         const scale = 0.4 * sc;
-        world.sprite(world.get(n + u.s), scale * z, 0, 0, scale * z, p.x + x * scale, cy + y * scale);
+        world.sprite(
+            world.get(n + u.s),
+            scale * z,
+            0,
+            0,
+            scale * z,
+            p.x + x * scale,
+            cy + y * scale,
+        );
     } else
         text(
             TYPES[u.t].glyph,
@@ -523,9 +590,12 @@ function drawPiece(u, pos) {
         );
 }
 function drawClassicStatus(u, pos) {
-    const p = proj(pos.x, pos.y), sc = 0.9 + clamp(pos.y / 9, 0, 1) * 0.22;
-    const r = (u.t === 'k' ? 24 : 22) * sc * (1 + 0.065 * (u.star - 1)), h = r * 0.7;
-    const depth = 7 * sc, cy = p.y - 8 * sc - pos.z;
+    const p = proj(pos.x, pos.y),
+        sc = 0.9 + clamp(pos.y / 9, 0, 1) * 0.22;
+    const r = (u.t === 'k' ? 24 : 22) * sc * (1 + 0.065 * (u.star - 1)),
+        h = r * 0.7;
+    const depth = 7 * sc,
+        cy = p.y - 8 * sc - pos.z;
     const bw = r * 1.6,
         bh = 4.1 * sc,
         yy = cy - h - 6.5 * sc;

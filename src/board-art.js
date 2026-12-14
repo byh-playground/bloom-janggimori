@@ -11,42 +11,42 @@ export { CW, CH, proj };
 
 // Cold-path authored board/token rasterization. Never used by the animation loop.
 function painter(ctx) {
-function poly(pts, fill, stroke = null, lw = 1) {
-    ctx.beginPath();
-    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-    ctx.closePath();
-    if (fill) {
+    function poly(pts, fill, stroke = null, lw = 1) {
+        ctx.beginPath();
+        pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.closePath();
+        if (fill) {
+            ctx.fillStyle = fill;
+            ctx.fill();
+        }
+        if (stroke) {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = lw;
+            ctx.stroke();
+        }
+    }
+    function line(a, b, color, w = 1) {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineWidth = w;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+    }
+    function ellipse(x, y, rx, ry, fill) {
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
         ctx.fillStyle = fill;
         ctx.fill();
     }
-    if (stroke) {
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = lw;
-        ctx.stroke();
+    function oct(x, y, r, h, fill, stroke, lw = 1) {
+        const pts = [];
+        for (let i = 0; i < 8; i++) {
+            const a = ((i + 0.5) * Math.PI) / 4;
+            pts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * h });
+        }
+        poly(pts, fill, stroke, lw);
     }
-}
-function line(a, b, color, w = 1) {
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.lineWidth = w;
-    ctx.strokeStyle = color;
-    ctx.stroke();
-}
-function ellipse(x, y, rx, ry, fill) {
-    ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-}
-function oct(x, y, r, h, fill, stroke, lw = 1) {
-    const pts = [];
-    for (let i = 0; i < 8; i++) {
-        const a = ((i + 0.5) * Math.PI) / 4;
-        pts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * h });
-    }
-    poly(pts, fill, stroke, lw);
-}
 
     return { poly, line, ellipse, oct };
 }
@@ -101,14 +101,7 @@ export function paintBoardBase(ctx, cute, shop) {
     }
     const zone0 = [proj(-0.33, 4.5), proj(8.33, 4.5), proj(8.33, 9.33), proj(-0.33, 9.33)];
     const zone1 = [proj(-0.33, -0.33), proj(8.33, -0.33), proj(8.33, 4.5), proj(-0.33, 4.5)];
-    poly(
-        zone0,
-        shop
-            ? cute
-                ? '#467dac33'
-                : '#43855a34'
-            : ' #3b795017'.trim(),
-    );
+    poly(zone0, shop ? (cute ? '#467dac33' : '#43855a34') : ' #3b795017'.trim());
     poly(zone1, '#a84d4717');
     for (let x = 0; x < W; x++) line(proj(x, 0), proj(x, 9), '#866841', 1.1);
     for (let y = 0; y < H; y++) line(proj(0, y), proj(8, y), '#866841', 1.1);
@@ -140,7 +133,6 @@ export function paintBoardBase(ctx, cute, shop) {
             let p = proj(x, y);
             ellipse(p.x, p.y, 2.4, 1.8, '#a17b49');
         }
-
 }
 export function paintClassicToken(ctx, side, grade, king) {
     const { oct } = painter(ctx);

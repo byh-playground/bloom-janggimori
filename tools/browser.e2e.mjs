@@ -28,7 +28,10 @@ try {
         }
         await new Promise((r) => setTimeout(r, 100));
     }
-    browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    browser = await chromium.launch({
+        headless: true,
+        args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -146,7 +149,15 @@ try {
         for (const side of [0, 1]) {
             state.units.push(g.unit('k', side, 1, 4, side ? 1 : 8));
             for (let i = 0; i < 17; i++) {
-                state.units.push(g.unit(types[i % types.length], side, 1 + i % 3, i % 9, (side ? 2 : 5) + Math.floor(i / 9)));
+                state.units.push(
+                    g.unit(
+                        types[i % types.length],
+                        side,
+                        1 + (i % 3),
+                        i % 9,
+                        (side ? 2 : 5) + Math.floor(i / 9),
+                    ),
+                );
             }
         }
         const { drawBoard } = await import('/src/render.js');

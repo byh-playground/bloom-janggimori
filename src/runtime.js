@@ -38,7 +38,8 @@ try {
     loop.start();
 } catch (error) {
     const status = document.getElementById('renderStatus');
-    status.textContent = 'WebGL 2 그래픽을 시작할 수 없습니다. 그래픽 가속을 확인한 뒤 다시 열어 주세요.';
+    status.textContent =
+        'WebGL 2 그래픽을 시작할 수 없습니다. 그래픽 가속을 확인한 뒤 다시 열어 주세요.';
     status.hidden = false;
     document.getElementById('start').disabled = true;
     console.error(error);
