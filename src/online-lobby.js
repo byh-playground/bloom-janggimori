@@ -125,7 +125,13 @@ export function createOnlineLobby() {
             stopPresence();
             dialog.close();
             const { startOnlineRuntime } = await import('./online-runtime.js');
-            await startOnlineRuntime(room, { autoMatch: kind === 'auto' });
+            try {
+                await startOnlineRuntime(room, { autoMatch: kind === 'auto' });
+            } catch (error) {
+                room.close();
+                location.assign(location.pathname);
+                throw error;
+            }
         } catch (error) {
             current.room?.close();
             if (attempt !== current && current.controller.signal.aborted) return;

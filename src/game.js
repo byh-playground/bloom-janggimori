@@ -706,7 +706,7 @@ export function validMatchState(snapshot) {
         !Number.isInteger(nextSeed) ||
         nextSeed < 0 ||
         nextSeed > 0xffffffff ||
-        !state?.online ||
+        state?.online !== true ||
         !['shop', 'deploy', 'battle', 'end'].includes(state.phase) ||
         !Number.isSafeInteger(state.round) ||
         state.round < 1 ||
@@ -762,8 +762,8 @@ export function validMatchState(snapshot) {
             u.hp < 0 ||
             !Number.isFinite(u.readyAtMs) ||
             typeof u.dead !== 'boolean' ||
-            !(u.x === null && u.y === null) &&
-                !([u.x, u.y].every(Number.isInteger) && inside(u.x, u.y))
+            (!(u.x === null && u.y === null) &&
+                !([u.x, u.y].every(Number.isInteger) && inside(u.x, u.y)))
         )
             return false;
         ids.add(u.id);

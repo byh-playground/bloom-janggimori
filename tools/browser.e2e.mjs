@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 import { createServer } from 'node:net';
+import { verifyOnlineDuel } from './online.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 const port = await new Promise((resolve, reject) => {
     const s = createServer();
@@ -486,6 +487,7 @@ try {
     await page.context().setOffline(false);
     console.log('PWA manifest, network revalidation and offline game:', JSON.stringify(pwa));
     assert.deepEqual(errors, []);
+    await verifyOnlineDuel(browser, url);
 } finally {
     clearTimeout(timeout);
     await browser?.close();

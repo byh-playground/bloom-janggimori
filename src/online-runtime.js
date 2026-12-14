@@ -70,7 +70,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         window.removeEventListener('pagehide', dispose);
     }
     function leave(again = false) {
-        if (disposed) return;
+        if (disposed || screen.inert) return;
         // Reliable app channel carries intentional leave, not a fabricated battle win.
         room.app.send(encoder.encode('leave'));
         screen.inert = true;
@@ -167,7 +167,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
             if (dialog.open) dialog.close();
             return;
         }
-        if (phase === 'reconnecting' && performance.now() - interruptedAt >= RECONNECT_MS) {
+        if (!failure && performance.now() - interruptedAt >= RECONNECT_MS) {
             fail('연결 복구 시간이 초과되었어요.');
         }
         $('connectionTitle').textContent = failure ? '대전 연결 종료' : '연결 확인 중';

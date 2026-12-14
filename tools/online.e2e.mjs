@@ -1,0 +1,206 @@
+import assert from 'node:assert/strict';
+
+export async function verifyOnlineDuel(browser, url) {
+    const page = await browser.newPage({ viewport: { width: 820, height: 870 } });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    try {
+        await page.goto(url);
+        // Two independent game documents, actual RTC channels, isolated local signaling.
+        await page.setContent(
+            '<style>body{margin:0;display:flex}iframe{width:400px;height:850px;border:0}</style>' +
+                '<iframe id="host" src="' + url + '?duel-test=1"></iframe>' +
+                '<iframe id="guest" src="' + url + '?duel-test=2"></iframe>',
+        );
+        const frame = async (role) => {
+            const handle = await page.locator('#' + role).elementHandle();
+            return handle.contentFrame();
+        };
+        const host = await frame('host');
+        const guest = await frame('guest');
+        await Promise.all([host, guest].map((peer) =>
+            peer.locator('#menuStart').waitFor({ state: 'visible' }),
+        ));
+        const namespace = 'janggimori-test-' + Date.now();
+        const connect = (peer, role) =>
+            peer.evaluate(async ({ namespace, role }) => {
+                const { createNostrRoom } = await import('/vendor/transport.js');
+                const { NETWORK_VERSION } = await import('/src/online-config.js');
+                // A test-only same-origin signaling bus. The production RTC and GameKit
+                // session implementations are unchanged.
+                const signalerFactory = async ({ room, namespace, onStatus, signal, identity }) => {
+                    const channel = new BroadcastChannel(namespace + ':' + room);
+                    const id = identity?.id ?? Array.from(
+                        crypto.getRandomValues(new Uint8Array(32)),
+                        (byte) => byte.toString(16).padStart(2, '0'),
+                    ).join('');
+                    const listeners = new Set();
+                    let closed = false;
+                    channel.onmessage = ({ data }) => {
+                        if (data.from === id || (data.to !== id && data.to !== '*')) return;
+                        for (const listener of listeners) listener(data);
+                    };
+                    function close() {
+                        if (closed) return;
+                        closed = true;
+                        channel.close();
+                        listeners.clear();
+                        signal?.removeEventListener('abort', close);
+                        identity?.close();
+                    }
+                    signal?.addEventListener('abort', close, { once: true });
+                    onStatus({ type: 'signaler', transport: 'test-local', status: 'connected' });
+                    return {
+                        id,
+                        room,
+                        async send(to, message) {
+                            if (closed) throw Error('Local signaling closed');
+                            channel.postMessage({ from: id, to, message });
+                        },
+                        subscribe(listener) {
+                            listeners.add(listener);
+                            return () => listeners.delete(listener);
+                        },
+                        close,
+                    };
+                };
+                const room = await createNostrRoom({
+                    role,
+                    room: '3141',
+                    namespace,
+                    version: NETWORK_VERSION,
+                    signalerFactory,
+                    rtcConfig: { iceServers: [] },
+                    collisionCheckMs: 0,
+                    retryMs: 150,
+                    timeoutMs: 15000,
+                    reconnectTimeoutMs: 30000,
+                });
+                await room.opened;
+                const { startOnlineRuntime } = await import('/src/online-runtime.js');
+                window.__testPeer = await startOnlineRuntime(room, { autoMatch: true });
+            }, { namespace, role });
+        await Promise.all([connect(host, 'host'), connect(guest, 'join')]);
+        const waitRunning = (peer) => peer.waitForFunction(
+            () => window.__testPeer?.session.status === 'running' &&
+                !document.getElementById('connectionDialog').open,
+            {},
+            { timeout: 20000 },
+        );
+        await Promise.all([waitRunning(host), waitRunning(guest)]);
+        const initial = await Promise.all([host, guest].map((peer) => peer.evaluate(async () => {
+            const g = window.__game;
+            const { matchStateHash } = await import('/src/online-model.js');
+            return {
+                side: g.localSide,
+                units: g.state.units.length,
+                gold: g.state.gold,
+                hash: matchStateHash(),
+                rtc: window.__testPeer.room.peerConnection.connectionState,
+            };
+        })));
+        assert.deepEqual(initial.map((s) => s.side), [0, 1]);
+        assert.ok(initial.every((s) => s.units === 2 && s.rtc === 'connected'));
+        assert.ok(initial.every((s) => s.gold.join(',') === '10,10'));
+        assert.equal(initial[0].hash, initial[1].hash);
+
+        async function deploy(peer) {
+            await peer.locator('#shop button[data-i="0"]').click();
+            await peer.waitForFunction(() => {
+                const g = window.__game;
+                return g.state.units.some((u) => u.s === g.localSide && u.x === null && !u.dead) &&
+                    !document.getElementById('start').disabled;
+            });
+            // Screen-local (3,7), a legal empty palace point for every piece type.
+            const board = peer.locator('#board');
+            const rect = await board.boundingBox();
+            const x = 380 - (65 + (12 * 7) / 9);
+            await page.mouse.click(rect.x + rect.width * x / 760, rect.y + rect.height * 473 / 650);
+            await peer.waitForFunction(() => {
+                const g = window.__game;
+                return g.state.units.some(
+                    (u) => u.s === g.localSide && u.t !== 'k' && u.x !== null && !u.dead,
+                ) && !document.getElementById('start').disabled;
+            });
+        }
+        await deploy(host);
+        await deploy(guest);
+        await Promise.all([host, guest].map((peer) => peer.waitForFunction(() =>
+            window.__game.state.units.filter((u) => u.deployedRound === 1 && !u.dead).length === 2,
+        )));
+        const secret = await Promise.all([host, guest].map((peer) => peer.evaluate(() => {
+            const g = window.__game;
+            const own = g.state.units.find((u) => u.s === g.localSide && u.deployedRound === 1);
+            const enemy = g.state.units.find((u) => u.s !== g.localSide && u.deployedRound === 1);
+            return {
+                own: [own.x, own.y],
+                enemyId: enemy.id,
+                visible: g.visibleBoard().some((u) => u.id === enemy.id),
+                occupied: g.visibleOcc().some((u) => u?.id === enemy.id),
+                preview: g.previewFor(enemy),
+                zero: g.cdState(own).progress === 0,
+            };
+        })));
+        assert.deepEqual(secret.map((s) => s.own), [[3, 7], [5, 2]]);
+        assert.ok(secret.every((s) => !s.visible && !s.occupied && s.preview === null && s.zero));
+
+        // A remote ID is never treated as an owned sell/merge/placement command.
+        const unauthorized = await guest.evaluate(async (id) => {
+            const { encodeCommand } = await import('/src/online-model.js');
+            return window.__testPeer.session.queueCommand(encodeCommand({ kind: 'sell', id, round: 1 }));
+        }, secret[1].enemyId);
+        await host.waitForFunction((sequence) =>
+            window.__testPeer.session.getCommandSequences().guest >= sequence, unauthorized);
+        assert.ok(await host.evaluate((id) =>
+            window.__game.state.units.some((u) => u.id === id && !u.dead), secret[1].enemyId));
+
+        await host.locator('#start').click();
+        await guest.waitForFunction(() => window.__game.state.ready[0]);
+        assert.equal(await guest.evaluate(() => window.__game.state.phase), 'shop');
+        assert.equal(await guest.evaluate(() => window.__game.state.tick), 0);
+        await host.locator('#start').click(); // cancel ready
+        await guest.waitForFunction(() => !window.__game.state.ready[0]);
+        await host.locator('#start').click();
+        await guest.waitForFunction(() => window.__game.state.ready[0]);
+        await guest.locator('#start').click();
+        await Promise.all([host, guest].map((peer) => peer.waitForFunction(() =>
+            window.__game.state.phase === 'deploy' &&
+            window.__game.state.tick === 0 &&
+            window.__game.visibleBoard().length === 4,
+        )));
+        await Promise.all([host, guest].map((peer) => peer.waitForFunction(() =>
+            window.__game.state.phase === 'shop' && window.__game.state.round === 2,
+            {},
+            { timeout: 30000 },
+        )));
+        const hashes = await Promise.all([host, guest].map((peer) => peer.evaluate(async () => {
+            const { matchStateHash } = await import('/src/online-model.js');
+            return matchStateHash();
+        })));
+        assert.equal(hashes[0], hashes[1]);
+        assert.ok(await host.evaluate(() => window.__game.state.tick === 200));
+        assert.ok(await guest.evaluate(() => window.__game.state.ready.every((ready) => !ready)));
+
+        // A real peer reconnect must preserve the confirmed round, not recreate the board.
+        await guest.evaluate(() => window.__testPeer.room.reconnect({ reason: 'e2e-reconnect' }));
+        await Promise.all([host, guest].map((peer) => peer.waitForFunction(() =>
+            window.__testPeer.room.generation > 1 &&
+                window.__testPeer.session.status === 'running',
+            {},
+            { timeout: 25000 },
+        )));
+        await Promise.all([waitRunning(host), waitRunning(guest)]);
+        const recovered = await Promise.all([host, guest].map((peer) => peer.evaluate(async () => {
+            const { matchStateHash } = await import('/src/online-model.js');
+            return matchStateHash();
+        })));
+        assert.deepEqual(recovered, hashes);
+        await guest.locator('#resetBtn').click();
+        await host.locator('#connectionDialog').waitFor({ state: 'visible' });
+        assert.match(await host.locator('#connectionMessage').textContent(), /나갔어요/);
+        assert.deepEqual(errors, []);
+        console.log('Online duel E2E: actual RTC, mirrored placement, hidden enemy, ownership, both ready, 200 ticks, same state hash, reconnect and explicit leave', hashes[0]);
+    } finally {
+        await page.close();
+    }
+}
