@@ -263,9 +263,11 @@ try {
     });
     console.log('Initial action charge scenarios:', JSON.stringify(charges));
     assert.equal(charges.firstCharges.length, 7);
-    assert.ok(charges.firstCharges.every(({ expectedMs, observedMs }) =>
-        expectedMs % 100 === 0 && observedMs === expectedMs,
-    ));
+    assert.ok(
+        charges.firstCharges.every(
+            ({ expectedMs, observedMs }) => expectedMs % 100 === 0 && observedMs === expectedMs,
+        ),
+    );
     assert.equal(charges.allInitiallyEmpty, true);
     assert.equal(charges.noPrematureAction, true);
     assert.equal(charges.survivorsPreserved, true);
@@ -332,6 +334,16 @@ try {
     // and compare the same engine's results before freezing a new baseline.
     assert.equal(results.length, 10);
     assert.deepEqual(results.slice(0, 5), results.slice(5));
+    assert.deepEqual(
+        results.slice(0, 5).map(({ seed, round, winner, ticks }) => [seed, round, winner, ticks]),
+        [
+            [11, 6, 1, 557],
+            [22, 6, 0, 521],
+            [33, 4, 1, 315],
+            [44, 13, 0, 1283],
+            [55, 4, 1, 398],
+        ],
+    );
     assert.ok(results.every((r) => r.phase === 'end'));
     const dense = await page.evaluate(async () => {
         const g = window.__game;
