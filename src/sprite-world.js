@@ -113,13 +113,13 @@ export class SpriteWorld {
             type: 'directional',
             direction: [-0.62, -0.46, 0.64],
             color: [1, 0.92, 0.78],
-            intensity: 1.45,
+            intensity: 1.32,
         };
         this.fill = {
             type: 'directional',
             direction: [0.55, 0.3, 0.78],
             color: [0.58, 0.76, 1],
-            intensity: 0.36,
+            intensity: 0.27,
         };
         this.lights = [this.sun, this.fill];
         this.mapCount = 0;
@@ -137,7 +137,7 @@ export class SpriteWorld {
             target: this.post.target,
             projection: PROJECTION,
             lights: this.lights,
-            ambient: [0.76, 0.78, 0.82],
+            ambient: [0.66, 0.69, 0.73],
         };
     }
     register(key, canvas, originX = 0, originY = 0, trim = true, options = {}) {
@@ -426,10 +426,10 @@ export class SpriteWorld {
             device.unbindRenderTarget(post.target);
         }
         const resolveDraws = post.resolve({
-            exposure: 0.94,
+            exposure: 0.90,
             toneMapping: 'filmic',
-            bloomIntensity: this.hdr ? 0.42 : 0,
-            bloomThreshold: 1.05,
+            bloomIntensity: this.hdr ? 0.35 : 0,
+            bloomThreshold: 1.12,
             bloomKnee: 0.5,
         });
         this.last = {

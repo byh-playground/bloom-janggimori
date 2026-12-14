@@ -134,9 +134,11 @@ function partSurface(plane, kind) {
                 : family === 3
                   ? 0.016 * Math.sin(y * 0.71 + Math.sin(x * 0.12))
                   : 0.004 * Math.sin(x * 0.61 + y * 0.77);
-        heights[i] = a * clamp(0.08 + bevel * relief[i] * 0.7 + ridge * 0.1 + fine, 0, 1);
+        const dome = smooth(d[i] / 20);
+        heights[i] = a * clamp(0.08 + relief[i] * (0.47 * bevel + 0.30 * dome) + ridge * 0.10 + fine, 0, 1);
+        rough[i] = clamp(rough[i] + fine * 1.6 - dome * 0.06, 0.1, 1);
         // Fine texture, not noise over the line art.
-        const shading = family === 5 ? 1 : 0.94 + 0.065 * bevel + 0.018 * ridge + fine * 0.7;
+        const shading = family === 5 ? 1 : 0.87 + 0.085 * bevel + 0.065 * dome + 0.025 * ridge + fine * 0.7;
         for (let c = 0; c < 3; c++)
             data[at + c] = Math.round(clamp(data[at + c] * shading, 0, 255));
     }
@@ -165,13 +167,13 @@ function boardSurface(plane) {
                 0.35 * Math.sin(y * 1.62 + Math.sin(x * 0.027) * 2.2);
             const plank = wood ? smooth(edge / 12) : 0;
             heights[i] = wood
-                ? 0.18 + 0.57 * plank + 0.018 * grain
+                ? 0.18 + 0.57 * plank + 0.010 * grain
                 : 0.02 + 0.004 * Math.sin(x * 0.17) * Math.sin(y * 0.21);
             rough[i] = wood ? 0.6 + 0.045 * grain : 0.92;
             metal[i] = wood ? 0.025 : 0;
             aoValues[i] = wood ? 0.77 + 0.23 * plank : 1;
             if (wood && edge > 4) {
-                const shade = 1 + grain * 0.016;
+                const shade = 1 + grain * 0.012;
                 for (let c = 0; c < 3; c++)
                     data[at + c] = Math.round(clamp(data[at + c] * shade, 0, 255));
             }
@@ -184,16 +186,17 @@ export function authorSurface(plane, kind) {
         kind === 'board' ? boardSurface(plane) : partSurface(plane, kind);
     const normal = new Uint8Array(w * h * 4),
         ormh = new Uint8Array(w * h * 4);
+    const strength = kind === 'board' ? 2.8 : 3.8;
     for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
             const i = y * w + x,
                 j = i * 4;
             const dx =
                 (heights[y * w + Math.min(w - 1, x + 1)] - heights[y * w + Math.max(0, x - 1)]) *
-                2.4;
+                strength;
             const dy =
                 (heights[Math.min(h - 1, y + 1) * w + x] - heights[Math.max(0, y - 1) * w + x]) *
-                2.4;
+                strength;
             const norm = Math.hypot(dx, dy, 1),
                 alpha = data[j + 3];
             normal[j] = byte(0.5 - (dx / norm) * 0.5);

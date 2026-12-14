@@ -279,7 +279,7 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
             tx + a * x + c * y,
             ty + b * x + d * y,
             opacity,
-            0.65 * pose.hit ** 3,
+            0.19 * pose.hit ** 3,
         );
     }
 }
@@ -461,6 +461,7 @@ function drawBoard() {
         .map((u) => ({ u, p: visual(u, time) }))
         .sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
     collectImpactLights(world, S.fx, time);
+    drawImpactEffects(world, S.fx, time, 'ground');
     for (const { u, p } of arr) drawAttackMotion(world, u, p, time);
     if (skinMode === 'cute') {
         for (const e of S.fx)
@@ -471,7 +472,7 @@ function drawBoard() {
         for (const { u, p } of arr) drawCutePiece(u, p, time, wall);
     } else for (const { u, p } of arr) drawPiece(u, p);
     // World-space FX belong to the same ordered sprite pass; UI is emitted after resolve.
-    drawImpactEffects(world, S.fx, time);
+    drawImpactEffects(world, S.fx, time, 'air');
     world.render();
     if (skinMode === 'cute') {
         for (const { u, p } of arr) drawCuteStatus(u, p);

@@ -53,9 +53,10 @@ function painter(ctx) {
 
 export function paintBoardBase(ctx, cute, shop) {
     const { poly, line, ellipse } = painter(ctx);
-    let bg = ctx.createLinearGradient(0, 0, 0, CH);
-    bg.addColorStop(0, cute ? '#456347' : '#203a37');
-    bg.addColorStop(1, cute ? '#243f32' : '#101e21');
+    let bg = ctx.createRadialGradient(360, 245, 50, 360, 290, 530);
+    bg.addColorStop(0, cute ? '#46614d' : '#304b46');
+    bg.addColorStop(0.64, cute ? '#293e32' : '#203633');
+    bg.addColorStop(1, '#15251f');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, CW, CH);
     for (let i = 0; i < 26; i++) {
@@ -63,6 +64,17 @@ export function paintBoardBase(ctx, cute, shop) {
             y = (i * 71 + 16) % 650;
         ellipse(x, y, 1.2, 1.2, '#6b8b7033');
     }
+    // Broad contact shadow grounds the raised board on its dark velvet surround.
+    ctx.save();
+    ctx.translate(385, 350);
+    ctx.scale(1, 0.82);
+    const shadow = ctx.createRadialGradient(0, 0, 95, 0, 0, 420);
+    shadow.addColorStop(0, '#0c151399');
+    shadow.addColorStop(0.78, '#0c151366');
+    shadow.addColorStop(1, '#0c151300');
+    ctx.fillStyle = shadow;
+    ctx.fillRect(-420, -420, 840, 840);
+    ctx.restore();
     // stage cast shadow and raised rim
     const board = [proj(-0.45, -0.45), proj(8.45, -0.45), proj(8.45, 9.45), proj(-0.45, 9.45)];
     poly(
@@ -90,9 +102,9 @@ export function paintBoardBase(ctx, cute, shop) {
         '#916341',
     );
     let wood = ctx.createLinearGradient(0, 50, 0, 610);
-    wood.addColorStop(0, cute ? '#d9bd8b' : '#c8aa76');
-    wood.addColorStop(0.5, cute ? '#efd6a7' : '#e4c89a');
-    wood.addColorStop(1, cute ? '#e0c291' : '#d6b583');
+    wood.addColorStop(0, cute ? '#c39861' : '#b38b59');
+    wood.addColorStop(0.5, cute ? '#e0b77f' : '#d2aa76');
+    wood.addColorStop(1, cute ? '#c89a63' : '#bf9059');
     poly(board, wood, '#a2804e', 2);
     // Layered timber grain and edge bevel, all authored into the albedo once.
     ctx.save();
@@ -100,41 +112,42 @@ export function paintBoardBase(ctx, cute, shop) {
     board.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
     ctx.closePath();
     ctx.clip();
-    for (let i = 0; i < 120; i++) {
-        const y = 53 + i * 4.7;
+    for (let i = 0; i < 146; i++) {
+        const y = 48 + i * 3.94 + Math.sin(i * 1.91) * 3.5;
+        const x = -120 + ((i * 137) % 390);
+        const length = 220 + ((i * 97) % 490);
         ctx.beginPath();
-        ctx.moveTo(10, y);
+        ctx.moveTo(x, y);
         ctx.bezierCurveTo(
-            240,
-            y + Math.sin(i * 2.13) * 6,
-            520,
-            y + Math.cos(i * 1.78) * 7,
-            750,
+            x + length * 0.31,
+            y + Math.sin(i * 2.13) * 9,
+            x + length * 0.73,
+            y + Math.cos(i * 1.78) * 6,
+            x + length,
             y + Math.sin(i * 0.71) * 3,
         );
-        ctx.strokeStyle = i % 5 === 0 ? '#9b704019' : '#fff3cc1a';
-        ctx.lineWidth = i % 5 === 0 ? 1.25 : 0.7;
+        ctx.strokeStyle = i % 5 === 0 ? '#81501d20' : '#fff2bf17';
+        ctx.lineWidth = i % 5 === 0 ? 1.1 : 0.65;
         ctx.stroke();
     }
-    for (const yy of [164, 292, 420, 548]) {
-        ctx.strokeStyle = '#90673825';
-        ctx.lineWidth = 1.25;
-        ctx.beginPath();
-        ctx.moveTo(0, yy);
-        ctx.lineTo(CW, yy);
-        ctx.stroke();
-        ctx.strokeStyle = '#fff3ce55';
-        ctx.beginPath();
-        ctx.moveTo(0, yy + 1.4);
-        ctx.lineTo(CW, yy + 1.4);
-        ctx.stroke();
+    // Widely separated, tapered knots and irregular grain break the repeated striping.
+    for (const [x, y, rx, ry] of [[185, 205, 51, 5], [560, 442, 64, 7], [258, 554, 39, 4]]) {
+        for (let i = 0; i < 4; i++) {
+            ctx.beginPath();
+            ctx.ellipse(x, y, rx + i * 9, ry + i * 2.8, -0.035, 0, Math.PI * 2);
+            ctx.strokeStyle = i % 2 ? '#fff0c51f' : '#89592420';
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+        }
     }
+    const varnish = ctx.createLinearGradient(50, 60, 700, 580);
+    varnish.addColorStop(0, '#fff2c824');
+    varnish.addColorStop(0.42, '#ffffff00');
+    varnish.addColorStop(0.78, '#71402108');
+    varnish.addColorStop(1, '#71402124');
+    ctx.fillStyle = varnish;
+    ctx.fillRect(0, 0, CW, CH);
     ctx.restore();
-    // grain subtle horizontal bands
-    for (let i = 0; i < 22; i++) {
-        const yy = -0.25 + i * 0.44;
-        line(proj(-0.39, yy), proj(8.39, yy), '#a67b4520', 0.7);
-    }
     // Fine bevel lines and brass corner pins preserve the clear playable grid.
     const bevel = [proj(-0.36, -0.36), proj(8.36, -0.36), proj(8.36, 9.36), proj(-0.36, 9.36)];
     poly(bevel, null, '#fff1cbaf', 1.6);

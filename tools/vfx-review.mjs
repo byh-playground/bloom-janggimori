@@ -124,6 +124,20 @@ try {
         console.log('SCENE ' + name + ' ' + JSON.stringify(info));
         assert.ok(info.events.some((e) => e.kind === 'hit' || e.kind === 'counter'));
         await capture(page, name + '-combat');
+        const later = await page.evaluate(async () => {
+            const g = window.__game;
+            const s = g.state;
+            s.phase = 'battle';
+            const stop = s.tick + 45;
+            while (s.phase === 'battle' && s.tick < stop) g.step();
+            s.phase = 'shop';
+            g.renderUI();
+            const { drawBoard } = await import('/src/render.js');
+            drawBoard();
+            return { tick:s.tick, events:s.fx.map(e=>({kind:e.kind,type:e.sourceType,age:s.timeMs-e.timeMs})),stats:g.renderStats() };
+        });
+        console.log('LATER ' + name + ' ' + JSON.stringify(later));
+        await capture(page, name + '-later');
         if (name === 'after') {
             await page.setViewportSize({ width: 390, height: 844 });
             await page.waitForTimeout(100);
