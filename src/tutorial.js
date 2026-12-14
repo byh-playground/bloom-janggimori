@@ -1,4 +1,4 @@
-import { S, ownUnits } from './game.js';
+import { S, ownUnits, invalidate } from './game.js';
 import { $, viewState } from './view-state.js';
 
 const STORAGE_KEY = 'janggimori.tutorial.completed';
@@ -18,6 +18,7 @@ function finishTutorial() {
         // The tutorial is still dismissible when storage is unavailable.
     }
     clearCoach();
+    invalidate();
     $('boardHint').textContent = '병력을 보충하고 상대 장군을 처치하세요.';
 }
 function clearCoach() {

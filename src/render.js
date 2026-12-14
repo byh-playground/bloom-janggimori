@@ -2,7 +2,7 @@ import { drawAttackMotion, collectImpactLights, drawImpactEffects } from './comb
 import { ELEMENTS } from './progression.js';
 import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
 import { SpriteWorld } from './sprite-world.js';
-import { CW, CH, viewProj as proj, viewX, viewY, viewTeam } from './board-art.js';
+import { CW, CH, viewHeight, setViewHeight, viewProj as proj, viewX, viewY, viewTeam } from './board-art.js';
 import { beginLabels, endLabels, drawLabel, measureLabel } from './board-labels.js';
 import {
     ART_SCALE,
@@ -77,6 +77,19 @@ let ctx;
 let device;
 let world;
 let frameStats = null;
+function resizeArena() {
+    const field = cv.parentElement;
+    if (!field.clientWidth || !field.clientHeight) return;
+    const height = document.body.classList.contains('showcase-mode')
+        ? CH
+        : Math.round(clamp((field.clientHeight * CW) / field.clientWidth, CH, 1000));
+    if (height === viewHeight && field.dataset.viewHeight) return;
+    setViewHeight(height);
+    field.dataset.viewHeight = String(height);
+    field.style.setProperty('--arena-height', String(height));
+    field.style.setProperty('--arena-fit-width', `${(CW / height) * 100}cqh`);
+    $('boardLabels').setAttribute('viewBox', `0 0 ${CW} ${height}`);
+}
 async function initRenderer() {
     device = new WebGLDevice(cv, { alpha: false, antialias: true, depth: false, stencil: false });
     ctx = new VectorContext(device);
@@ -91,6 +104,10 @@ async function initRenderer() {
         $('renderStatus').hidden = false;
     });
     await loadRigArt(world);
+    resizeArena();
+    const resizeObserver = new ResizeObserver(resizeArena);
+    resizeObserver.observe(cv.parentElement);
+    window.addEventListener('pagehide', () => resizeObserver.disconnect(), { once: true });
     $('renderStatus').hidden = true;
 }
 function renderStats() {
@@ -458,6 +475,7 @@ function drawBoard() {
     if (!ctx.beginFrame({ width: CW, height: CH, clearColor: [0, 0, 0, 1] })) return;
     beginLabels();
     ctx.resetTransform();
+    ctx.scale(1, CH / viewHeight);
     world.begin();
     world.board(skinMode === 'cute', S.phase === 'shop');
     // Team identity is displayed in the header; reserve the entire canvas for the board.
@@ -539,7 +557,7 @@ function drawBoard() {
             label = '공개 기물 기준 · ' + preview.label;
         const w = Math.min(CW - 16, measureLabel(label, 17, 800) + 20),
             x = clamp(a.x - w / 2, 8, CW - w - 8),
-            y = clamp(a.y - 65, 62, CH - 50);
+            y = clamp(a.y - 65, 62, viewHeight - 50);
         rr(x, y, w, 26, 5, '#20332ff2', '#e6d7a9');
         text(
             label,

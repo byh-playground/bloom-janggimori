@@ -67,7 +67,6 @@ import {
 import {
     cv,
     CW,
-    CH,
     proj,
     visual,
     ART_SCALE,
@@ -89,7 +88,7 @@ import {
 import { $, viewState, deploymentDurationMs } from './view-state.js';
 import { renderTutorial, initTutorial } from './tutorial.js';
 import { renderMovementGuide } from './movement-guide.js';
-import { viewY, viewTeam } from './board-art.js';
+import { viewHeight, viewY, viewTeam } from './board-art.js';
 let resetClock;
 function resetGame(seed = Date.now() >>> 0, online = false) {
     reset(seed, { online });
@@ -98,6 +97,8 @@ function resetGame(seed = Date.now() >>> 0, online = false) {
     viewState.deployment = null;
     viewState.hover = null;
     clearPreview();
+    $('gameMenu').open = false;
+    toggleDetail(false);
     resetClock();
     renderUI();
 }
@@ -157,7 +158,7 @@ export function updateDeployment(nowMs) {
 function pointAt(e) {
     const r = cv.getBoundingClientRect(),
         x = ((e.clientX - r.left) / r.width) * CW,
-        y = ((e.clientY - r.top) / r.height) * CH;
+        y = ((e.clientY - r.top) / r.height) * viewHeight;
     let best = null,
         bd = Infinity;
     for (let j = 0; j < H; j++)
@@ -187,7 +188,7 @@ cv.addEventListener('pointerdown', (e) => {
     ) {
         const r = cv.getBoundingClientRect(),
             mx = ((e.clientX - r.left) / r.width) * CW,
-            my = ((e.clientY - r.top) / r.height) * CH,
+            my = ((e.clientY - r.top) / r.height) * viewHeight,
             time = S.phase === 'battle' ? S.timeMs + viewState.offsetMs : S.timeMs;
         const pick = visibleBoard()
             .map((v) => ({ v, p: visual(v, time) }))
@@ -258,6 +259,7 @@ function renderCooldownHUD(u) {
         ? ''
         : `${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' · ' : ''}${TYPES[u.t].name} · ${TYPES[u.t].movement}`;
     if (movement.textContent !== description) movement.textContent = description;
+    movement.title = description;
 }
 function glyph(u, enemy = false) {
     const t = u.t || u,
@@ -523,12 +525,20 @@ $('speed').onclick = () => {
 $('again').onclick = () => (S.online ? viewState.online.again() : resetGame());
 $('resetBtn').onclick = () =>
     S.online ? viewState.online.exit() : location.assign(location.pathname);
+document.addEventListener('pointerdown', (event) => {
+    const menu = $('gameMenu');
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+});
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') $('gameMenu').open = false;
+});
 $('skinBtn').onclick = () => {
     setSkin({ cute: 'classic', classic: 'symbol', symbol: 'cute' }[skinMode]);
     renderUI();
 };
 function openHelp(firstRun = false) {
     if ($('help').open || S.phase === 'deploy') return;
+    $('gameMenu').open = false;
     if ($('augmentDialog').open) $('augmentDialog').close();
     renderMovementGuide(glyph);
     $('closeHelp').textContent = firstRun ? '배치 시작' : '확인';

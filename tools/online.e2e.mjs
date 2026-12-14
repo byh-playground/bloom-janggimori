@@ -323,6 +323,7 @@ export async function verifyOnlineDuel(browser, url) {
             ),
         );
         assert.deepEqual(recovered, hashes);
+        await guest.locator('#gameMenu summary').click();
         await guest.locator('#resetBtn').click();
         await host.locator('#connectionDialog').waitFor({ state: 'visible' });
         assert.match(await host.locator('#connectionMessage').textContent(), /나갔어요/);

@@ -30,6 +30,7 @@
         <meta name="twitter:card" content="summary_large_image" />
         <!-- bloom-pwa:end -->
         <link rel="stylesheet" href="src/style.css" />
+        <link rel="stylesheet" href="src/arena-layout.css" />
     </head>
     <body>
         <section id="mainMenu" class="main-menu" aria-label="메인 화면">
@@ -50,51 +51,39 @@
             </div>
         </section>
         <div class="wrap" id="gameScreen" hidden inert>
-            <header class="head">
-                <div>
-                    <div class="eyebrow">BLOOM · JANGGIMORI</div>
-                    <div class="title">
-                        장기모리
-                        <span
-                            id="version"
-                            style="
-                                font-size: 11px;
-                                color: #91a89e;
-                                letter-spacing: 0;
-                                font-weight: 600;
-                            "
-                            >v0.3.0</span
-                        >
+            <header class="head arena-head">
+                <div class="boardbar">
+                    <div class="team">
+                        <div class="team-name" id="myTeam">초 · 나</div>
+                        <div class="kinghp">
+                            <span id="hp0">320</span>
+                            <div class="hpbar"><i id="hpbar0"></i></div>
+                        </div>
+                    </div>
+                    <div class="phase">
+                        <span id="roundLabel">ROUND 1</span><b id="clock">배치</b>
+                    </div>
+                    <div class="team right">
+                        <div class="team-name" id="enemyTeam">한 · AI</div>
+                        <div class="kinghp">
+                            <span id="hp1">320</span>
+                            <div class="hpbar"><i id="hpbar1"></i></div>
+                        </div>
                     </div>
                 </div>
-                <div class="head-actions">
-                    <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button
-                    ><button class="small" id="helpBtn">기물·규칙</button
-                    ><button class="small" id="resetBtn">메인</button>
-                </div>
+                <details class="game-menu" id="gameMenu">
+                    <summary aria-label="게임 메뉴">메뉴</summary>
+                    <div class="game-menu-pop">
+                        <strong>장기모리 <span id="version">v0.3.1</span></strong>
+                        <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
+                        <button class="small" id="helpBtn">기물·규칙</button>
+                        <button class="small" id="resetBtn">메인</button>
+                    </div>
+                </details>
+                <div class="timer"><i id="timerBar"></i></div>
             </header>
             <main class="layout">
                 <section class="panel board-panel">
-                    <div class="boardbar">
-                        <div class="team">
-                            <div class="team-name" id="myTeam">초 · 나</div>
-                            <div class="kinghp">
-                                <span id="hp0">320</span>
-                                <div class="hpbar"><i id="hpbar0"></i></div>
-                            </div>
-                        </div>
-                        <div class="phase">
-                            <span id="roundLabel">ROUND 1</span><b id="clock">배치</b>
-                        </div>
-                        <div class="team right">
-                            <div class="team-name" id="enemyTeam">한 · AI</div>
-                            <div class="kinghp">
-                                <span id="hp1">320</span>
-                                <div class="hpbar"><i id="hpbar1"></i></div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="timer"><i id="timerBar"></i></div>
                     <div class="field">
                         <canvas
                             id="board"
@@ -128,6 +117,7 @@
                             <div class="inspect" id="inspect"></div>
                         </aside>
                     </div>
+                    <div class="arena-context">
                     <div
                         class="cd-hud"
                         id="cdHud"
@@ -151,6 +141,8 @@
                             >기물을 구매해 아군 진영에 배치하세요.</span
                         >
                         <button id="tutorialExit" class="tutorial-exit" hidden>건너뛰기</button>
+                        <button id="infoBtn" class="context-info" aria-expanded="false">기물 정보</button>
+                    </div>
                     </div>
                 </section>
                 <div class="side">
@@ -164,8 +156,7 @@
                         <div class="section-top">
                             <h2>대기석 <span class="muted" id="benchCount">0 / 9</span></h2>
                             <div class="bench-tools">
-                                <button id="infoBtn" aria-expanded="false">기물 정보</button
-                                ><button id="quickSell" disabled>판매</button>
+                                <button id="quickSell" disabled>판매</button>
                             </div>
                         </div>
                         <div id="mergeMsg" class="merge-msg" role="status"></div>

@@ -143,6 +143,7 @@ try {
     });
     assert.ok((await page.locator('#selectedMove').textContent()).includes(selectedMovement));
     const beforeGuide = await page.evaluate(() => JSON.stringify(window.__game.state));
+    await page.locator('#gameMenu summary').click();
     await page.locator('#helpBtn').click();
     await page.locator('#closeHelp').click();
     assert.equal(await page.evaluate(() => JSON.stringify(window.__game.state)), beforeGuide);
@@ -160,9 +161,11 @@ try {
         ),
         2,
     );
+    await page.locator('#gameMenu summary').click();
     await page.locator('#skinBtn').click();
     await page.locator('#skinBtn').click();
     await page.locator('#skinBtn').click();
+    await page.locator('#gameMenu summary').click();
     assert.equal(await page.evaluate(() => window.__game.skin), 'cute');
     await page.locator('#speed').click();
     await page.locator('#speed').click();
@@ -180,6 +183,8 @@ try {
     assert.equal(deploying.chargeZero, true);
     assert.equal(deploying.visible, secret.hidden);
     assert.equal(await page.locator('#start').isDisabled(), true);
+    assert.equal(await page.locator('#shop').isVisible(), false);
+    assert.equal(await page.locator('#bench').isVisible(), false);
     await page.waitForFunction(() => window.__game.state.phase === 'battle');
     await page.waitForFunction(
         () => window.__game.state.phase !== 'battle',
@@ -657,6 +662,7 @@ try {
     await page.locator('#augmentDialog').waitFor({ state: 'visible' });
     await page.locator('#augmentChoices [data-augment]').first().click();
     await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
+    await page.locator('#gameMenu summary').click();
     await page.locator('#resetBtn').click();
     await page.waitForURL(url);
     await page.locator('#menuStart').click();
