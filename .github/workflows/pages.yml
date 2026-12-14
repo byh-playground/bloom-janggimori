@@ -5,18 +5,17 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
-  pages: write
-  id-token: write
 concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  deploy:
+  package:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      artifact_name: ${{ steps.artifact.outputs.name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,22 +23,36 @@ jobs:
       - name: Verify original JavaScript
         run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - name: Stage unmodified runtime files
         run: |
           mkdir -p /tmp/janggimori-pages
           cp -a index.html src vendor assets /tmp/janggimori-pages/
           touch /tmp/janggimori-pages/.nojekyll
+      - name: Select immutable artifact name for this attempt
+        id: artifact
+        run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: /tmp/janggimori-pages
-          name: github-pages-${{ github.run_attempt }}
-      - name: Verify artifact is visible to the Pages deployment API
+          name: ${{ steps.artifact.outputs.name }}
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Verify the packaged artifact is visible
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+          ARTIFACT_NAME: ${{ needs.package.outputs.artifact_name }}
         run: |
+          test -n "$ARTIFACT_NAME"
           for attempt in {1..10}; do
             if count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT_NAME" --jq '.artifacts | length'); then
               if [ "$count" = 1 ]; then exit 0; fi
@@ -51,4 +64,4 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v4
         with:
-          artifact_name: github-pages-${{ github.run_attempt }}
+          artifact_name: ${{ needs.package.outputs.artifact_name }}
