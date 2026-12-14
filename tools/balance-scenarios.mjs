@@ -125,15 +125,15 @@ export function verifyStarAbilities() {
         actor = add('c', 0, star, 4, 7);
         add('p', 0, 1, 4, 5);
         target = add('r', 1, 1, 4, 3);
-        const left = add('p', 1, 1, 3, 3);
-        const right = add('p', 1, 1, 5, 3);
+        const left = add('r', 1, 1, 3, 3);
+        const right = add('r', 1, 1, 5, 3);
         const friendly = add('p', 0, 1, 4, 2);
         const far = add('p', 1, 1, 6, 3);
         start([actor]);
         attack(actor, target);
-        const splashDamage = 100 - left.hp;
-        equal(splashDamage, [0, 38, 75][star - 1], 'cannon splash');
-        equal(100 - right.hp, splashDamage, 'splash both adjacent targets');
+        const splashDamage = 200 - left.hp;
+        equal(splashDamage, [0, 38, 150][star - 1], 'cannon splash');
+        equal(200 - right.hp, splashDamage, 'splash both adjacent targets');
         equal(friendly.hp, 100, 'splash no friendly fire');
         equal(far.hp, 100, 'splash no recursion');
         equal(
