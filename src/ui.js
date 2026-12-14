@@ -322,7 +322,7 @@ function renderUI() {
             .map((offer, i) => {
                 const t = offer?.t;
                 return t
-                    ? `<button class="offer ${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${TYPES[t].cost}" data-i="${i}" ${!shop || mergePending || S.gold[localSide] < TYPES[t].cost || (pending.length >= BENCH && ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${ELEMENTS[offer.element].name} 속성 ${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · ${TYPES[t].movement} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)}">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${elementBadge(offer.element)}${glyph(t)}<span class="offername">${TYPES[t].name} <span class="offer-cd">${formatCooldown(t)}</span></span><small>HP ${TYPES[t].hp} · ${TYPES[t].atk}</small><span class="coinlabel">${TYPES[t].cost} G</span></button>`
+                    ? `<button class="offer ${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${TYPES[t].cost}" data-i="${i}" ${!shop || mergePending || S.gold[localSide] < TYPES[t].cost || (pending.length >= BENCH && ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${ELEMENTS[offer.element].name} 속성 ${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · ${TYPES[t].movement} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)}">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${elementBadge(offer.element)}${glyph(t)}<span class="offer-caption"><span class="offername">${TYPES[t].name}</span><span class="coinlabel">${TYPES[t].cost}G</span><span class="offer-cd">${formatCooldown(t)}</span></span></button>`
                     : `<button class="offer sold" disabled>판매됨</button>`;
             })
             .join('');
@@ -334,10 +334,11 @@ function renderUI() {
     }
     const cost = rerollCost(localSide);
     $('reroll').disabled = !shop || !!mergePending || S.gold[localSide] < cost;
-    $('reroll').textContent = cost ? `↻ 리롤 ${cost} G` : '↻ 리롤 무료';
+    $('reroll').textContent = cost ? `리롤 ${cost}G` : '리롤 무료';
     $('lock').disabled = !shop || !!mergePending;
     $('lock').classList.toggle('locked', S.lock[localSide]);
-    $('lock').textContent = S.lock[localSide] ? '◆ 잠금 중' : '◇ 잠금';
+    $('lock').textContent = S.lock[localSide] ? '잠금 중' : '잠금';
+    $('lock').setAttribute('aria-pressed', String(S.lock[localSide]));
     $('benchCount').textContent = `${pending.length} / ${BENCH}`;
     $('mergeMsg').classList.toggle('show', !!mergePending);
     $('mergeMsg').textContent = mergePending
@@ -399,10 +400,11 @@ function renderUI() {
     const candidate = get(selection);
     const picked = isVisible(candidate) ? candidate : null;
     renderTutorial();
+    $('boardHint').title = $('boardHint').textContent;
     renderCooldownHUD(picked);
     const sellable = shop && !mergePending && picked?.s === localSide && picked.t !== 'k';
     $('quickSell').disabled = !sellable;
-    $('quickSell').textContent = sellable ? `판매 ${price(picked)} G` : '판매';
+    $('quickSell').textContent = sellable ? `판매 ${price(picked)}G` : '판매';
     $('quickSell').hidden = !sellable;
     const u = picked || king(localSide);
     if (u) {
