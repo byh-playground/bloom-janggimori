@@ -2,16 +2,7 @@ import { drawAttackMotion, collectImpactLights, drawImpactEffects } from './comb
 import { ELEMENTS } from './progression.js';
 import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
 import { SpriteWorld } from './sprite-world.js';
-import {
-    CW,
-    CH,
-    viewHeight,
-    setViewHeight,
-    viewProj as proj,
-    viewX,
-    viewY,
-    viewTeam,
-} from './board-art.js';
+import { CW, CH, unitViewScale, viewProj as proj, viewX, viewY, viewTeam } from './board-art.js';
 import { beginLabels, endLabels, drawLabel, measureLabel } from './board-labels.js';
 import {
     ART_SCALE,
@@ -86,20 +77,19 @@ let ctx;
 let device;
 let world;
 let frameStats = null;
-function resizeArena() {
-    const field = cv.parentElement;
-    if (!field.clientWidth || !field.clientHeight) return;
-    const height = document.body.classList.contains('showcase-mode')
-        ? CH
-        : Math.round(clamp((field.clientHeight * CW) / field.clientWidth, CH, 1000));
-    if (height === viewHeight && field.dataset.viewHeight) return;
-    setViewHeight(height);
-    field.dataset.viewHeight = String(height);
-    field.style.setProperty('--arena-height', String(height));
-    field.style.setProperty('--arena-fit-width', `${(CW / height) * 100}cqh`);
-    $('boardLabels').setAttribute('viewBox', `0 0 ${CW} ${height}`);
+const ARENA_SIDE_INSET = 30;
+let cameraInset = 0;
+function configureArenaCamera() {
+    const field = $('arenaCamera').parentElement;
+    // Keep the complete wooden rim (x≈35..725) and all 90 intersections.
+    // The 30px side matte is presentation-only; the fixed GPU viewport is unchanged.
+    cameraInset = document.body.classList.contains('showcase-mode') ? 0 : ARENA_SIDE_INSET;
+    field.style.setProperty('--source-width', String(CW));
+    field.style.setProperty('--source-height', String(CH));
+    field.style.setProperty('--camera-width', String(CW - cameraInset * 2));
 }
 async function initRenderer() {
+    configureArenaCamera();
     device = new WebGLDevice(cv, { alpha: false, antialias: true, depth: false, stencil: false });
     ctx = new VectorContext(device);
     world = new SpriteWorld(device);
@@ -113,12 +103,7 @@ async function initRenderer() {
         $('renderStatus').hidden = false;
     });
     await loadRigArt(world);
-    resizeArena();
-    const resizeObserver = new ResizeObserver(resizeArena);
-    resizeObserver.observe(cv.parentElement);
-    window.addEventListener('pagehide', (event) => {
-        if (!event.persisted) resizeObserver.disconnect();
-    });
+
     $('renderStatus').hidden = true;
 }
 function renderStats() {
@@ -223,7 +208,7 @@ function artPose(u, time, wall) {
 }
 function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
     const p = proj(pos.x, pos.y),
-        depth = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22;
+        depth = unitViewScale(pos.y);
     const s = 0.407 * depth * ART_SCALE[u.star || 1],
         pose = artPose(u, time, wall);
     const move = pose.kind === 'move' || pose.kind === 'return',
@@ -333,7 +318,7 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
 }
 function drawCutePiece(u, pos, time, wall) {
     const p = proj(pos.x, pos.y),
-        sc = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22,
+        sc = unitViewScale(pos.y),
         grade = ART_SCALE[u.star || 1],
         r = 22 * sc * grade;
     world.disc(p.x, p.y + 2, r * 0.98, 8 * sc, '#3e2e2350');
@@ -353,7 +338,7 @@ function drawElement(u, x, y, scale) {
 }
 function drawCuteStatus(u, pos) {
     const p = proj(pos.x, pos.y),
-        sc = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22,
+        sc = unitViewScale(pos.y),
         bw = 37 * sc,
         bh = 3.8 * sc,
         sx = p.x - bw / 2,
@@ -486,7 +471,6 @@ function drawBoard() {
     if (!ctx.beginFrame({ width: CW, height: CH, clearColor: [0, 0, 0, 1] })) return;
     beginLabels();
     ctx.resetTransform();
-    ctx.scale(1, CH / viewHeight);
     world.begin();
     world.board(skinMode === 'cute', S.phase === 'shop');
     // Team identity is displayed in the header; reserve the entire canvas for the board.
@@ -566,9 +550,10 @@ function drawBoard() {
     if (preview) {
         const a = proj(preview.x, preview.y),
             label = '공개 기물 기준 · ' + preview.label;
-        const w = Math.min(CW - 16, measureLabel(label, 17, 800) + 20),
-            x = clamp(a.x - w / 2, 8, CW - w - 8),
-            y = clamp(a.y - 65, 62, viewHeight - 50);
+        const margin = cameraInset + 8;
+        const w = Math.min(CW - margin * 2, measureLabel(label, 17, 800) + 20),
+            x = clamp(a.x - w / 2, margin, CW - w - margin),
+            y = clamp(a.y - 65, 62, CH - 50);
         rr(x, y, w, 26, 5, '#20332ff2', '#e6d7a9');
         text(
             label,
@@ -598,7 +583,7 @@ function drawBoard() {
 }
 function drawPiece(u, pos) {
     const p = proj(pos.x, pos.y),
-        sc = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22;
+        sc = unitViewScale(pos.y);
     const r = (u.t === 'k' ? 24 : 22) * sc * (1 + 0.065 * (u.star - 1)),
         h = r * 0.7;
     const cy = p.y - 8 * sc - pos.z;
@@ -633,7 +618,7 @@ function drawPiece(u, pos) {
 }
 function drawClassicStatus(u, pos) {
     const p = proj(pos.x, pos.y),
-        sc = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22;
+        sc = unitViewScale(pos.y);
     const r = (u.t === 'k' ? 24 : 22) * sc * (1 + 0.065 * (u.star - 1)),
         h = r * 0.7;
     const depth = 7 * sc,

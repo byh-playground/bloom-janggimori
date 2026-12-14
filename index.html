@@ -74,7 +74,7 @@
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.3.1</span></strong>
+                        <strong>장기모리 <span id="version">v0.3.2</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
                         <button class="small" id="helpBtn">기물·규칙</button>
                         <button class="small" id="resetBtn">메인</button>
@@ -85,19 +85,27 @@
             <main class="layout">
                 <section class="panel board-panel">
                     <div class="field">
-                        <canvas
-                            id="board"
-                            width="760"
-                            height="650"
-                            aria-label="장기판: 구매한 기물을 선택하고 내 진영의 빈 교차점을 누르세요"
-                        ></canvas>
-                        <svg
-                            id="boardLabels"
-                            class="board-labels"
-                            viewBox="0 0 760 650"
-                            preserveAspectRatio="none"
-                            aria-hidden="true"
-                        ></svg>
+                        <div class="arena-camera" id="arenaCamera">
+                            <canvas
+                                id="board"
+                                width="760"
+                                height="650"
+                                aria-label="장기판: 구매한 기물을 선택하고 내 진영의 빈 교차점을 누르세요"
+                            ></canvas>
+                            <svg
+                                id="boardLabels"
+                                class="board-labels"
+                                viewBox="0 0 760 650"
+                                preserveAspectRatio="none"
+                                aria-hidden="true"
+                            ></svg>
+                        </div>
+                        <button
+                            id="synergyBar"
+                            type="button"
+                            class="synergy-bar"
+                            aria-label="오행 시너지와 증강 상세"
+                        ></button>
                         <div id="renderStatus" class="render-status" role="status">
                             그래픽 준비 중…
                         </div>
@@ -117,75 +125,71 @@
                             <div class="inspect" id="inspect"></div>
                         </aside>
                     </div>
-                    <div class="arena-context">
-                        <div
-                            class="cd-hud"
-                            id="cdHud"
-                            data-active="false"
-                            aria-label="공용 행동 게이지"
-                        >
-                            <span class="cd-unit" id="cdUnit">행동</span>
-                            <div class="cd-chip" id="hud-action">
-                                <div class="cd-label">
-                                    <b id="hud-action-label">한 수</b
-                                    ><span class="cd-value" id="hud-action-value"
-                                        >가득 차면 행동 가능</span
-                                    >
-                                </div>
-                                <div class="cd-track">
-                                    <i class="cd-fill" id="hud-action-fill"></i>
-                                </div>
-                                <span class="selected-move" id="selectedMove" hidden></span>
-                            </div>
-                        </div>
-                        <div class="boardhint">
-                            <span id="boardHint" role="status"
-                                >기물을 구매해 아군 진영에 배치하세요.</span
-                            >
-                            <button id="tutorialExit" class="tutorial-exit" hidden>건너뛰기</button>
-                            <button id="infoBtn" class="context-info" aria-expanded="false">
-                                기물 정보
-                            </button>
-                        </div>
-                    </div>
                 </section>
                 <div class="side">
-                    <button
-                        id="synergyBar"
-                        type="button"
-                        class="synergy-bar"
-                        aria-label="오행 시너지와 증강 상세"
-                    ></button>
-                    <section class="panel dock bench-dock">
-                        <div class="section-top">
-                            <h2>대기석 <span class="muted" id="benchCount">0 / 9</span></h2>
-                            <div class="bench-tools">
-                                <button id="quickSell" disabled>판매</button>
+                    <section class="panel dock command-dock" aria-label="배치 및 상점">
+                        <div class="arena-context">
+                            <div
+                                class="cd-hud"
+                                id="cdHud"
+                                data-active="false"
+                                aria-label="공용 행동 게이지"
+                            >
+                                <span class="cd-unit" id="cdUnit">행동</span>
+                                <div class="cd-chip" id="hud-action">
+                                    <div class="cd-label">
+                                        <b id="hud-action-label">한 수</b
+                                        ><span class="cd-value" id="hud-action-value"
+                                            >가득 차면 행동 가능</span
+                                        >
+                                    </div>
+                                    <div class="cd-track">
+                                        <i class="cd-fill" id="hud-action-fill"></i>
+                                    </div>
+                                    <span class="selected-move" id="selectedMove" hidden></span>
+                                </div>
+                            </div>
+                            <div class="boardhint">
+                                <span id="boardHint" role="status"
+                                    >기물을 구매해 아군 진영에 배치하세요.</span
+                                >
+                                <button id="tutorialExit" class="tutorial-exit" hidden>
+                                    건너뛰기
+                                </button>
+                                <button id="infoBtn" class="context-info" aria-expanded="false">
+                                    기물 정보
+                                </button>
                             </div>
                         </div>
-                        <div id="mergeMsg" class="merge-msg" role="status"></div>
-                        <div class="bench" id="bench"></div>
-                    </section>
-                    <section class="panel dock shop-dock">
-                        <div class="shop-head">
+                        <div class="dock-tools">
                             <div class="wallet">
-                                <h2>상점</h2>
-                                <span class="coins" id="gold">10 G</span
-                                ><span class="income">수입 <b id="income">+6 G</b></span>
+                                <span class="coins" id="gold">10 G</span>
+                                <span class="income">수입 <b id="income">+6 G</b></span>
                             </div>
+                            <span class="bench-count" title="대기석"
+                                ><span class="sr-only">대기석 </span
+                                ><span id="benchCount">0 / 9</span></span
+                            >
+                            <button id="quickSell" disabled>판매</button>
                             <div class="actions">
-                                <button id="reroll">↻ 리롤 2 G</button
-                                ><button id="lock">◇ 잠금</button>
+                                <button id="reroll">↻ 리롤 2 G</button>
+                                <button id="lock">◇ 잠금</button>
                             </div>
                         </div>
-                        <div id="shop" class="shop"></div>
-                        <span id="shopStatus" hidden></span>
+                        <div class="bench-dock">
+                            <div id="mergeMsg" class="merge-msg" role="status"></div>
+                            <div class="bench" id="bench" aria-label="대기석"></div>
+                        </div>
+                        <div class="shop-dock">
+                            <div id="shop" class="shop" aria-label="상점"></div>
+                            <span id="shopStatus" hidden></span>
+                        </div>
+                        <div id="onlineReady" class="online-ready" hidden></div>
+                        <div class="startrow">
+                            <button id="start" class="primary">10초 전투 시작</button>
+                            <button class="speed" id="speed">1×</button>
+                        </div>
                     </section>
-                    <div id="onlineReady" class="online-ready" hidden></div>
-                    <div class="startrow">
-                        <button id="start" class="primary">10초 전투 시작</button
-                        ><button class="speed" id="speed">1×</button>
-                    </div>
                 </div>
             </main>
         </div>

@@ -7,7 +7,6 @@ import {
     ROUND_MS,
     BENCH,
     TYPES,
-    clamp,
     stat,
     selection,
     mergePending,
@@ -67,6 +66,7 @@ import {
 import {
     cv,
     CW,
+    CH,
     proj,
     visual,
     ART_SCALE,
@@ -88,7 +88,7 @@ import {
 import { $, viewState, deploymentDurationMs } from './view-state.js';
 import { renderTutorial, initTutorial } from './tutorial.js';
 import { renderMovementGuide } from './movement-guide.js';
-import { viewHeight, viewY, viewTeam } from './board-art.js';
+import { unitViewScale, viewY, viewTeam } from './board-art.js';
 let resetClock;
 function resetGame(seed = Date.now() >>> 0, online = false) {
     reset(seed, { online });
@@ -158,7 +158,7 @@ export function updateDeployment(nowMs) {
 function pointAt(e) {
     const r = cv.getBoundingClientRect(),
         x = ((e.clientX - r.left) / r.width) * CW,
-        y = ((e.clientY - r.top) / r.height) * viewHeight;
+        y = ((e.clientY - r.top) / r.height) * CH;
     let best = null,
         bd = Infinity;
     for (let j = 0; j < H; j++)
@@ -188,14 +188,14 @@ cv.addEventListener('pointerdown', (e) => {
     ) {
         const r = cv.getBoundingClientRect(),
             mx = ((e.clientX - r.left) / r.width) * CW,
-            my = ((e.clientY - r.top) / r.height) * viewHeight,
+            my = ((e.clientY - r.top) / r.height) * CH,
             time = S.phase === 'battle' ? S.timeMs + viewState.offsetMs : S.timeMs;
         const pick = visibleBoard()
             .map((v) => ({ v, p: visual(v, time) }))
             .sort((a, b) => viewY(b.p.y) - viewY(a.p.y));
         for (const { v, p } of pick) {
             const c = proj(p.x, p.y),
-                scale = (0.9 + clamp(viewY(p.y) / 9, 0, 1) * 0.22) * ART_SCALE[v.star];
+                scale = unitViewScale(p.y) * ART_SCALE[v.star];
             if (
                 Math.abs(mx - c.x) < 23 * scale &&
                 my > c.y - 42 * scale - p.z &&
@@ -403,6 +403,7 @@ function renderUI() {
     const sellable = shop && !mergePending && picked?.s === localSide && picked.t !== 'k';
     $('quickSell').disabled = !sellable;
     $('quickSell').textContent = sellable ? `판매 ${price(picked)} G` : '판매';
+    $('quickSell').hidden = !sellable;
     const u = picked || king(localSide);
     if (u) {
         let type = TYPES[u.t],
@@ -473,7 +474,7 @@ function stopDrag(e, cancel = false) {
     if (!d.moved) return;
     skipClickUntil = performance.now() + 350;
     const u = get(d.id),
-        r = cv.getBoundingClientRect();
+        r = $('arenaCamera').getBoundingClientRect();
     if (
         !cancel &&
         u &&
