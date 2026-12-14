@@ -51,7 +51,7 @@ export function renderTutorial() {
         label = '2/5 충전 중에는 무방비! 안전한 칸에 배치하세요.';
     } else {
         target = 'shop';
-        label = '1/5 같은 속성의 다른 병과를 모으며 기물을 구매하세요.';
+        label = '1/5 같은 속성의 기물을 모으며 기물을 구매하세요.';
     }
     if ($('boardHint').textContent !== label) $('boardHint').textContent = label;
     document.querySelectorAll('[data-coach]').forEach((el) => {
