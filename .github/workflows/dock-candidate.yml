@@ -1,0 +1,45 @@
+name: Dock text verification
+on:
+  push:
+    branches: [fix/dock-text-overflow]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Format candidate
+        run: npx prettier --write index.html src/arena-layout.css src/ui.js tools/arena-layout.e2e.mjs docs/architecture.md package.json package-lock.json tools/dock-compare-candidate.mjs
+      - name: Store formatted candidate blobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for path in index.html src/arena-layout.css src/ui.js tools/arena-layout.e2e.mjs docs/architecture.md package.json package-lock.json tools/dock-compare-candidate.mjs; do
+            sha=$(base64 -w0 "$path" | jq -Rs '{content:.,encoding:"base64"}' | gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq '.sha')
+            test "$sha" = "$(git hash-object "$path")"
+            echo "DOCK_BLOB $path $sha"
+          done
+      - name: Code quality
+        env:
+          BASE_SHA: 863657851cd4c3e350999d59719045c62be54902
+        run: npm run check:changed
+      - run: npx playwright install --with-deps chromium
+      - name: Compare clipped labels before and after
+        run: |
+          git worktree add --detach /tmp/janggimori-dock-before 863657851cd4c3e350999d59719045c62be54902
+          node tools/dock-compare-candidate.mjs /tmp/janggimori-dock-before
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dock-text-comparison
+          path: dock-evidence/
+      - run: npm test

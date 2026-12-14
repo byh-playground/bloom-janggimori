@@ -234,44 +234,59 @@ body:not(.showcase-mode) #gameScreen .side {
     font-size: 10px;
 }
 #gameScreen .context-info,
-#gameScreen #tutorialExit {
+#gameScreen #tutorialExit,
+#gameScreen #quickSell {
     min-height: 24px;
     padding: 0 5px;
     flex: none;
-    font-size: 10px;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
     border-radius: 4px;
 }
+/* Give labels intrinsic width. Never squeeze action text to fit the wallet. */
 #gameScreen .dock-tools {
-    display: flex;
+    display: grid;
+    grid-template-columns: max-content max-content minmax(max-content, 1fr);
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     min-width: 0;
 }
 #gameScreen .wallet {
-    gap: 4px;
-    min-width: 0;
+    display: grid;
+    justify-items: start;
+    align-content: center;
+    gap: 1px;
+    min-width: max-content;
+    white-space: nowrap;
 }
 #gameScreen .coins {
     font-size: 17px;
+    line-height: 17px;
 }
 #gameScreen .income,
 #gameScreen .bench-count {
     color: var(--muted);
     font-size: 10px;
+    line-height: 11px;
     white-space: nowrap;
 }
-#gameScreen .bench-count {
-    flex: none;
+#gameScreen .income b {
+    font-size: inherit;
 }
 #gameScreen .actions {
-    margin: 0 0 0 auto;
-    gap: 3px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(62px, max-content));
+    justify-self: end;
+    margin: 0;
+    gap: 4px;
 }
-#gameScreen .actions button,
-#gameScreen #quickSell {
+#gameScreen .actions button {
+    min-width: max-content;
     min-height: 29px;
-    padding: 0 5px;
-    font-size: 10px;
+    padding: 0 7px;
+    font-size: 11px;
+    line-height: 1.2;
     white-space: nowrap;
 }
 #gameScreen .bench,
@@ -281,25 +296,66 @@ body:not(.showcase-mode) #gameScreen .side {
 #gameScreen .slot {
     height: 38px;
 }
-#gameScreen .slot .art-token {
+#gameScreen .slot.occupied {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) 10px;
+    justify-items: center;
+    gap: 0;
+    padding: 1px;
+}
+#gameScreen .slot .art-token,
+#gameScreen .slot .token {
     width: 25px;
     height: 25px;
+    max-height: 100%;
+    align-self: center;
+}
+#gameScreen .slot .stars {
+    line-height: 10px;
 }
 #gameScreen .offer {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    justify-items: center;
+    align-items: center;
     height: 58px;
     gap: 1px;
-    padding: 2px 1px;
+    padding: 2px 3px;
+}
+#gameScreen .offer.sold {
+    display: flex;
 }
 #gameScreen .offer .art-token,
 #gameScreen .offer .token {
     width: 30px;
     height: 30px;
+    max-height: 100%;
 }
-#gameScreen .offername {
+#gameScreen .offer-caption {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 2px;
+    width: 100%;
+    min-width: 0;
+    white-space: nowrap;
+}
+#gameScreen .offername,
+#gameScreen .offer-caption .coinlabel {
     font-size: 11px;
+    line-height: 13px;
+    font-weight: 800;
 }
-#gameScreen .offername .offer-cd {
-    font-size: 9px;
+#gameScreen .offer-caption .coinlabel {
+    justify-self: end;
+}
+#gameScreen .offer-caption .offer-cd {
+    grid-column: 1 / -1;
+    color: #b4cbc1;
+    font-size: 10px;
+    font-weight: 650;
+    line-height: 12px;
+    font-variant-numeric: tabular-nums;
 }
 #gameScreen .startrow {
     gap: 4px;
@@ -352,9 +408,6 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
     }
     #gameScreen .income {
         font-size: 9px;
-    }
-    #gameScreen .offername .offer-cd {
-        display: none;
     }
     #gameScreen .offer .art-token,
     #gameScreen .offer .token {
@@ -445,11 +498,14 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
         width: 27px;
         height: 27px;
     }
-    #gameScreen .offername .offer-cd {
-        display: none;
-    }
     #gameScreen .dock-tools {
-        flex-wrap: wrap;
+        gap: 4px;
+    }
+    #gameScreen .actions {
+        grid-template-columns: repeat(2, minmax(56px, max-content));
+    }
+    #gameScreen .actions button {
+        padding-inline: 5px;
     }
 }
 @media (min-width: 820px) {

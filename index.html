@@ -74,7 +74,7 @@
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.3.2</span></strong>
+                        <strong>장기모리 <span id="version">v0.3.3</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
                         <button class="small" id="helpBtn">기물·규칙</button>
                         <button class="small" id="resetBtn">메인</button>
@@ -156,6 +156,7 @@
                                 <button id="tutorialExit" class="tutorial-exit" hidden>
                                     건너뛰기
                                 </button>
+                                <button id="quickSell" type="button" hidden disabled>판매</button>
                                 <button id="infoBtn" class="context-info" aria-expanded="false">
                                     기물 정보
                                 </button>
@@ -170,10 +171,9 @@
                                 ><span class="sr-only">대기석 </span
                                 ><span id="benchCount">0 / 9</span></span
                             >
-                            <button id="quickSell" disabled>판매</button>
                             <div class="actions">
-                                <button id="reroll">↻ 리롤 2 G</button>
-                                <button id="lock">◇ 잠금</button>
+                                <button id="reroll" type="button">리롤 2G</button>
+                                <button id="lock" type="button" aria-pressed="false">잠금</button>
                             </div>
                         </div>
                         <div class="bench-dock">
