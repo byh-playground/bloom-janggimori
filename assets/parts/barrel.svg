@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-barrel","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-35 -10 L30 -15 Q40 -15 40 0 Q40 15 30 15 L-35 10Z" fill="#7c91a8" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M-30 -10 L29 -15 L29 -6 L-30 -3Z" fill="#b7c5d2"/>
+        <path id="shape-2" d="M30 -17 Q43 -17 43 0 Q43 17 30 17 Q19 17 19 0 Q19 -17 30 -17Z" fill="#e5edf4" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-3" d="M30 -11 Q37 -11 37 0 Q37 11 30 11 Q25 11 25 0 Q25 -11 30 -11Z" fill="#352b29"/>
+    </g>
+</svg>

@@ -1461,3 +1461,32 @@ body[data-skin='cute'] .team:not(.right) .hpbar > i {
         height: 30px;
     }
 }
+
+/* Native-font HUD stays on top of the same logical WebGL viewport. */
+.board-labels {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: min(100cqw, 116.9230769cqh);
+    height: auto;
+    aspect-ratio: 760/650;
+    max-width: 100%;
+    max-height: 100%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    overflow: hidden;
+}
+.render-status {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    background: #152627;
+    color: var(--ink);
+    text-align: center;
+}
+.render-status[hidden] {
+    display: none;
+}

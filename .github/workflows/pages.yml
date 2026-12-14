@@ -28,7 +28,7 @@ jobs:
       - name: Stage unmodified runtime files
         run: |
           mkdir -p /tmp/janggimori-pages
-          cp -a index.html src vendor /tmp/janggimori-pages/
+          cp -a index.html src vendor assets /tmp/janggimori-pages/
           touch /tmp/janggimori-pages/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

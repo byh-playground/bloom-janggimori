@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-chariot","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-36 -26 Q-37 -31 -31 -32 L30 -32 Q37 -32 37 -25 L34 13 Q0 20 -34 13Z" fill="#ad7951" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M-35 -29 L35 -29 L35 -20 L-35 -20Z" fill="#f8ca60" stroke="#352b29" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-2" d="M-18 -17 L19 -17 L18 10 L-17 10Z" fill="#4f86d2" stroke="#352b29" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-3" d="M-31 -16 L-26 -16 L-26 9 L-31 9Z M26 -16 L31 -16 L31 9 L26 9Z" fill="#d3a16d"/>
+    </g>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-arm","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M0 -5 Q8 -5 9 3 L9 16 Q9 23 2 24 Q-7 24 -8 16 L-8 3 Q-8 -5 0 -5Z" fill="#4f86d2" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M-7 13 Q0 16 8 13 L8 17 Q7 24 0 24 Q-7 24 -8 17Z" fill="#fff0d7" stroke="#352b29" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-horseHead","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-16 20 Q-20 8 -17 -10 Q-13 -24 -1 -31 Q4 -32 6 -21 Q13 -32 18 -30 Q22 -27 18 -17 Q30 -12 32 2 Q32 14 18 16 L8 16 L1 24Z" fill="#fff1d7" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M-14 -14 Q-18 -22 -8 -24 Q-4 -24 1 -17 Q-10 -9 -8 7 L-17 12 Q-21 -3 -14 -14Z" fill="#947056" stroke="#352b29" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-2" d="M15 -6a3.6 4.1 0 1 0 7.2 0a3.6 4.1 0 1 0 -7.2 0" fill="#392b2b"/>
+        <path id="shape-3" d="M28 6 L30 9 L25 10Z" fill="#947056"/>
+    </g>
+</svg>

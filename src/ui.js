@@ -74,6 +74,7 @@ import {
     setSkin,
     previewFor,
     clearPreview,
+    renderStats,
 } from './render.js';
 import { $, viewState } from './view-state.js';
 let resetClock;
@@ -491,6 +492,7 @@ window.__game = {
     artParts: ART_PARTS,
     artScale: ART_SCALE,
     artPose,
+    renderStats,
     setSkin,
     get skin() {
         return skinMode;

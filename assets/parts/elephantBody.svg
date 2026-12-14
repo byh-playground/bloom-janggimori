@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-elephantBody","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-38 -20 Q-21 -32 7 -29 Q36 -28 39 -3 Q41 21 20 25 Q-7 30 -29 24 Q-43 17 -38 -20Z" fill="#b8bdcf" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M-22 -29 L12 -28 L13 7 Q-6 15 -24 7Z" fill="#4f86d2" stroke="#352b29" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-2" d="M-24 3 Q-5 12 13 3 L13 7 Q-6 15 -24 7Z" fill="#f8ca60"/>
+    </g>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-helmet","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-31 -18 Q-29 -42 -7 -45 Q-8 -54 0 -54 Q9 -54 9 -45 Q30 -42 33 -18 Q2 -29 -31 -18Z" fill="#4f86d2" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M-29 -19 Q1 -28 31 -19 L30 -14 Q0 -23 -28 -14Z" fill="#f8ca60"/>
+        <path id="shape-2" d="M-20 -37 Q-13 -44 -1 -44 L-5 -39 Q-13 -39 -20 -35Z" fill="#84adea"/>
+    </g>
+</svg>
