@@ -1,0 +1,40 @@
+name: Balance candidate verification
+on:
+  push:
+    branches: [feat/normalized-balance-v4]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Format candidate
+        run: npx prettier --write src/balance.js src/game.js src/combat.js src/progression.js src/ui.js src/online-config.js index.html package.json package-lock.json docs/PRD.md docs/architecture.md tools/browser.e2e.mjs tools/tick-rate-study.mjs tools/balance-scenarios.mjs tools/balance-study-candidate.mjs
+      - name: Store formatted candidate blobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for path in src/balance.js src/game.js src/combat.js src/progression.js src/ui.js src/online-config.js index.html package.json package-lock.json docs/PRD.md docs/architecture.md tools/browser.e2e.mjs tools/tick-rate-study.mjs tools/balance-scenarios.mjs tools/balance-study-candidate.mjs; do
+            sha=$(base64 -w0 "$path" | jq -Rs '{content:.,encoding:"base64"}' | gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq '.sha')
+            test "$sha" = "$(git hash-object "$path")"
+            echo "BALANCE_BLOB $path $sha"
+          done
+      - name: Code quality
+        env:
+          BASE_SHA: 04131eb9d2b547dfb07250ee58709203191fb386
+        run: npm run check:changed
+      - name: Compare actual equal-cost formations
+        run: |
+          git worktree add --detach /tmp/janggimori-balance-before 04131eb9d2b547dfb07250ee58709203191fb386
+          node tools/balance-study-candidate.mjs /tmp/janggimori-balance-before
+      - run: npx playwright install --with-deps chromium
+      - run: npm test

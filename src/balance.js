@@ -41,7 +41,7 @@ export function describeStarAbility(type, star) {
         chargeDamageRatio: `이동 후 첫 일반 공격 피해 +${p}%`,
         counterGuardRatio: `받는 반격 피해 ${p}% 감소`,
         splashRatio: `일반 공격 적중 시 대상 상하좌우 적에 공격력의 ${p}% 추가 피해`,
-        killChargeRatio: `일반 공격 처치 시 현재 행동 게이지 ${p}% 추가 충전`,
+        killChargeRatio: `일반 공격 처치 시 현재 행동 게이지 ${p}% 추가 충전 (100ms 단위)`,
     };
     return ability.name + ' · ' + descriptions[ability.effect];
 }

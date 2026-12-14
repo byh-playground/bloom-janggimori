@@ -473,7 +473,7 @@ function impact(u) {
     if (landing) {
         if (target) {
             const beforeHp = target.hp;
-            killed = damage(u, target, a.toX, a.toY, 'hit', { attackBonusRatio: a.attackBonusRatio ?? 0 });
+            killed = damage(u, target, a.toX, a.toY, 'hit', { attackBonusRatio: a.attackBonusRatio ?? 0, label: a.attackBonusRatio ? '돌격' : undefined });
             receivedHp = beforeHp - target.hp;
             if (killed && target.t === 'k') {
                 u.x = a.toX;

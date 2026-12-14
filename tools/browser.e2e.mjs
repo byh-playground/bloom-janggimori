@@ -458,6 +458,12 @@ try {
         progression.free && progression.paid && progression.elementOffers && progression.merge,
     );
 
+    const abilities = await page.evaluate(async () => {
+        const { verifyStarAbilities } = await import('/tools/balance-scenarios.mjs');
+        return verifyStarAbilities();
+    });
+    console.log('Grade abilities:', JSON.stringify(abilities));
+
     const results = await page.evaluate(() => {
         const g = window.__game,
             results = [];
