@@ -2,7 +2,8 @@ import { statelessRandom } from '../vendor/deterministic.js';
 
 // Gameplay data, not rendering or transport. One registry for all future trait definitions.
 export const SYNERGY_THRESHOLDS = Object.freeze([2, 3, 4]);
-const tiers = (ratio) => SYNERGY_THRESHOLDS.map((_, i) => Math.round(ratio * (i + 1) * 1000) / 1000);
+const tiers = (ratio) =>
+    SYNERGY_THRESHOLDS.map((_, i) => Math.round(ratio * (i + 1) * 1000) / 1000);
 export const ELEMENTS = Object.freeze({
     fire: { name: '화', glyph: '火', color: '#f28a71', effect: 'attackRatio', values: tiers(0.1) },
     water: {
@@ -12,8 +13,20 @@ export const ELEMENTS = Object.freeze({
         effect: 'cooldownReductionRatio',
         values: tiers(0.1),
     },
-    wood: { name: '목', glyph: '木', color: '#8ad69a', effect: 'regenMaxHpRatioPerSec', values: tiers(0.01) },
-    earth: { name: '토', glyph: '土', color: '#e2bd76', effect: 'damageReductionRatio', values: tiers(0.1) },
+    wood: {
+        name: '목',
+        glyph: '木',
+        color: '#8ad69a',
+        effect: 'regenMaxHpRatioPerSec',
+        values: tiers(0.01),
+    },
+    earth: {
+        name: '토',
+        glyph: '土',
+        color: '#e2bd76',
+        effect: 'damageReductionRatio',
+        values: tiers(0.1),
+    },
     metal: {
         name: '금',
         glyph: '金',

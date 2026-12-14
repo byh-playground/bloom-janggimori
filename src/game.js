@@ -1,5 +1,15 @@
 import { tickTime } from '../vendor/deterministic.js';
-import { baseStats, starMultiplier, starAbilityValue, cooldownWithReduction, quantizeMs, COOLDOWN_QUANTUM_MS, MIN_ACTION_COOLDOWN_MS, REGEN_INTERVAL_MS, MAX_DAMAGE_REDUCTION_RATIO } from './balance.js';
+import {
+    baseStats,
+    starMultiplier,
+    starAbilityValue,
+    cooldownWithReduction,
+    quantizeMs,
+    COOLDOWN_QUANTUM_MS,
+    MIN_ACTION_COOLDOWN_MS,
+    REGEN_INTERVAL_MS,
+    MAX_DAMAGE_REDUCTION_RATIO,
+} from './balance.js';
 import {
     ELEMENTS,
     ELEMENT_IDS,
@@ -101,15 +111,37 @@ export function chargeAction(u, base = false) {
     u.chargeDurationMs = base ? TYPES[u.t].cooldownMs : actionCooldownMs(u);
     u.readyAtMs = S.timeMs + u.chargeDurationMs;
 }
-export function attackDamage(u, target, counter = false, { powerMultiplier = 1, attackBonusRatio = 0 } = {}) {
-    const attack = bonus(u, 'attackRatio') + (counter ? bonus(u, 'counterRatio') : 0) + attackBonusRatio;
+export function attackDamage(
+    u,
+    target,
+    counter = false,
+    { powerMultiplier = 1, attackBonusRatio = 0 } = {},
+) {
+    const attack =
+        bonus(u, 'attackRatio') + (counter ? bonus(u, 'counterRatio') : 0) + attackBonusRatio;
     const support = starAbilityValue(target, 'adjacentGuardRatio');
-    const adjacent = support > 0 && onBoard(target) && allBoard().some(
-        (ally) => ally.s === target.s && dist(ally.x, ally.y, target.x, target.y) === 1,
+    const adjacent =
+        support > 0 &&
+        onBoard(target) &&
+        allBoard().some(
+            (ally) => ally.s === target.s && dist(ally.x, ally.y, target.x, target.y) === 1,
+        );
+    const guard = clamp(
+        bonus(target, 'damageReductionRatio') + (adjacent ? support : 0),
+        0,
+        MAX_DAMAGE_REDUCTION_RATIO,
     );
-    const guard = clamp(bonus(target, 'damageReductionRatio') + (adjacent ? support : 0), 0, MAX_DAMAGE_REDUCTION_RATIO);
     const counterGuard = counter ? starAbilityValue(target, 'counterGuardRatio') : 0;
-    return Math.max(1, Math.round(stat(u.t, u.star, 'atk') * powerMultiplier * (1 + attack) * (1 - guard) * (1 - counterGuard)));
+    return Math.max(
+        1,
+        Math.round(
+            stat(u.t, u.star, 'atk') *
+                powerMultiplier *
+                (1 + attack) *
+                (1 - guard) *
+                (1 - counterGuard),
+        ),
+    );
 }
 export function healHp(u, amount) {
     if (!amount || !u || !alive(u)) return 0;
@@ -134,7 +166,8 @@ export function regenerateRound() {
 }
 export function rewardKillCharge(u) {
     const ratio = starAbilityValue(u, 'killChargeRatio');
-    if (ratio) u.readyAtMs = Math.max(S.timeMs, u.readyAtMs - quantizeMs(u.chargeDurationMs * ratio));
+    if (ratio)
+        u.readyAtMs = Math.max(S.timeMs, u.readyAtMs - quantizeMs(u.chargeDurationMs * ratio));
 }
 export function synergyCounts(side) {
     return countSynergies(S.units, side);

@@ -399,7 +399,17 @@ function damage(u, v, x, y, kind = 'hit', options = {}) {
     const dmg = attackDamage(u, v, kind === 'counter', options);
     v.hp = Math.max(0, v.hp - dmg);
     v.artHitAtMs = S.timeMs;
-    fx(kind, x, y, options.label ? `${options.label} −${dmg}` : kind === 'counter' ? `반격 −${dmg}` : `−${dmg}`, v.s);
+    fx(
+        kind,
+        x,
+        y,
+        options.label
+            ? `${options.label} −${dmg}`
+            : kind === 'counter'
+              ? `반격 −${dmg}`
+              : `−${dmg}`,
+        v.s,
+    );
     Object.assign(S.fx.at(-1), {
         sourceType: u.t,
         sourceId: u.id,
@@ -473,7 +483,10 @@ function impact(u) {
     if (landing) {
         if (target) {
             const beforeHp = target.hp;
-            killed = damage(u, target, a.toX, a.toY, 'hit', { attackBonusRatio: a.attackBonusRatio ?? 0, label: a.attackBonusRatio ? '돌격' : undefined });
+            killed = damage(u, target, a.toX, a.toY, 'hit', {
+                attackBonusRatio: a.attackBonusRatio ?? 0,
+                label: a.attackBonusRatio ? '돌격' : undefined,
+            });
             receivedHp = beforeHp - target.hp;
             if (killed && target.t === 'k') {
                 u.x = a.toX;
@@ -484,14 +497,23 @@ function impact(u) {
             const splash = starAbilityValue(u, 'splashRatio');
             if (splash) {
                 // Only one layer of adjacent targets; never re-trigger another attack/counter.
-                const neighbors = allBoard().filter((v) => v.s !== u.s && v !== target && dist(v.x, v.y, a.toX, a.toY) === 1)
+                const neighbors = allBoard()
+                    .filter(
+                        (v) => v.s !== u.s && v !== target && dist(v.x, v.y, a.toX, a.toY) === 1,
+                    )
                     .sort((v, w) => relKey(v.x, v.y, u.s) - relKey(w.x, w.y, u.s));
                 let generalKilled = false;
                 for (const v of neighbors) {
-                    const dead = damage(u, v, v.x, v.y, 'hit', { powerMultiplier: splash, label: '폭격' });
+                    const dead = damage(u, v, v.x, v.y, 'hit', {
+                        powerMultiplier: splash,
+                        label: '폭격',
+                    });
                     if (dead && v.t === 'k') generalKilled = true;
                 }
-                if (generalKilled) { finish(u.s); return; }
+                if (generalKilled) {
+                    finish(u.s);
+                    return;
+                }
             }
         } else fx('miss', a.toX, a.toY, '빗나감', u.s);
         // Even a missed lunge enters the threatened point, so protection still matters.
