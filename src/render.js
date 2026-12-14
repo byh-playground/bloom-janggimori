@@ -20,6 +20,7 @@ import {
     S,
     W,
     STEP_MS,
+    initialReadyAtMs,
     TYPES,
     clamp,
     stat,
@@ -360,7 +361,7 @@ function previewFor(u, spot = null) {
     ]);
     if (previewCache.key === sig) return previewCache.value;
     if (ghost) {
-        u = { ...u, x: spot.x, y: spot.y };
+        u = { ...u, x: spot.x, y: spot.y, readyAtMs: initialReadyAtMs(u) };
         b[key(u.x, u.y)] = u;
     }
     {
@@ -382,7 +383,16 @@ function previewFor(u, spot = null) {
                   : p.reason +
                     (p.remainingMs ? ` ${Math.ceil(p.remainingMs / 100 - 1e-8) / 10}초` : '')) +
             (risk.length ? ' · 반격 위험' : '');
-        const result = { ...p, x: u.x, y: u.y, ghost, legal: legal(u, b), cover, risk, label };
+        const result = {
+            ...p,
+            x: u.x,
+            y: u.y,
+            ghost,
+            legal: legal(u, b),
+            cover,
+            risk,
+            label: cdState(u).ready ? label : `충전 후 예상 · ${label}`,
+        };
         previewCache = { key: sig, value: result };
         return result;
     }

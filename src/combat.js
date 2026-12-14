@@ -544,7 +544,7 @@ function step() {
 
 function cdState(u) {
     const durationMs = actionCooldownMs(u),
-        remainingMs = Math.max(0, u.readyAtMs - S.timeMs),
+        remainingMs = u.x === null ? durationMs : Math.max(0, u.readyAtMs - S.timeMs),
         ready = remainingMs <= EPS;
     return {
         durationMs,

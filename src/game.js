@@ -82,6 +82,7 @@ const TYPES = {
 };
 const actionCooldownMs = (u) => TYPES[typeof u === 'string' ? u : u.t].cooldownMs;
 const formatCooldown = (u) => (actionCooldownMs(u) / 1000).toFixed(1) + '초';
+const initialReadyAtMs = (u) => S.timeMs + actionCooldownMs(u);
 const ODDS = [
     ['p', 0.3],
     ['g', 0.15],
@@ -167,7 +168,7 @@ function unit(t, s, star = 1, x = null, y = null) {
         x,
         y,
         hp: stat(t, star, 'hp'),
-        readyAtMs: 0,
+        readyAtMs: initialReadyAtMs(t),
         act: null,
         prev: null,
         dead: false,
@@ -334,6 +335,7 @@ function place(u, x, y) {
     u.x = x;
     u.y = y;
     u.deployedRound = S.round;
+    u.readyAtMs = initialReadyAtMs(u);
     u.prev = null;
     dirty = true;
     return true;
@@ -602,6 +604,7 @@ function attacksFrom(u, b) {
 export {
     TYPES,
     actionCooldownMs,
+    initialReadyAtMs,
     formatCooldown,
     clamp,
     dist,
