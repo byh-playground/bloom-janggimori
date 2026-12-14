@@ -190,7 +190,9 @@ async function loadRigArt(world) {
                 continue;
             }
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="-64 -64 128 128">${source}</svg>`;
-            world.register(key, await rasterSvg(svg, SIZE), PIVOT, PIVOT);
+            world.register(key, await rasterSvg(svg, SIZE), PIVOT, PIVOT, true, {
+                surface: 'part',
+            });
         }
     }
     for (const type of Object.keys(ART_RIGS))
