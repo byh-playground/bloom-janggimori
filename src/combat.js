@@ -12,6 +12,13 @@ import {
     chance,
     tryRescue,
     rewardElite,
+    occFor,
+    arenaUnits,
+    raidSide,
+    raidDanger,
+    battleActive,
+    finishRaid,
+    bossFor,
     onBoard,
     allBoard,
     occ,
@@ -29,6 +36,7 @@ import {
     invalidate,
 } from './game.js';
 import { abilityFor } from './progression.js';
+import { BOSS_TYPES, raidPlan } from './raid.js';
 // Battle decisions use board geometry only; purchases / unit IDs do not grant priority.
 const EPS = 1e-4;
 const ready = (u, now = S.timeMs) => u.readyAtMs <= now + EPS;
@@ -42,6 +50,8 @@ const actionLabel = (k) =>
         counter: '반격',
         counterCapture: '반격',
         move: '이동',
+        raidWindup: '공격 예고',
+        raidStrike: '보스 공격',
     })[k] || '대기';
 const canStart = (u, now = S.timeMs) => onBoard(u) && idle(u) && ready(u, now);
 function startAction(u, act) {
@@ -60,8 +70,9 @@ function transitionAction(u, previous, next) {
     u.act = next;
     return true;
 }
-function releaseCompleted(now = S.timeMs) {
-    for (const u of allBoard()) {
+function releaseCompleted(units, now = S.timeMs) {
+    for (const u of units) {
+        if (u.raidFor != null || !battleActive(u)) continue;
         const a = u.act;
         if (!a || a.kind === 'attack' || a.endMs > now + EPS) continue;
         u.act = null;
@@ -70,12 +81,12 @@ function releaseCompleted(now = S.timeMs) {
         const moveReset =
             a.kind === 'move' &&
             ability.moveAttackResetPct &&
-            attacksFrom(u, occ()).length &&
+            attacksFrom(u, occFor(u)).length &&
             chance(ability.moveAttackResetPct);
         const hitReset = a.landedHit && chance(ability.hitResetPct);
         if (a.openingReset || killReset || moveReset || hitReset) {
             resetCharge(u);
-            fx('charge', u.x, u.y, '즉시 충전', u.s);
+            fx('charge', u.x, u.y, '즉시 충전', u.s, raidSide(u));
         }
         u.followCrit = !!killReset;
     }
@@ -87,7 +98,7 @@ const lex = (a, b) => {
     return a.length - b.length;
 };
 function threats(u, b) {
-    let n = 0;
+    let n = raidDanger(u).some(([x, y]) => x === u.x && y === u.y) ? 1 : 0;
     for (const v of b) if (v && v.s !== u.s && attacksFrom(v, b).some((q) => q.v === u)) n++;
     return n;
 }
@@ -102,9 +113,9 @@ function landingBoard(u, x, y, b) {
     return { b: next, entrant };
 }
 function guardAvailable(v, now) {
-    return canStart(v, now);
+    return v.raidFor == null && canStart(v, now);
 }
-function guardsAt(u, x, y, b = occ(), now = S.timeMs) {
+function guardsAt(u, x, y, b = occFor(u), now = S.timeMs) {
     const { b: land, entrant } = landingBoard(u, x, y, b);
     return land
         .filter(
@@ -224,7 +235,7 @@ function attackRank(u, q, b) {
     const lethal = attackDamage(u, v) >= v.hp + (v.shield || 0);
     return [v.t === 'k' ? 0 : 1, danger ? 1 : 0, lethal ? 0 : 1, dist(u.x, u.y, v.x, v.y), v.hp, relKey(v.x, v.y, u.s)];
 }
-function chooseAttack(u, att, b = occ()) {
+function chooseAttack(u, att, b = occFor(u)) {
     return att.slice().sort((a, c) => lex(attackRank(u, a, b), attackRank(u, c, b)))[0] || null;
 }
 function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
@@ -238,14 +249,24 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
         };
     const opt = legal(u, b),
         att = opt.filter((q) => q.v),
-        mov = opt.filter((q) => !q.v),
+        danger = raidDanger(u),
+        safe = (x, y) => !danger.some(([dx, dy]) => dx === x && dy === y),
+        mov = opt.filter((q) => !q.v && safe(q.x, q.y)),
         hit = chooseAttack(u, att, b);
+    // Evade through ordinary legal moves; never teleport or spend an uncharged gauge.
+    if (danger.length && !safe(u.x, u.y)) {
+        const escape = mov.slice().sort((a, c) => dist(u.x, u.y, a.x, a.y) - dist(u.x, u.y, c.x, c.y) || relKey(a.x, a.y, u.s) - relKey(c.x, c.y, u.s))[0];
+        return escape && ready(u, now) && elapsed < ROUND_MS - 180
+            ? { kind: 'move', q: escape, reason: '보스 공격 회피' }
+            : { kind: 'wait', reason: '위험 범위 · 회피 충전 대기' };
+    }
     // The king makes ordinary safety moves on its own turn, not a hit reaction.
     if (u.t === 'k' && ready(u, now) && elapsed < ROUND_MS - 180 && threats(u, b) > 0) {
         const q = chooseMove(u, b, mov);
         if (q) return { kind: 'move', q, reason: '장군 안전 확보' };
     }
     if (hit) {
+        if (danger.length && !safe(hit.x, hit.y)) return { kind: 'wait', reason: '보스 공격 범위 대기' };
         if (!ready(u, now))
             return {
                 kind: 'wait',
@@ -295,7 +316,7 @@ function planActions(
     tick = S.tick,
     predictId = null,
 ) {
-    const units = b.filter(Boolean),
+    const units = b.filter((u) => u && u.raidFor == null),
         out = new Map();
     for (const u of units) out.set(u.id, decide(u, b, now, elapsed, u.id === predictId));
     // Reserve a ready protector for a committed incoming lunge before starting
@@ -369,7 +390,8 @@ function travelMs(u, x, y) {
 }
 function move(u, q) {
     if (!q || !canStart(u) || !inside(q.x, q.y)) return false;
-    const b = occ();
+    const b = occFor(u);
+    if (raidDanger(u).some(([x, y]) => x === q.x && y === q.y)) return false;
     if (!legal(u, b).some((v) => !v.v && v.x === q.x && v.y === q.y)) return false;
     const ox = u.x,
         oy = u.y,
@@ -396,7 +418,7 @@ function beginAttack(u, q) {
         !q?.v ||
         !canStart(u) ||
         !onBoard(q.v) ||
-        !legal(u, occ()).some((v) => v.v === q.v && v.x === q.x && v.y === q.y)
+        !legal(u, occFor(u)).some((v) => v.v === q.v && v.x === q.x && v.y === q.y)
     )
         return false;
     const len = travelMs(u, q.x, q.y);
@@ -417,8 +439,8 @@ function beginAttack(u, q) {
         target: q.v.id,
     });
 }
-function fx(kind, x, y, text, s) {
-    S.fx.push({ kind, x, y, text, s, timeMs: S.timeMs, lifeMs: kind === 'trail' ? 320 : 650 });
+function fx(kind, x, y, text, s, arena) {
+    S.fx.push({ kind, x, y, text, s, arena: S.raid ? arena : null, timeMs: S.timeMs, lifeMs: kind === 'trail' ? 320 : 650 });
 }
 function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
     const dmg = attackDamage(u, v, kind === 'counter', multiplier);
@@ -426,7 +448,7 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
     v.shield -= absorbed;
     v.hp = Math.max(0, v.hp - (dmg - absorbed));
     v.artHitAtMs = S.timeMs;
-    fx(kind, x, y, (critical ? '치명타 ' : kind === 'counter' ? '반격 ' : '') + '−' + dmg, v.s);
+    fx(kind, x, y, (critical ? '치명타 ' : kind === 'counter' ? '반격 ' : '') + '−' + dmg, v.s, raidSide(u));
     Object.assign(S.fx.at(-1), {
         sourceType: u.t,
         sourceId: u.id,
@@ -436,15 +458,15 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
     });
     if (v.hp > 0) return { killed: false, vacated: false };
     if (tryRescue(v)) {
-        fx('rescue', x, y, '긴급 구조', v.s);
+        fx('rescue', x, y, '긴급 구조', v.s, raidSide(u));
         return { killed: false, vacated: true };
     }
     v.dead = true;
     v.act = null;
-    S.stats[u.s].kills++;
-    S.stats[v.s].lost++;
+    if (!S.raid) S.stats[u.s].kills++;
+    if (v.raidFor == null && (!S.raid || v.t !== 'k')) S.stats[v.s].lost++;
     event(`${u.s ? '한' : '초'} ${TYPES[u.t].name} → ${TYPES[v.t].name} ${kind === 'counter' ? '반격 처치' : '처치'}`);
-    fx('death', x, y, '', v.s);
+    fx('death', x, y, '', v.s, raidSide(u));
     Object.assign(S.fx.at(-1), {
         sourceType: u.t,
         sourceId: u.id,
@@ -452,13 +474,14 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
         art: { t: v.t, s: v.s, star: v.star, id: v.id, artFace: v.artFace ?? 0 },
     });
     if (u.act) u.act.killed = true;
-    for (const ally of rewardElite(u)) fx('charge', ally.x, ally.y, '지휘 충전', ally.s);
-    if (v.t === 'k') finish(u.s);
+    for (const ally of rewardElite(u)) fx('charge', ally.x, ally.y, '지휘 충전', ally.s, raidSide(u));
+    if (S.raid && (v.raidFor != null || v.t === 'k')) finishRaid(raidSide(v), v.raidFor != null);
+    else if (v.t === 'k') finish(u.s);
     return { killed: true, vacated: true };
 }
 function extraHits(u, a) {
     const ability = abilityFor(u);
-    const b = occ();
+    const b = occFor(u);
     const candidates = [];
     if (ability.splashPct) {
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -479,11 +502,11 @@ function extraHits(u, a) {
     for (const [v, multiplier] of candidates) {
         if (!onBoard(v)) continue;
         damage(u, v, v.x, v.y, 'hit', multiplier);
-        if (S.phase !== 'battle') break;
+        if (!battleActive(u)) break;
     }
 }
 function counterAt(u, a, target) {
-    const b = occ(),
+    const b = occFor(u),
         guard = guardsAt(u, a.toX, a.toY, b).find((v) => v !== target);
     if (!guard) return 'none';
     const gx = guard.x,
@@ -502,10 +525,10 @@ function counterAt(u, a, target) {
     // The attacker is committed to its attack. No additional action can be taken.
     const outcome = damage(guard, u, a.toX, a.toY, 'counter');
     const healed = target && onBoard(target) && healPercent(target, abilityFor(guard).guardHealPct || 0);
-    if (healed) fx('heal', target.x, target.y, '+' + healed, target.s);
-    if (S.phase !== 'battle') return 'killed';
+    if (healed) fx('heal', target.x, target.y, '+' + healed, target.s, raidSide(u));
+    if (!battleActive(u)) return 'killed';
     if (outcome.vacated) {
-        if (!at(occ(), a.toX, a.toY)) {
+        if (!at(occFor(u), a.toX, a.toY)) {
             guard.prev = { x: gx, y: gy };
             guard.x = a.toX;
             guard.y = a.toY;
@@ -522,7 +545,7 @@ function counterAt(u, a, target) {
 function impact(u) {
     const a = u.act;
     if (!a || a.kind !== 'attack') return;
-    const b = occ(),
+    const b = occFor(u),
         landing = legal(u, b).find((q) => q.x === a.toX && q.y === a.toY),
         target = landing?.v;
     let killed = false;
@@ -533,17 +556,17 @@ function impact(u) {
             const outcome = damage(u, target, a.toX, a.toY, 'hit', multiplier, a.critical);
             killed = outcome.vacated;
             a.landedHit = true;
-            if (S.phase !== 'battle') return;
+            if (!battleActive(u)) return;
             extraHits(u, a);
-            if (S.phase !== 'battle') return;
-        } else fx('miss', a.toX, a.toY, '빗나감', u.s);
+            if (!battleActive(u)) return;
+        } else fx('miss', a.toX, a.toY, '빗나감', u.s, raidSide(u));
         // Even a missed lunge enters the threatened point, so protection still matters.
         const response = counterAt(u, a, target);
         if (response === 'killed') {
             invalidate();
             return;
         }
-    } else fx('miss', a.toX, a.toY, '빗나감', u.s);
+    } else fx('miss', a.toX, a.toY, '빗나감', u.s, raidSide(u));
     if (killed) {
         u.prev = { x: u.x, y: u.y };
         u.x = a.toX;
@@ -575,18 +598,97 @@ function impact(u) {
         });
     invalidate();
 }
+function advanceBoss(boss) {
+    if (!boss || !onBoard(boss) || !battleActive(boss)) return;
+    const def = BOSS_TYPES[boss.t];
+    const now = S.timeMs;
+    const a = boss.act;
+    if (a) {
+        if (a.endMs > now + EPS) return;
+        if (a.kind === 'move') {
+            boss.act = null;
+            return;
+        }
+        if (a.kind === 'raidWindup') {
+            boss.act = {
+                kind: 'raidStrike',
+                startMs: now,
+                endMs: now + def.strikeMs,
+                fromX: boss.x, fromY: boss.y,
+                toX: a.landingX, toY: a.landingY,
+                cells: a.cells,
+            };
+            if (boss.act.toX !== boss.x) boss.artFace = Math.sign(boss.act.toX - boss.x);
+            return;
+        }
+        if (a.kind === 'raidStrike') {
+            const b = occFor(boss);
+            for (const [x, y] of a.cells) {
+                const target = at(b, x, y);
+                if (target && target.raidFor == null && target.s === boss.raidFor && onBoard(target))
+                    damage(boss, target, x, y);
+                if (!battleActive(boss)) return;
+            }
+            const fresh = occFor(boss);
+            if (!at(fresh, a.toX, a.toY) || (a.toX === boss.x && a.toY === boss.y)) {
+                boss.x = a.toX;
+                boss.y = a.toY;
+            }
+            boss.act = null;
+            chargeAction(boss);
+        }
+        return;
+    }
+    if (!ready(boss, now) || S.elapsedMs >= ROUND_MS - 180) return;
+    const b = occFor(boss);
+    const players = b.filter((u) => u && u.raidFor == null && u.s === boss.raidFor);
+    const plan = raidPlan(boss, players, b, W, H);
+    if (!plan) return;
+    if (plan.kind === 'move') {
+        const fromX = boss.x, fromY = boss.y;
+        const len = 300;
+        boss.act = { kind: 'move', startMs: now, endMs: now + len, fromX, fromY, toX: plan.x, toY: plan.y };
+        boss.x = plan.x;
+        boss.y = plan.y;
+        if (plan.x !== fromX) boss.artFace = Math.sign(plan.x - fromX);
+        boss.chargeDurationMs = def.moveCooldownMs;
+        boss.readyAtMs = now + def.moveCooldownMs;
+        return;
+    }
+    if (S.elapsedMs + def.windupMs + def.strikeMs > ROUND_MS) return;
+    boss.act = {
+        kind: 'raidWindup', startMs: now, endMs: now + def.windupMs,
+        fromX: boss.x, fromY: boss.y, toX: boss.x, toY: boss.y,
+        landingX: plan.x, landingY: plan.y, cells: plan.cells,
+    };
+}
+function advanceArena(units) {
+    const b = occ(units), plans = planActions(b);
+    const players = b.filter((u) => u && u.raidFor == null);
+    // Declare attacks first, then commit winning moves.
+    for (const u of players) {
+        const p = plans.get(u.id);
+        if (p.kind === 'attack') beginAttack(u, p.q);
+        else u.followCrit = false;
+    }
+    for (const u of players) {
+        const p = plans.get(u.id);
+        if (p.kind === 'move') move(u, p.q);
+    }
+}
 function step() {
     if (S.phase !== 'battle') return;
     S.tick++;
-    for (const u of allBoard()) regenerate(u);
-    releaseCompleted();
+    const active = allBoard().filter(battleActive);
+    for (const u of active) regenerate(u);
+    releaseCompleted(active);
     const order = (a, b) =>
         a.s === b.s
             ? relKey(a.x, a.y, a.s) - relKey(b.x, b.y, b.s)
             : S.tick % 2 === 0
               ? a.s - b.s
               : b.s - a.s;
-    const impacts = allBoard()
+    const impacts = active
         .filter((u) => u.act?.kind === 'attack' && u.act.impactMs <= S.timeMs + EPS)
         .sort((a, b) =>
             Math.abs(a.act.impactMs - b.act.impactMs) > EPS
@@ -594,27 +696,18 @@ function step() {
                 : order(a, b),
         );
     for (const u of impacts) {
-        if (!onBoard(u) || u.act?.kind !== 'attack') continue;
+        if (!onBoard(u) || !battleActive(u) || u.act?.kind !== 'attack') continue;
         impact(u);
         if (S.phase !== 'battle') return;
     }
+    if (S.raid) for (const side of [0, 1]) advanceBoss(bossFor(side));
     if (S.elapsedMs >= ROUND_MS - EPS) {
         endRound();
         return;
     }
-    const b = occ(),
-        plans = planActions(b),
-        units = b.filter(Boolean);
-    // Declare all attacks first, then execute the winning moves. A failed move never consumes cooldown.
-    for (const u of units) {
-        const p = plans.get(u.id);
-        if (p.kind === 'attack') beginAttack(u, p.q);
-        else u.followCrit = false;
-    }
-    for (const u of units) {
-        const p = plans.get(u.id);
-        if (p.kind === 'move') move(u, p.q);
-    }
+    if (S.raid) {
+        for (const side of [0, 1]) if (!S.raid[side].done) advanceArena(arenaUnits(side));
+    } else advanceArena(allBoard());
     S.fx = S.fx.filter((e) => S.timeMs - e.timeMs < e.lifeMs);
     invalidate();
 }
