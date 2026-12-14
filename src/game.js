@@ -1,5 +1,5 @@
 import { tickTime } from '../vendor/deterministic.js';
-export const TICK_RATE = 20;
+export const TICK_RATE = 10;
 export const DEPLOYMENT = { flightMs: 480, staggerMs: 100, settleMs: 120 };
 export const deploymentDurationMs =
     DEPLOYMENT.flightMs + DEPLOYMENT.staggerMs + DEPLOYMENT.settleMs;
