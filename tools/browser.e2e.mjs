@@ -510,10 +510,7 @@ try {
         g.startBattle();
         const boss = model.bossFor(0);
         const otherBoss = model.bossFor(1);
-        const schedule = Array.from(
-            { length: 12 },
-            (_, i) => model.raidSpec(i + 1)?.type ?? null,
-        );
+        const schedule = Array.from({ length: 12 }, (_, i) => model.raidSpec(i + 1)?.type ?? null);
         // Two distinct arenas may legally use the same board coordinate.
         remote.y = rook.y;
         const isolated =
@@ -541,7 +538,18 @@ try {
     });
     console.log('Independent PvE raid:', JSON.stringify(raid));
     assert.deepEqual(raid.schedule, [
-        'bt', 'bb', 'bg', null, null, 'bt', null, null, 'bb', null, null, 'bg',
+        'bt',
+        'bb',
+        'bg',
+        null,
+        null,
+        'bt',
+        null,
+        null,
+        'bb',
+        null,
+        null,
+        'bg',
     ]);
     assert.equal(raid.isolated, true);
     assert.equal(raid.killed, true);
