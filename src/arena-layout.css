@@ -1,4 +1,4 @@
-/* Arena-first responsive layout. Keep the entire board visible and preserve sprite proportions. */
+/* Arena-first responsive layout. Uniform board camera and a compact shared command dock. */
 body:not(.showcase-mode) #gameScreen {
     width: 100%;
     max-width: none;
@@ -86,97 +86,161 @@ body:not(.showcase-mode) #gameScreen .board-panel {
     box-shadow: none;
     background: #192c25;
 }
-#gameScreen .field {
-    --arena-height: 650;
-    --arena-fit-width: 116.923077cqh;
+/* Crop only the side matte. The full 760x650 canvas and SVG are scaled together. */
+#gameScreen .arena-camera {
+    --source-width: 760;
+    --source-height: 650;
+    --camera-width: 700;
+    position: relative;
+    width: min(100cqw, calc(100cqh * var(--camera-width) / var(--source-height)));
+    aspect-ratio: var(--camera-width) / var(--source-height);
+    overflow: hidden;
+    flex: none;
 }
-#gameScreen .field #board,
-#gameScreen .field #boardLabels {
-    width: min(100cqw, var(--arena-fit-width));
-    height: auto;
-    aspect-ratio: 760 / var(--arena-height);
-    max-width: 100%;
-    max-height: 100%;
+#gameScreen .arena-camera #board,
+#gameScreen .arena-camera #boardLabels {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: calc(100% * var(--source-width) / var(--camera-width));
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    aspect-ratio: var(--source-width) / var(--source-height);
+    transform: translateX(-50%);
 }
-body:not(.showcase-mode) #gameScreen .arena-context {
+/* Keep traits in the arena's left margin, never in a full-width dock row. */
+#gameScreen .field #synergyBar {
+    position: absolute;
+    top: 4px;
+    left: 2px;
+    z-index: 2;
+    width: 28px;
+    display: grid;
+    gap: 2px;
+    min-height: 0;
+    padding: 2px;
+    background: #182d26e8;
+    border-radius: 6px;
+    border-color: #496454;
+}
+#gameScreen .synergy-chip,
+#gameScreen .augment-count {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 17px;
+    gap: 1px;
+    padding: 1px 2px;
+    line-height: 1;
+    font-size: 10px;
+    white-space: nowrap;
+}
+#gameScreen .augment-count {
+    color: var(--gold);
+    border-top: 1px solid #496454;
+}
+#gameScreen .synergy-chip b,
+#gameScreen .augment-count b {
+    font-size: 11px;
+}
+.showcase-mode #gameScreen .field #synergyBar {
+    display: none;
+}
+body:not(.showcase-mode) #gameScreen .side {
+    width: min(100%, 1180px);
+    margin-inline: auto;
+    min-height: 0;
+    gap: 0;
+    justify-content: flex-end;
+}
+#gameScreen .command-dock {
+    display: grid;
+    gap: 3px;
+    padding: 4px;
+    border-radius: 8px;
+    border-color: #3b5146;
+    box-shadow: none;
+    min-width: 0;
+}
+#gameScreen .arena-context {
     display: flex;
     flex-direction: column;
-    flex: none;
     min-width: 0;
-    height: 48px;
+    min-height: 24px;
+    gap: 2px;
     justify-content: center;
-    background: #172a24;
-    border-top: 1px solid #34493e;
 }
-.arena-context .cd-hud {
+#gameScreen .arena-context .cd-hud {
     border: 0;
-    padding: 1px 4px;
+    padding: 0;
     background: transparent;
     gap: 3px;
 }
-.arena-context .cd-hud[data-active='false']:not([data-coach]) {
+#gameScreen .cd-hud[data-active='false']:not([data-coach]) {
     display: none;
 }
-.arena-context .cd-chip {
+#gameScreen .arena-context .cd-chip {
     padding: 2px 4px;
     gap: 2px;
 }
-.arena-context .selected-move {
+#gameScreen .arena-context .selected-move {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 10px;
     line-height: 12px;
 }
-.arena-context .cd-track {
+#gameScreen .arena-context .cd-track {
     height: 3px;
 }
-.arena-context .boardhint {
-    padding: 1px 5px;
-    min-height: 18px;
+#gameScreen .arena-context .boardhint {
+    padding: 0 2px;
+    min-height: 24px;
     border: 0;
     gap: 4px;
     font-size: 10px;
 }
-.arena-context .context-info {
-    min-height: 21px;
+#gameScreen .context-info,
+#gameScreen #tutorialExit {
+    min-height: 24px;
     padding: 0 5px;
     flex: none;
     font-size: 10px;
     border-radius: 4px;
 }
-.arena-context #tutorialExit {
-    min-height: 21px;
-}
-.arena-context .cd-unit {
-    min-width: 35px;
-}
-body:not(.showcase-mode) #gameScreen .side {
-    width: min(100%, 1180px);
-    margin-inline: auto;
-    gap: 3px;
-    justify-content: flex-end;
-}
-#gameScreen .dock {
-    padding: 3px 4px;
-    border-radius: 6px;
-    border-color: #3b5146;
-}
-#gameScreen .section-top,
-#gameScreen .shop-head {
-    margin-bottom: 2px;
-    min-height: 23px;
+#gameScreen .dock-tools {
+    display: flex;
+    align-items: center;
     gap: 4px;
+    min-width: 0;
 }
-#gameScreen .section-top h2,
-#gameScreen .shop-head h2 {
-    font-size: 11px;
+#gameScreen .wallet {
+    gap: 4px;
+    min-width: 0;
 }
-#gameScreen .bench-tools button,
-#gameScreen .actions button {
-    min-height: 26px;
-    font-size: 11px;
-    padding: 0 6px;
+#gameScreen .coins {
+    font-size: 17px;
+}
+#gameScreen .income,
+#gameScreen .bench-count {
+    color: var(--muted);
+    font-size: 10px;
+    white-space: nowrap;
+}
+#gameScreen .bench-count {
+    flex: none;
+}
+#gameScreen .actions {
+    margin: 0 0 0 auto;
+    gap: 3px;
+}
+#gameScreen .actions button,
+#gameScreen #quickSell {
+    min-height: 29px;
+    padding: 0 5px;
+    font-size: 10px;
+    white-space: nowrap;
 }
 #gameScreen .bench,
 #gameScreen .shop {
@@ -185,15 +249,19 @@ body:not(.showcase-mode) #gameScreen .side {
 #gameScreen .slot {
     height: 38px;
 }
+#gameScreen .slot .art-token {
+    width: 25px;
+    height: 25px;
+}
 #gameScreen .offer {
-    height: 61px;
+    height: 58px;
     gap: 1px;
     padding: 2px 1px;
 }
 #gameScreen .offer .art-token,
 #gameScreen .offer .token {
-    width: 31px;
-    height: 31px;
+    width: 30px;
+    height: 30px;
 }
 #gameScreen .offername {
     font-size: 11px;
@@ -201,22 +269,13 @@ body:not(.showcase-mode) #gameScreen .side {
 #gameScreen .offername .offer-cd {
     font-size: 9px;
 }
-#gameScreen .slot .art-token {
-    width: 24px;
-    height: 24px;
-}
-#gameScreen .synergy-bar {
-    min-height: 24px;
-    gap: 3px;
-    padding: 1px 4px;
-}
 #gameScreen .startrow {
     gap: 4px;
 }
 #gameScreen .startrow .primary,
 #gameScreen .startrow .speed {
-    min-height: 37px;
-    height: 37px;
+    min-height: 35px;
+    height: 35px;
 }
 #gameScreen .online-ready {
     font-size: 10px;
@@ -224,35 +283,33 @@ body:not(.showcase-mode) #gameScreen .side {
 }
 body.battle-mode:not(.showcase-mode) #gameScreen .bench-dock,
 body.battle-mode:not(.showcase-mode) #gameScreen .shop-dock,
+body.battle-mode:not(.showcase-mode) #gameScreen .dock-tools,
 body.battle-mode:not(.showcase-mode) #gameScreen #start {
     display: none;
 }
-body.battle-mode:not(.showcase-mode) #gameScreen .side {
-    display: flex;
-    flex-direction: row;
+body.battle-mode:not(.showcase-mode) #gameScreen .command-dock {
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-}
-body.battle-mode:not(.showcase-mode) #gameScreen .synergy-bar {
-    flex: 1;
 }
 body.battle-mode:not(.showcase-mode) #gameScreen .startrow:has(#speed[hidden]) {
     display: none;
 }
-body.battle-mode:not(.showcase-mode)
-    #gameScreen
-    .arena-context:not(:has(#cdHud[data-active='true'], #tutorialExit:not([hidden]))) {
+body.battle-mode:not(.showcase-mode) #gameScreen .arena-context:not(:has(#cdHud[data-active='true'], #tutorialExit:not([hidden]))) {
+    display: none;
+}
+body.battle-mode:not(.showcase-mode) #gameScreen .command-dock:not(:has(.arena-context #cdHud[data-active='true'], #tutorialExit:not([hidden]), #speed:not([hidden]))) {
     display: none;
 }
 body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
     min-height: 28px;
     height: 28px;
 }
-.showcase-mode .arena-context {
-    display: none;
-}
 @media (max-width: 350px) {
     #gameScreen .coins {
-        font-size: 16px;
+        font-size: 15px;
+    }
+    #gameScreen .income {
+        font-size: 9px;
     }
     #gameScreen .offername .offer-cd {
         display: none;
@@ -269,65 +326,58 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
     }
     #gameScreen .offer .art-token,
     #gameScreen .offer .token {
-        width: 26px;
-        height: 26px;
+        width: 27px;
+        height: 27px;
     }
     #gameScreen .slot {
         height: 34px;
     }
-    #gameScreen .startrow .primary,
-    #gameScreen .startrow .speed {
-        height: 34px;
-        min-height: 34px;
+    #gameScreen .slot .art-token {
+        width: 22px;
+        height: 22px;
     }
 }
 @media (min-width: 820px) and (min-height: 541px) {
-    body:not(.showcase-mode) #gameScreen .side {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 140px;
+    #gameScreen .command-dock {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 160px;
+        grid-template-areas:
+            'context tools tools'
+            'bench shop start'
+            'ready ready ready';
         align-items: end;
     }
-    #gameScreen .synergy-bar {
-        grid-column: 1 / -1;
+    #gameScreen .arena-context {
+        grid-area: context;
     }
-    #gameScreen .online-ready {
-        grid-column: 1 / -1;
-        grid-row: 2;
+    #gameScreen .dock-tools {
+        grid-area: tools;
     }
-    #gameScreen .slot {
-        height: 42px;
+    #gameScreen .bench-dock {
+        grid-area: bench;
     }
-    #gameScreen .offer {
-        height: 66px;
+    #gameScreen .shop-dock {
+        grid-area: shop;
     }
     #gameScreen .startrow {
+        grid-area: start;
         align-self: stretch;
         flex-direction: column;
         justify-content: flex-end;
     }
+    #gameScreen .online-ready {
+        grid-area: ready;
+    }
+    #gameScreen .slot {
+        height: 49px;
+    }
+    #gameScreen .offer {
+        height: 66px;
+    }
+    body.battle-mode:not(.showcase-mode) #gameScreen .command-dock {
+        grid-template-areas: 'context start';
+    }
     body.battle-mode:not(.showcase-mode) #gameScreen .startrow {
         flex-direction: row;
-    }
-}
-@media (min-width: 1120px) and (min-height: 541px) {
-    body:not(.showcase-mode) #gameScreen .side {
-        grid-template-columns: 140px minmax(0, 1fr) minmax(0, 1.15fr) 140px;
-    }
-    #gameScreen .synergy-bar {
-        grid-column: auto;
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        align-self: stretch;
-    }
-    #gameScreen .augment-count {
-        text-align: center;
-    }
-    #gameScreen .online-ready {
-        grid-column: 1 / -1;
-        grid-row: 1;
-    }
-    body.battle-mode:not(.showcase-mode) #gameScreen .synergy-bar {
-        display: flex;
     }
 }
 @media (orientation: landscape) and (max-height: 540px) {
@@ -342,11 +392,8 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: minmax(0, 1fr) auto;
     }
-    #gameScreen .arena-context {
-        height: 42px;
-    }
     #gameScreen .slot {
-        height: 32px;
+        height: 34px;
     }
     #gameScreen .offer {
         height: 54px;
@@ -359,4 +406,36 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
     #gameScreen .offername .offer-cd {
         display: none;
     }
+    #gameScreen .dock-tools {
+        flex-wrap: wrap;
+    }
+}
+@media (min-width: 820px) {
+    #gameScreen .field #synergyBar {
+        left: max(4px, calc((100cqw - (100cqh * 700 / 650)) / 2 - 66px));
+        top: 8px;
+        width: 56px;
+        gap: 4px;
+        padding: 4px;
+    }
+    #gameScreen .synergy-chip,
+    #gameScreen .augment-count {
+        min-height: 28px;
+        padding: 3px 5px;
+        font-size: 12px;
+    }
+    #gameScreen .synergy-chip b,
+    #gameScreen .augment-count b {
+        font-size: 15px;
+    }
+}
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }

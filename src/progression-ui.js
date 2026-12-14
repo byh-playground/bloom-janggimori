@@ -41,7 +41,7 @@ export function renderProgressionUI() {
             ELEMENT_IDS.map((id) => {
                 const e = ELEMENTS[id];
                 return `<span class="synergy-chip ${synergyLevel(counts[id]) ? 'active' : ''}" style="--element-color:${e.color}" title="${e.name} ${counts[id]}종"><b>${e.glyph}</b><span>${counts[id]}</span></span>`;
-            }).join('') + `<span class="augment-count">증강 ${owned.length}</span>`;
+            }).join('') + `<span class="augment-count" title="증강 ${owned.length}개"><b>증</b><span>${owned.length}</span></span>`;
         $('synergyDetail').innerHTML = ELEMENT_IDS.map((id) => {
             const e = ELEMENTS[id];
             const level = synergyLevel(counts[id]);
