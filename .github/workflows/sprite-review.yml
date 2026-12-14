@@ -1,0 +1,50 @@
+name: Initial sprite migration review
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Formatter output for developer review
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {execFileSync} from 'node:child_process';
+          import fs from 'node:fs';
+          import prettier from 'prettier';
+          const files=execFileSync('git',['diff','--name-only','-z','23cc3f38dac8f01e2cf76cba3ede5370cd75ed0f','HEAD'],{encoding:'utf8'}).split('\0').filter(p=>/\.(js|mjs|html|css|json|md)$/.test(p)&&!p.startsWith('vendor/')&&fs.existsSync(p));
+          for(const path of files){const source=fs.readFileSync(path,'utf8');const formatted=await prettier.format(source,{...await prettier.resolveConfig(path),filepath:path});if(source!==formatted){const b64=Buffer.from(formatted).toString('base64');const chunks=b64.match(/.{1,2000}/g);for(let i=0;i<chunks.length;i++)console.log('FMT:'+path+':'+i+':'+chunks.length+':'+chunks[i]);}}
+          NODE
+      - run: npx eslint . --format json > /tmp/eslint.json || true; cat /tmp/eslint.json
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: git worktree add --detach /tmp/janggimori-baseline 23cc3f38dac8f01e2cf76cba3ede5370cd75ed0f
+      - run: node tools/visual-review.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sprite-review
+          path: artifacts
