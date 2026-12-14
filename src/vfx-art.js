@@ -145,7 +145,12 @@ export function prepareVfx(world, rasterSurface) {
             ctx.restore();
             ctx.strokeStyle = '#ffe6b0';
             ctx.lineWidth = 4;
-            for (const [x, y, dx, dy] of [[9, 9, 1, 1], [87, 9, -1, 1], [9, 87, 1, -1], [87, 87, -1, -1]]) {
+            for (const [x, y, dx, dy] of [
+                [9, 9, 1, 1],
+                [87, 9, -1, 1],
+                [9, 87, 1, -1],
+                [87, 87, -1, -1],
+            ]) {
                 ctx.beginPath();
                 ctx.moveTo(x + dx * 16, y);
                 ctx.lineTo(x, y);
@@ -153,7 +158,10 @@ export function prepareVfx(world, rasterSurface) {
                 ctx.stroke();
             }
         }),
-        mid, mid, false, { emissiveColor: [1, 0.24, 0.09] },
+        mid,
+        mid,
+        false,
+        { emissiveColor: [1, 0.24, 0.09] },
     );
     world.register(
         'fx:raid-crack',
@@ -161,15 +169,15 @@ export function prepareVfx(world, rasterSurface) {
             ctx.lineJoin = 'round';
             ctx.lineCap = 'round';
             for (let i = 0; i < 7; i++) {
-                const a = i * Math.PI * 2 / 7;
+                const a = (i * Math.PI * 2) / 7;
                 const points = [[48, 48]];
                 for (let j = 1; j <= 4; j++) {
-                    const r = j * (8 + i % 3);
+                    const r = j * (8 + (i % 3));
                     const angle = a + Math.sin(i * 5 + j * 2) * 0.24;
                     points.push([48 + Math.cos(angle) * r, 48 + Math.sin(angle) * r]);
                 }
                 ctx.beginPath();
-                points.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+                points.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
                 ctx.strokeStyle = '#55362cba';
                 ctx.lineWidth = 2.8;
                 ctx.stroke();
@@ -178,7 +186,9 @@ export function prepareVfx(world, rasterSurface) {
                 ctx.stroke();
             }
         }),
-        mid, mid, false,
+        mid,
+        mid,
+        false,
     );
     for (const [name, color] of [
         ['smoke', '#806d62'],

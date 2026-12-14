@@ -223,18 +223,28 @@ function bossSurface(plane, parts) {
                 if (!alpha || !kind) continue;
                 const bevel = smooth(d[i] / 8);
                 const dome = smooth(d[i] / Math.max(12, Math.min(pw, ph) * 0.22));
-                const texture = kind === 2
-                    ? 0.009 * Math.sin(x * 0.38 + Math.sin(y * 0.19)) * Math.sin(y * 0.41)
-                    : kind === 4
-                      ? 0.007 * Math.sin(x * 0.72 + y * 0.37) * Math.sin(y * 0.28)
-                      : 0;
+                const texture =
+                    kind === 2
+                        ? 0.009 * Math.sin(x * 0.38 + Math.sin(y * 0.19)) * Math.sin(y * 0.41)
+                        : kind === 4
+                          ? 0.007 * Math.sin(x * 0.72 + y * 0.37) * Math.sin(y * 0.28)
+                          : 0;
                 const grain = texture * bevel;
-                heights[j] = alpha * (kind === 1 ? 0.035 : 0.1 + 0.38 * bevel + 0.37 * dome + grain);
-                rough[j] = kind === 1 ? 0.92 : kind === 2 ? 0.47 + grain : kind === 3 ? 0.55 : 0.82 + grain;
+                heights[j] =
+                    alpha * (kind === 1 ? 0.035 : 0.1 + 0.38 * bevel + 0.37 * dome + grain);
+                rough[j] =
+                    kind === 1
+                        ? 0.92
+                        : kind === 2
+                          ? 0.47 + grain
+                          : kind === 3
+                            ? 0.55
+                            : 0.82 + grain;
                 aoValues[j] = kind === 1 ? 0.9 : 0.84 + 0.16 * bevel;
                 if (kind !== 1) {
                     const shade = 0.95 + 0.045 * bevel + 0.02 * dome + grain * 0.6;
-                    for (let c = 0; c < 3; c++) data[at + c] = Math.round(clamp(data[at + c] * shade, 0, 255));
+                    for (let c = 0; c < 3; c++)
+                        data[at + c] = Math.round(clamp(data[at + c] * shade, 0, 255));
                 }
             }
         }

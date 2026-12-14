@@ -344,7 +344,14 @@ function drawCutePiece(u, pos, time, wall, recovery = 0) {
         r = (isBoss(u) ? 38 : 22) * sc * grade;
     if (isBoss(u)) {
         const height = clamp(pos.z / 80, 0, 1);
-        world.disc(p.x, p.y + 3, r * (1.08 + height * 0.24), 12 * sc, '#3e2e2350', 0.9 - height * 0.48);
+        world.disc(
+            p.x,
+            p.y + 3,
+            r * (1.08 + height * 0.24),
+            12 * sc,
+            '#3e2e2350',
+            0.9 - height * 0.48,
+        );
         world.disc(p.x + 5 * sc, p.y + 5 * sc, r * 0.72, 8 * sc, '#31261e50', 1 - height * 0.75);
     } else world.disc(p.x, p.y + 2, r * 0.98, 8 * sc, '#3e2e2350');
     if (selection === u.id || mergePending?.eligible.includes(u.id)) {
@@ -503,7 +510,8 @@ function drawBoard() {
     const wall = S.phase === 'battle' ? time : viewState.frameTimeMs;
     const effects = visibleEffects();
     if (boss?.act?.cells) drawRaidWarning(world, boss, time);
-    const impact = boss && effects.findLast((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
+    const impact =
+        boss && effects.findLast((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
     const recovery = impact ? (1 - clamp((time - impact.timeMs) / 300, 0, 1)) ** 2 : 0;
     // Team identity is displayed in the header; reserve the entire canvas for the board.
     const picked = get(selection),

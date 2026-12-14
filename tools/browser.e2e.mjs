@@ -588,9 +588,9 @@ try {
             if (!cells.some(([x, y]) => x === rook.x && y === rook.y))
                 throw Error('Rook was not targeted');
             if (escape) {
-                const safe = model.legal(rook, model.occFor(rook)).find(
-                    (q) => !q.v && !cells.some(([x, y]) => q.x === x && q.y === y),
-                );
+                const safe = model
+                    .legal(rook, model.occFor(rook))
+                    .find((q) => !q.v && !cells.some(([x, y]) => q.x === x && q.y === y));
                 rook.readyAtMs = s.timeMs;
                 if (!safe || !g.move(rook, safe)) throw Error('Legal dodge failed');
                 rook.readyAtMs = 20000;
@@ -598,7 +598,8 @@ try {
             while (
                 !s.fx.some((e) => e.kind === 'raidImpact' && e.sourceId === boss.id) &&
                 s.tick < 100
-            ) g.step();
+            )
+                g.step();
             const impact = s.fx.find((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
             const hits = s.fx.filter((e) => e.kind === 'hit' && e.sourceId === boss.id);
             viewState.offsetMs = 0;
@@ -608,7 +609,8 @@ try {
             results.push({
                 escape,
                 damage: hp - rook.hp,
-                impactCount: s.fx.filter((e) => e.kind === 'raidImpact' && e.sourceId === boss.id).length,
+                impactCount: s.fx.filter((e) => e.kind === 'raidImpact' && e.sourceId === boss.id)
+                    .length,
                 sameCells: JSON.stringify(impact?.cells) === JSON.stringify(cells),
                 hits: hits.length,
                 lights: stats.activeLights,
@@ -620,11 +622,24 @@ try {
         return results;
     });
     console.log('Raid impact and evasion:', JSON.stringify(strikeCases));
-    assert.deepEqual(strikeCases.map((r) => [r.damage, r.hits]), [[35, 1], [0, 0]]);
-    assert.ok(strikeCases.every((r) =>
-        r.impactCount === 1 && r.sameCells && r.lights > 2 &&
-        r.draws === 1 && r.uploads === ready.imageTexUploadCount && r.glError === 0,
-    ));
+    assert.deepEqual(
+        strikeCases.map((r) => [r.damage, r.hits]),
+        [
+            [35, 1],
+            [0, 0],
+        ],
+    );
+    assert.ok(
+        strikeCases.every(
+            (r) =>
+                r.impactCount === 1 &&
+                r.sameCells &&
+                r.lights > 2 &&
+                r.draws === 1 &&
+                r.uploads === ready.imageTexUploadCount &&
+                r.glError === 0,
+        ),
+    );
 
     const results = await page.evaluate(() => {
         const g = window.__game,

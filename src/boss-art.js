@@ -86,9 +86,7 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const landing = strike ? smooth((phase - 0.78) / 0.22) : recovery;
     const action = u.act;
     const from = action ? viewProj(action.fromX, action.fromY) : p;
-    const to = action
-        ? viewProj(action.landingX ?? action.toX, action.landingY ?? action.toY)
-        : p;
+    const to = action ? viewProj(action.landingX ?? action.toX, action.landingY ?? action.toY) : p;
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const distance = Math.hypot(dx, dy);
@@ -98,14 +96,12 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     // Foreshorten a vertical charge; a 2D side-view sprite cannot be turned into a rear view.
     const foreshorten = pattern === 'charge' && (windup || strike) ? 0.84 + 0.16 * lateral : 1;
     const lean =
-        pose.lean * 0.65 +
-        (windup ? -profile.tilt * charge : strike ? profile.tilt * swing : 0);
+        pose.lean * 0.65 + (windup ? -profile.tilt * charge : strike ? profile.tilt * swing : 0);
     const stretch =
         pose.stretch *
         foreshorten *
         (1 + profile.stretch * (strike ? swing : 0) + profile.recovery * 0.45 * landing);
-    const squash =
-        pose.squash * (1 - profile.windup * charge - profile.recovery * landing);
+    const squash = pose.squash * (1 - profile.windup * charge - profile.recovery * landing);
     const scale = (87 * depth) / rig.baseHeight;
     const a = scale * face * Math.cos(lean) * stretch * (1 + 0.25 * death);
     const b = scale * Math.sin(lean) * stretch * (1 + 0.25 * death);
