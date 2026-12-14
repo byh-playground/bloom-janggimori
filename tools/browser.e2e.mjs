@@ -34,10 +34,13 @@ try {
     });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('pageerror', (e) => {
+        errors.push(e.message);
+        console.error('Browser error:', e.message);
+    });
     await page.goto(url);
     await page.locator('#mainMenu').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#showcaseHost iframe').count(), 1);
+    await page.locator('#showcaseHost iframe').waitFor({ state: 'attached' });
     await page.locator('#menuStart').click();
     await page.waitForURL('**/?tutorial=1');
     await page.waitForFunction(() => window.__game?.state?.phase === 'shop');
@@ -106,7 +109,10 @@ try {
     );
     assert.ok(await page.evaluate(() => window.__game.state.tick > 0));
     await page.locator('#tutorialExit').click();
-    assert.equal(await page.evaluate(() => localStorage.getItem('janggimori.tutorial.completed')), '1');
+    assert.equal(
+        await page.evaluate(() => localStorage.getItem('janggimori.tutorial.completed')),
+        '1',
+    );
     assert.equal(
         await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight),
         true,

@@ -481,16 +481,14 @@ function drawBoard() {
     for (const { u, p } of arr) {
         if (p.landing > 0 && p.landing < 1) {
             const pos = proj(u.x, u.y);
-            const alpha = Math.round((1 - p.landing) * 170)
-                .toString(16)
-                .padStart(2, '0');
             world.ring(
                 pos.x,
                 pos.y,
                 15 + p.landing * 20,
                 7 + p.landing * 8,
-                (u.s ? '#ffad83' : '#a9e8ff') + alpha,
+                u.s ? '#ffb06d' : '#bce8ff',
                 false,
+                (1 - p.landing) * 0.67,
             );
         }
         drawAttackMotion(world, u, p, time);
