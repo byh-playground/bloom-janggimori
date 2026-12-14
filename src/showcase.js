@@ -1,0 +1,89 @@
+import { S, reset, unit, place, startBattle } from './game.js';
+import { startRound } from './ui.js';
+import { viewState } from './view-state.js';
+
+// Isolated iframe: the same game model, fixed tick loop and PBR renderer as play.
+const SCENES = [
+    {
+        seed: 11,
+        units: [
+            ['p', 0, 1, 3, 5],
+            ['h', 0, 1, 5, 6],
+            ['r', 0, 1, 2, 6],
+            ['p', 1, 1, 3, 4],
+            ['h', 1, 1, 5, 3],
+            ['r', 1, 1, 6, 3],
+        ],
+        deploy: true,
+    },
+    {
+        seed: 22,
+        units: [
+            ['r', 0, 1, 2, 5],
+            ['p', 0, 1, 4, 5],
+            ['c', 0, 1, 4, 7],
+            ['r', 1, 1, 2, 2],
+            ['p', 1, 1, 4, 3],
+            ['h', 1, 1, 5, 4],
+        ],
+        deploy: false,
+    },
+    {
+        seed: 33,
+        units: [
+            ['h', 0, 2, 2, 5],
+            ['r', 0, 2, 4, 5],
+            ['g', 0, 1, 4, 7],
+            ['h', 1, 2, 6, 4],
+            ['r', 1, 2, 4, 4],
+            ['g', 1, 1, 4, 2],
+        ],
+        deploy: false,
+    },
+];
+const sceneDurationMs = 3000;
+let current = -1;
+let sceneTimeMs = 0;
+let previousMs = 0;
+let resetTiming;
+let reducedMotion = false;
+
+function loadScene(index) {
+    const scene = SCENES[index];
+    reset(scene.seed);
+    S.units = S.units.filter((u) => u.t === 'k');
+    viewState.deployment = null;
+    for (const [type, side, star, x, y] of scene.units) {
+        const u = unit(type, side, star);
+        S.units.push(u);
+        if (scene.deploy) place(u, x, y);
+        else {
+            u.x = x;
+            u.y = y;
+        }
+    }
+    if (!reducedMotion) {
+        if (scene.deploy) startRound();
+        else startBattle();
+    }
+    resetTiming();
+}
+export function initShowcase(resetClock) {
+    resetTiming = resetClock;
+    reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    current = 0;
+    sceneTimeMs = 0;
+    previousMs = performance.now();
+    loadScene(reducedMotion ? 1 : current);
+}
+export function updateShowcase(nowMs) {
+    if (current < 0) return;
+    const dtMs = nowMs - previousMs;
+    previousMs = nowMs;
+    if (document.hidden || reducedMotion) return;
+    sceneTimeMs += Math.min(dtMs, 100);
+    if (sceneTimeMs < sceneDurationMs) return;
+    sceneTimeMs = 0;
+    current = (current + 1) % SCENES.length;
+    loadScene(current);
+}

@@ -163,6 +163,7 @@ function unit(t, s, star = 1, x = null, y = null) {
         act: null,
         prev: null,
         dead: false,
+        deployedRound: null,
     };
 }
 function alive(u) {
@@ -174,6 +175,13 @@ function onBoard(u) {
 function allBoard() {
     return S.units.filter(onBoard);
 }
+// Surviving pieces stay visible; only this round's enemy reinforcements are secret.
+function isVisible(u) {
+    return !!u && !(S.phase === 'shop' && u.s === 1 && u.deployedRound === S.round);
+}
+function visibleBoard() {
+    return allBoard().filter(isVisible);
+}
 function ownUnits(s) {
     return S.units.filter((u) => u.s === s && alive(u));
 }
@@ -183,10 +191,13 @@ function get(id) {
 function king(s) {
     return S.units.find((u) => u.t === 'k' && u.s === s);
 }
-function occ() {
-    let b = Array(W * H).fill(null);
-    for (const u of S.units) if (onBoard(u)) b[key(u.x, u.y)] = u;
+function occ(units = allBoard()) {
+    const b = Array(W * H).fill(null);
+    for (const u of units) b[key(u.x, u.y)] = u;
     return b;
+}
+function visibleOcc() {
+    return occ(visibleBoard());
 }
 function at(b, x, y) {
     return inside(x, y) ? b[key(x, y)] : null;
@@ -311,9 +322,10 @@ function canPlace(u, x, y, b = occ()) {
     );
 }
 function place(u, x, y) {
-    if (!canPlace(u, x, y)) return false;
+    if (S.phase !== 'shop' || !canPlace(u, x, y)) return false;
     u.x = x;
     u.y = y;
+    u.deployedRound = S.round;
     u.prev = null;
     dirty = true;
     return true;
@@ -535,8 +547,15 @@ function reset(useSeed = 1) {
     say('첫 상점에서 병력을 구매하고 배치하세요.');
     dirty = true;
 }
+function beginDeployment() {
+    if (S.phase !== 'shop' || mergePending) return false;
+    S.phase = 'deploy';
+    selection = null;
+    say('양쪽의 신규 병력이 전장에 합류합니다.');
+    return true;
+}
 function startBattle() {
-    if (S.phase !== 'shop' || mergePending) return;
+    if ((S.phase !== 'shop' && S.phase !== 'deploy') || mergePending) return;
     S.phase = 'battle';
     S.roundStartTick = S.tick;
     S.fx = [];
@@ -588,6 +607,9 @@ export {
     alive,
     onBoard,
     allBoard,
+    isVisible,
+    visibleBoard,
+    visibleOcc,
     ownUnits,
     get,
     king,
@@ -608,6 +630,7 @@ export {
     reroll,
     aiShop,
     reset,
+    beginDeployment,
     startBattle,
     endRound,
     finish,
