@@ -1,6 +1,4 @@
-import { MeshBuilder } from '../vendor/rendering.js';
-import { createVectorAssetLoader } from '../vendor/vector-assets-loader.js';
-
+import { rasterSvg } from './sprite-world.js';
 // SVG paths are authored only in assets/parts. This module owns assembly and presentation poses.
 const ART_PALETTES = [
     { team: '#4f86d2', shade: '#3562a6', light: '#84adea', flag: '#78a8e6' },
@@ -117,16 +115,9 @@ const PART_NAMES = ["head","helmet","plume","torso","arm","boot","spear","sword"
 const ART_PARTS = Object.create(null);
 const ART_ICONS = {};
 const SYMBOL_ICONS = {};
-const meshes = new Map();
-const symbolMeshes = new Map();
-const poses = new Map();
-const PIVOT = 64;
-const rgb = (hex) => Number.parseInt(hex.slice(1), 16);
-const colors = Object.entries(ART_PALETTES[0]).map(([key, value]) => [
-    rgb(value),
-    rgb(ART_PALETTES[1][key]),
-]);
 
+const PIVOT = 64;
+const SIZE = PIVOT * 2;
 function artColor(key, side) {
     return ART_PALETTES[side ? 1 : 0][key];
 }
@@ -145,98 +136,40 @@ function symbolSVG(type, side) {
     const [name, scale, x, y] = ART_EMBLEMS[type];
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-36 -36 72 72"><circle r="33" fill="#f4dfb4" stroke="${artColor('shade', side)}" stroke-width="4"/><g transform="translate(${x} ${y}) scale(${scale})">${artPartSVG(name, side)}</g></svg>`;
 }
-function localGeometry(geometry, side) {
-    const vertices = new Float32Array(geometry.vertices);
-    for (let i = 0; i < vertices.length; i += geometry.strideFloats) {
-        vertices[i] -= PIVOT;
-        vertices[i + 1] -= PIVOT;
-        if (side) {
-            const key =
-                (Math.round(vertices[i + 2] * 255) << 16) |
-                (Math.round(vertices[i + 3] * 255) << 8) |
-                Math.round(vertices[i + 4] * 255);
-            const replacement = colors.find(([from]) => from === key);
-            if (replacement) {
-                const to = replacement[1];
-                vertices[i + 2] = ((to >> 16) & 255) / 255;
-                vertices[i + 3] = ((to >> 8) & 255) / 255;
-                vertices[i + 4] = (to & 255) / 255;
+
+async function loadRigArt(world) {
+    // Same authored SVG source supplies the shop portrait and the albedo sprite.
+    // Browser rasterization occurs once, before starting the game.
+    await Promise.all(PART_NAMES.map(async (name) => {
+        const url = new URL('../assets/parts/' + name + '.svg', import.meta.url);
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Part asset unavailable: ' + url);
+        const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
+        const group = svg.getElementById('part');
+        if (!group) throw new Error('Invalid part SVG: ' + name);
+        ART_PARTS[name] = group.innerHTML;
+    }));
+    // Deterministic atlas registration order, independent of network timing.
+    for (const name of PART_NAMES) {
+        const first = artPartSVG(name, 0);
+        for (const side of [0, 1]) {
+            const source = artPartSVG(name, side);
+            const key = name + side;
+            if (side && source === first) {
+                world.alias(key, world.get(name + '0'));
+                continue;
             }
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="-64 -64 128 128">${source}</svg>`;
+            world.register(key, await rasterSvg(svg, SIZE), PIVOT, PIVOT);
         }
     }
-    return { ...geometry, vertices };
-}
-
-async function loadRigArt(context) {
-    // Fetch each authored SVG exactly once, using the same bytes for the loader and portraits.
-    const source = new Map();
-    const loader = createVectorAssetLoader({
-        maxEntries: PART_NAMES.length,
-        async fetch(url) {
-            const response = await fetch(url);
-            if (response.ok) source.set(String(url), await response.clone().text());
-            return response;
-        },
-    });
-    try {
-        const parts = new Map(
-            await Promise.all(
-                PART_NAMES.map(async (name) => {
-                    const url = new URL('../assets/parts/' + name + '.svg', import.meta.url).href;
-                    const asset = await loader.load(url, {
-                        sourcePath: 'assets/parts/' + name + '.svg',
-                        curveSegments: 8,
-                        strokeArcDivisions: 6,
-                    });
-                    const svg = new DOMParser().parseFromString(source.get(url), 'image/svg+xml');
-                    ART_PARTS[name] = svg.getElementById('part').innerHTML;
-                    return [name, [localGeometry(asset.geometry, 0), localGeometry(asset.geometry, 1)]];
-                }),
-            ),
-        );
-        for (const type of Object.keys(ART_RIGS)) {
-            poses.set(type, ART_RIGS[type].map(() => ({ transform: [1, 0, 0, 1, 0, 0] })));
-            for (const side of [0, 1]) {
-                const key = type + side;
-                meshes.set(key, context.createMesh(MeshBuilder.combine(
-                    ART_RIGS[type].map((part) => parts.get(part.name)[side]),
-                )));
-                ART_ICONS[key] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(artSVG(type, side));
-                SYMBOL_ICONS[key] =
-                    'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(symbolSVG(type, side));
-                const name = ART_EMBLEMS[type][0];
-                if (!symbolMeshes.has(name + side)) {
-                    symbolMeshes.set(name + side, context.createMesh(parts.get(name)[side]));
-                }
-            }
-        }
-    } finally {
-        loader.dispose();
+    for (const type of Object.keys(ART_RIGS)) for (const side of [0, 1]) {
+        const key = type + side;
+        ART_ICONS[key] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(artSVG(type, side));
+        SYMBOL_ICONS[key] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(symbolSVG(type, side));
     }
 }
-function rigPose(type) {
-    return poses.get(type);
-}
-function rigMesh(type, side) {
-    return meshes.get(type + side);
-}
-function symbolMesh(name, side) {
-    return symbolMeshes.get(name + side);
-}
-
 export {
-    ART_NAMES,
-    ART_RIGS,
-    ART_PARTS,
-    ART_PALETTES,
-    ART_SCALE,
-    ART_ICONS,
-    ART_EMBLEMS,
-    SYMBOL_ICONS,
-    artSVG,
-    artPartSVG,
-    loadRigArt,
-    rigPose,
-    rigMesh,
-    symbolMesh,
+    ART_NAMES, ART_RIGS, ART_PARTS, ART_PALETTES, ART_SCALE, ART_ICONS,
+    ART_EMBLEMS, SYMBOL_ICONS, artSVG, artPartSVG, loadRigArt,
 };

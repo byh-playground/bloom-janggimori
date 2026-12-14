@@ -1,4 +1,4 @@
-// Only text uses the browser's native fonts; the board and every character are GPU geometry.
+// Only text uses the browser's native fonts; the board and every character use GPU-instanced sprites.
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const layer = document.getElementById('boardLabels');
 const nodes = [];
