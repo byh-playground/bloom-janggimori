@@ -1,4 +1,5 @@
 import { drawAttackMotion, collectImpactLights, drawImpactEffects } from './combat-vfx.js';
+import { ELEMENTS } from './progression.js';
 import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
 import { SpriteWorld } from './sprite-world.js';
 import { CW, CH, viewProj as proj, viewX, viewY, viewTeam } from './board-art.js';
@@ -313,6 +314,15 @@ function drawCutePiece(u, pos, time, wall) {
     }
     drawRig(u, pos, time, wall);
 }
+function drawElement(u, x, y, scale) {
+    const element = ELEMENTS[u.element];
+    if (!element) return;
+    drawLabel(element.glyph, x, y, 12 * scale, element.color, {
+        weight: 900,
+        stroke: '#17241f',
+        strokeWidth: 3,
+    });
+}
 function drawCuteStatus(u, pos) {
     const p = proj(pos.x, pos.y),
         sc = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22,
@@ -321,6 +331,7 @@ function drawCuteStatus(u, pos) {
         sx = p.x - bw / 2,
         sy = p.y + 0.1 * sc;
     const v = cdState(u);
+    drawElement(u, sx - 8 * sc, sy + 3 * sc, sc);
     rr(sx - 1, sy - 1, bw + 2, bh + 2, 2, '#302a28');
     rr(
         sx,
@@ -610,6 +621,7 @@ function drawClassicStatus(u, pos) {
         1.8,
         viewTeam(u.s) ? '#e56d61' : '#5bc78d',
     );
+    drawElement(u, p.x - bw / 2 - 7 * sc, yy + 2 * sc, sc);
     if (u.star > 1) text('★'.repeat(u.star), p.x, yy - 5 * sc, 9.5 * sc, '#fff0a6', 900);
     // One shared gauge: gold while charging, mint when ready, dark while empty.
     const v = cdState(u),

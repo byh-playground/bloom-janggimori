@@ -1,4 +1,8 @@
 import { tickTime } from '../vendor/deterministic.js';
+import {
+    ELEMENTS, ELEMENT_IDS, AUGMENTS, AUGMENT_ROUNDS, elementFor, offerAugments,
+    countSynergies, augmentBonus, unitBonus,
+} from './progression.js';
 export const TICK_RATE = 10;
 export const DEPLOYMENT = { flightMs: 480, staggerMs: 100, settleMs: 120 };
 export const deploymentDurationMs =
@@ -83,9 +87,61 @@ const TYPES = {
         movement: palaceMovement,
     },
 };
-const actionCooldownMs = (u) => TYPES[typeof u === 'string' ? u : u.t].cooldownMs;
-const formatCooldown = (u) => (actionCooldownMs(u) / 1000).toFixed(1) + '초';
+const MIN_ACTION_COOLDOWN_MS = 500;
+const BASE_REROLL_COST = 2;
+function bonus(u, effect) {
+    return unitBonus(S.augments[u.s], S.roundSynergies[u.s], u.element, effect);
+}
+function actionCooldownMs(u) {
+    if (typeof u === 'string') return TYPES[u].cooldownMs;
+    return Math.max(MIN_ACTION_COOLDOWN_MS, TYPES[u.t].cooldownMs - bonus(u, 'cooldownMs'));
+}
+const formatCooldown = (u) =>
+    ((typeof u === 'string' ? actionCooldownMs(u) : u.chargeDurationMs ?? actionCooldownMs(u)) / 1000).toFixed(1) + '초';
 const initialReadyAtMs = (u) => S.timeMs + actionCooldownMs(u);
+export function chargeAction(u, base = false) {
+    u.chargeDurationMs = base ? TYPES[u.t].cooldownMs : actionCooldownMs(u);
+    u.readyAtMs = S.timeMs + u.chargeDurationMs;
+}
+export function attackDamage(u, target, counter = false) {
+    const attack = bonus(u, 'attackPct') + (counter ? bonus(u, 'counterPct') : 0);
+    const guard = bonus(target, 'guardPct');
+    return Math.max(1, Math.round(stat(u.t, u.star, 'atk') * (100 + attack) * (100 - guard) / 10000));
+}
+function heal(u, percent) {
+    if (!percent || !alive(u)) return;
+    const maxHp = stat(u.t, u.star, 'hp');
+    u.hp = Math.min(maxHp, u.hp + Math.round(maxHp * percent / 100));
+}
+export function healOnAction(u) {
+    heal(u, bonus(u, 'actionHealPct'));
+}
+export function synergyCounts(side) {
+    return countSynergies(S.units, side);
+}
+export function rerollCost(side) {
+    return !S.rerollUsed[side] && augmentBonus(S.augments[side], 'freeReroll') ? 0 : BASE_REROLL_COST;
+}
+export function chooseAugment(side, id) {
+    if (S.phase !== 'shop' || S.ready[side] || !S.augmentOffers[side]?.includes(id)) return false;
+    S.augments[side].push(id);
+    S.augmentOffers[side] = [];
+    S.gold[side] += augmentBonus([id], 'instantGold');
+    if (side === localSide) say(`전술 증강 · ${AUGMENTS[id].name} 선택 완료`);
+    invalidate();
+    return true;
+}
+function prepareAugments() {
+    if (!AUGMENT_ROUNDS.includes(S.round)) return;
+    S.augmentOffers = S.augments.map((owned) => offerAugments(S.matchSeed, S.round, owned));
+    if (!S.online) chooseAugment(1, S.augmentOffers[1][0]);
+}
+function freezeRoundSynergies() {
+    S.roundSynergies = [synergyCounts(0), synergyCounts(1)];
+    for (const u of allBoard()) {
+        if (S.round === 1 || u.deployedRound === S.round) chargeAction(u);
+    }
+}
 const ODDS = [
     ['p', 0.3],
     ['g', 0.15],
@@ -150,7 +206,7 @@ export function select(id) {
     invalidate();
 }
 function editable(s) {
-    return S.phase === 'shop' && !S.ready[s] && !S.pending[s];
+    return S.phase === 'shop' && !S.ready[s] && !S.pending[s] && !S.augmentOffers[s].length;
 }
 function setPending(s, pending) {
     S.pending[s] = pending;
@@ -174,19 +230,24 @@ function roll() {
     }
     return 'r';
 }
-function rollShop() {
-    return Array.from({ length: 5 }, roll);
+function rollShop(side) {
+    return Array.from({ length: 5 }, () => ({
+        t: roll(),
+        element: elementFor(S.matchSeed, side, ++S.elementRolls[side]),
+    }));
 }
-function unit(t, s, star = 1, x = null, y = null) {
+function unit(t, s, star = 1, x = null, y = null, element = null) {
     return {
         id: ++uid,
         t,
         s,
+        element,
         star,
         x,
         y,
         hp: stat(t, star, 'hp'),
         readyAtMs: initialReadyAtMs(t),
+        chargeDurationMs: TYPES[t].cooldownMs,
         act: null,
         prev: null,
         dead: false,
@@ -323,7 +384,7 @@ function legal(u, b) {
     return out;
 }
 function income(s) {
-    return 5 + Math.min(5, Math.floor(S.gold[s] / 10));
+    return 5 + Math.min(5, Math.floor(S.gold[s] / 10)) + augmentBonus(S.augments[s], 'roundGold');
 }
 function price(u) {
     const c = TYPES[u.t].cost;
@@ -353,7 +414,7 @@ function place(u, x, y) {
     u.x = x;
     u.y = y;
     u.deployedRound = S.round;
-    u.readyAtMs = initialReadyAtMs(u);
+    chargeAction(u, true);
     u.prev = null;
     dirty = true;
     return true;
@@ -429,14 +490,15 @@ function chooseMerge(id, s = localSide) {
 }
 function buy(s, i) {
     if (!editable(s) || !Number.isInteger(i) || i < 0 || i >= S.shops[s].length) return false;
-    let t = S.shops[s][i];
-    if (!t || S.gold[s] < TYPES[t].cost) return false;
+    const offer = S.shops[s][i];
+    if (!offer || S.gold[s] < TYPES[offer.t].cost) return false;
+    const { t, element } = offer;
     const bench = ownUnits(s).filter((u) => u.x === null);
     const matching = ownUnits(s).filter((u) => u.t === t && u.star === 1).length;
     if (bench.length >= BENCH && matching < 2) return false;
     S.gold[s] -= TYPES[t].cost;
     S.shops[s][i] = null;
-    const u = unit(t, s);
+    const u = unit(t, s, 1, null, null, element);
     S.units.push(u);
     if (s === localSide) {
         selection = u.id;
@@ -461,9 +523,11 @@ function sell(id = selection, s = localSide) {
     return true;
 }
 function reroll(s) {
-    if (!editable(s) || S.gold[s] < 2) return false;
-    S.gold[s] -= 2;
-    S.shops[s] = rollShop();
+    const cost = rerollCost(s);
+    if (!editable(s) || S.gold[s] < cost) return false;
+    S.gold[s] -= cost;
+    S.rerollUsed[s] = true;
+    S.shops[s] = rollShop(s);
     S.lock[s] = false;
     dirty = true;
     return true;
@@ -514,8 +578,10 @@ function deployAI() {
 }
 function aiShop() {
     for (let pass = 0; pass < 3; pass++) {
-        const slots = S.shops[1].map((t, i) => ({ t, i })).filter((q) => q.t);
-        slots.sort((a, b) => aiBuyScore(b.t) - aiBuyScore(a.t));
+        const slots = S.shops[1]
+            .map((offer, i) => offer && { ...offer, i, score: aiBuyScore(offer) })
+            .filter(Boolean);
+        slots.sort((a, b) => b.score - a.score || a.i - b.i);
         for (const q of slots) {
             if (S.gold[1] < TYPES[q.t].cost) continue;
             const count = ownUnits(1).filter((u) => u.t === q.t && u.star === 1).length;
@@ -535,11 +601,13 @@ function aiShop() {
     }
     deployAI();
 }
-function aiBuyScore(t) {
+function aiBuyScore({ t, element }) {
     const own = ownUnits(1),
         count = own.filter((u) => u.t === t && u.star === 1).length;
+    const distinct = new Set(own.filter((u) => onBoard(u) && u.element === element).map((u) => u.t));
+    const synergy = distinct.size && !distinct.has(t) ? 1.5 : 0;
     return (
-        count * 2.5 +
+        synergy + count * 2.5 +
         (t === 'p' && own.length < 3 ? 3 : 0) +
         (t === 'r' ? 1 : 0) +
         (t === 'c' && own.length < 3 ? -4 : 0) +
@@ -565,7 +633,13 @@ function reset(useSeed = 1, { online = false } = {}) {
             return Math.min(ROUND_MS, TIME.tickToMs(this.tick - this.roundStartTick));
         },
         gold: [10, 10],
-        shops: [rollShop(), rollShop()],
+        shops: [[], []],
+        matchSeed: seed,
+        elementRolls: [0, 0],
+        augments: [[], []],
+        augmentOffers: [[], []],
+        rerollUsed: [false, false],
+        roundSynergies: [countSynergies([], 0), countSynergies([], 1)],
         lock: [false, false],
         units: [],
         fx: [],
@@ -577,17 +651,20 @@ function reset(useSeed = 1, { online = false } = {}) {
         ],
         tick: 0,
     };
+    S.shops = [rollShop(0), rollShop(1)];
     S.units.push(unit('k', 0, 1, 4, 8), unit('k', 1, 1, 4, 1));
     selection = null;
     mergePending = null;
     msg = '';
+    prepareAugments();
     if (!S.online) aiShop();
     say('첫 상점에서 병력을 구매하고 배치하세요.');
     dirty = true;
 }
 function beginDeployment() {
-    if (S.phase !== 'shop' || S.pending.some(Boolean)) return false;
+    if (S.phase !== 'shop' || S.pending.some(Boolean) || S.augmentOffers.some((offers) => offers.length)) return false;
     if (S.online && !S.ready.every(Boolean)) return false;
+    freezeRoundSynergies();
     S.phase = 'deploy';
     S.deployElapsedMs = 0;
     selection = null;
@@ -595,15 +672,11 @@ function beginDeployment() {
     return true;
 }
 function startBattle() {
-    if ((S.phase !== 'shop' && S.phase !== 'deploy') || S.pending.some(Boolean)) return;
+    if ((S.phase !== 'shop' && S.phase !== 'deploy') || S.pending.some(Boolean) || S.augmentOffers.some((offers) => offers.length)) return;
     if (S.online && (S.phase !== 'deploy' || S.deployElapsedMs < deploymentDurationMs)) return;
-    // First round has no survivors. Later rounds only reset newly deployed pieces.
-    // Reassert this invariant at the actual battle boundary, before any simulation step.
-    for (const u of allBoard()) {
-        if (S.round === 1 || u.deployedRound === S.round) {
-            u.readyAtMs = initialReadyAtMs(u);
-        }
-    }
+    // A direct simulation entry also freezes the traits. Deployment freezes them earlier.
+    // Existing survivors retain both the current deadline and the original charge duration.
+    if (S.phase === 'shop') freezeRoundSynergies();
     S.phase = 'battle';
     S.roundStartTick = S.tick;
     S.fx = [];
@@ -613,17 +686,22 @@ function startBattle() {
     dirty = true;
 }
 function endRound() {
-    for (const u of allBoard()) u.act = null;
+    for (const u of allBoard()) {
+        u.act = null;
+        if (u.t !== 'k') heal(u, augmentBonus(S.augments[u.s], 'roundHealPct'));
+    }
     S.fx = [];
     S.phase = 'shop';
     S.ready = [false, false];
     S.deployElapsedMs = 0;
     S.round++;
+    S.rerollUsed = [false, false];
     for (let s = 0; s < 2; s++) {
         S.gold[s] += income(s);
-        if (!S.lock[s]) S.shops[s] = rollShop();
+        if (!S.lock[s]) S.shops[s] = rollShop(s);
         S.lock[s] = false;
     }
+    prepareAugments();
     if (!S.online) aiShop();
     say('전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.');
     event(`라운드 ${S.round} · 병력 보충`);
@@ -648,8 +726,9 @@ export function applyShopCommand(side, command) {
     )
         return false;
     const { kind, id, x, y, index, ready } = command;
+    if (kind === 'augment') return typeof id === 'string' && chooseAugment(side, id);
     if (kind === 'ready') {
-        if (typeof ready !== 'boolean' || S.pending[side]) return false;
+        if (typeof ready !== 'boolean' || S.pending[side] || S.augmentOffers[side].length) return false;
         S.ready[side] = ready;
         invalidate();
         return true;
@@ -728,12 +807,19 @@ export function validMatchState(snapshot) {
         !pair(state.ready, (value) => typeof value === 'boolean') ||
         !pair(state.lock, (value) => typeof value === 'boolean') ||
         !pair(state.gold, (value) => Number.isSafeInteger(value) && value >= 0) ||
+        !Number.isInteger(state.matchSeed) || state.matchSeed < 1 || state.matchSeed > 0xffffffff ||
+        !pair(state.elementRolls, (n) => Number.isSafeInteger(n) && n >= 0) ||
+        !pair(state.rerollUsed, (v) => typeof v === 'boolean') ||
+        !pair(state.augments, (ids) => Array.isArray(ids) && ids.length <= AUGMENT_ROUNDS.length && new Set(ids).size === ids.length && ids.every((id) => Object.hasOwn(AUGMENTS, id))) ||
+        !pair(state.augmentOffers, (ids) => Array.isArray(ids) && (ids.length === 0 || ids.length === 3) && new Set(ids).size === ids.length && ids.every((id) => Object.hasOwn(AUGMENTS, id))) ||
+        !pair(state.roundSynergies, (counts) => counts && ELEMENT_IDS.every((id) => Number.isInteger(counts[id]) && counts[id] >= 0 && counts[id] <= 6)) ||
+        state.augmentOffers.some((offers, side) => offers.some((id) => state.augments[side].includes(id)) || (offers.length && (state.phase !== 'shop' || state.ready[side] || !AUGMENT_ROUNDS.includes(state.round)))) ||
         !pair(
             state.shops,
             (shop) =>
                 Array.isArray(shop) &&
                 shop.length === 5 &&
-                shop.every((type) => type === null || (Object.hasOwn(TYPES, type) && type !== 'k')),
+                shop.every((offer) => offer === null || (Object.hasOwn(TYPES, offer?.t) && offer.t !== 'k' && Object.hasOwn(ELEMENTS, offer.element))),
         ) ||
         !pair(
             state.pending,
@@ -767,6 +853,8 @@ export function validMatchState(snapshot) {
             !Number.isFinite(u.hp) ||
             u.hp < 0 ||
             !Number.isFinite(u.readyAtMs) ||
+            !Number.isInteger(u.chargeDurationMs) || u.chargeDurationMs < MIN_ACTION_COOLDOWN_MS || u.chargeDurationMs % 100 !== 0 ||
+            !(u.t === 'k' ? u.element === null : Object.hasOwn(ELEMENTS, u.element)) ||
             typeof u.dead !== 'boolean' ||
             (!(u.x === null && u.y === null) &&
                 !([u.x, u.y].every(Number.isInteger) && inside(u.x, u.y)))

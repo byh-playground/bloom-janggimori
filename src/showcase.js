@@ -1,4 +1,5 @@
-import { S, reset, unit, place, startBattle } from './game.js';
+import { S, reset, unit, place, startBattle, chooseAugment } from './game.js';
+import { ELEMENT_IDS } from './progression.js';
 import { startRound } from './ui.js';
 import { viewState } from './view-state.js';
 
@@ -52,10 +53,11 @@ let reducedMotion = false;
 function loadScene(index) {
     const scene = SCENES[index];
     reset(scene.seed);
+    chooseAugment(0, S.augmentOffers[0][0]);
     S.units = S.units.filter((u) => u.t === 'k');
     viewState.deployment = null;
-    for (const [type, side, star, x, y] of scene.units) {
-        const u = unit(type, side, star);
+    for (const [i, [type, side, star, x, y]] of scene.units.entries()) {
+        const u = unit(type, side, star, null, null, ELEMENT_IDS[(i + index) % ELEMENT_IDS.length]);
         S.units.push(u);
         if (scene.deploy) place(u, x, y);
         else {

@@ -4,6 +4,9 @@ import {
     H,
     ROUND_MS,
     actionCooldownMs,
+    chargeAction,
+    attackDamage,
+    healOnAction,
     onBoard,
     allBoard,
     occ,
@@ -13,7 +16,6 @@ import {
     legal,
     attacksFrom,
     dist,
-    stat,
     TYPES,
     event,
     endRound,
@@ -38,7 +40,8 @@ const actionLabel = (k) =>
 const canStart = (u, now = S.timeMs) => onBoard(u) && idle(u) && ready(u, now);
 function startAction(u, act) {
     if (!canStart(u)) return false;
-    u.readyAtMs = S.timeMs + actionCooldownMs(u);
+    chargeAction(u);
+    healOnAction(u);
     u.act = act;
     const dx = act.toX - act.fromX;
     if (dx && act.kind !== 'return') u.artFace = Math.sign(dx);
@@ -387,7 +390,7 @@ function fx(kind, x, y, text, s) {
     S.fx.push({ kind, x, y, text, s, timeMs: S.timeMs, lifeMs: kind === 'trail' ? 320 : 650 });
 }
 function damage(u, v, x, y, kind = 'hit') {
-    const dmg = stat(u.t, u.star, 'atk');
+    const dmg = attackDamage(u, v, kind === 'counter');
     v.hp = Math.max(0, v.hp - dmg);
     v.artHitAtMs = S.timeMs;
     fx(kind, x, y, kind === 'counter' ? `반격 −${dmg}` : `−${dmg}`, v.s);
@@ -543,7 +546,7 @@ function step() {
 }
 
 function cdState(u) {
-    const durationMs = actionCooldownMs(u),
+    const durationMs = u.chargeDurationMs ?? actionCooldownMs(u),
         remainingMs = u.x === null ? durationMs : Math.max(0, u.readyAtMs - S.timeMs),
         ready = remainingMs <= EPS;
     return {
