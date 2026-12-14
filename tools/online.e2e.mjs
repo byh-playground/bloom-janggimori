@@ -262,7 +262,20 @@ export async function verifyOnlineDuel(browser, url) {
             ),
         );
         assert.equal(hashes[0], hashes[1]);
-        assert.ok(await host.evaluate(() => window.__game.state.tick === 200));
+        const timing = await host.evaluate(async () => {
+            const { TICK_RATE, ROUND_MS } = await import('/src/game.js');
+            return {
+                tickRate: TICK_RATE,
+                ticks: window.__game.state.tick,
+                timeMs: window.__game.state.timeMs,
+                expectedMs: ROUND_MS,
+                networkTps: window.__testPeer.session.profile.tickRate,
+            };
+        });
+        assert.equal(timing.tickRate, 10);
+        assert.equal(timing.networkTps, timing.tickRate);
+        assert.equal(timing.timeMs, timing.expectedMs);
+        assert.equal(timing.ticks, 100);
         assert.ok(await guest.evaluate(() => window.__game.state.ready.every((ready) => !ready)));
 
         // A real peer reconnect must preserve the confirmed round, not recreate the board.
@@ -293,8 +306,9 @@ export async function verifyOnlineDuel(browser, url) {
         assert.match(await host.locator('#connectionMessage').textContent(), /나갔어요/);
         assert.deepEqual(errors, []);
         console.log(
-            'Online duel E2E: actual RTC, mirrored placement, hidden enemy, ownership, both ready, 200 ticks, same state hash, reconnect and explicit leave',
+            'Online duel E2E: actual RTC, mirrored placement, hidden enemy, ownership, both ready, 10 TPS/100 ticks, same state hash, reconnect and explicit leave',
             hashes[0],
+            JSON.stringify(timing),
         );
     } catch (error) {
         for (const peer of [host, guest].filter(Boolean)) {

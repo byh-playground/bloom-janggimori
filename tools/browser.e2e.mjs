@@ -184,8 +184,20 @@ try {
     assert.equal(live.imageTexUploadCount, ready.imageTexUploadCount);
     assert.equal(live.materialCount, ready.materialCount);
     assert.equal(live.sceneDraws, 1);
-    const charges = await page.evaluate(() => {
+    const charges = await page.evaluate(async () => {
+        const { STEP_MS, TICK_RATE } = await import('/src/game.js');
         const g = window.__game;
+        if (TICK_RATE !== 10 || STEP_MS !== 100) throw Error('Unexpected logical cadence');
+        const firstCharges = [];
+        for (const [type, spec] of Object.entries(g.types)) {
+            g.reset(11);
+            const single = g.unit(type, 0, 1, 4, 8);
+            g.state.units = [single];
+            g.startBattle();
+            if (g.cdState(single).progress !== 0) throw Error('Initial gauge is not empty');
+            while (g.state.timeMs < spec.cooldownMs) g.step();
+            firstCharges.push({ type, expectedMs: spec.cooldownMs, observedMs: g.state.timeMs });
+        }
         g.reset(11);
         let s = g.state;
         const rook = g.unit('r', 0);
@@ -195,9 +207,11 @@ try {
         const before = g.cdState(rook);
         g.startBattle();
         const allInitiallyEmpty = g.visibleBoard().every((u) => g.cdState(u).progress === 0);
-        while (s.timeMs < 1450) g.step();
+        const enemyFirstMs = enemy.readyAtMs;
+        const rookFirstMs = rook.readyAtMs;
+        while (s.timeMs + STEP_MS < enemyFirstMs) g.step();
         const noPrematureAction = g.visibleBoard().every((u) => !u.act);
-        while (s.timeMs < 1750) g.step();
+        while (s.timeMs + STEP_MS < rookFirstMs) g.step();
         const exposed = { hp: rook.hp, act: rook.act, progress: g.cdState(rook).progress };
         const beforeReady = !rook.act && !g.canStart(rook);
         g.step();
@@ -229,6 +243,7 @@ try {
         const newcomers = g.visibleBoard().filter((u) => u.deployedRound === s.round);
         const newChargeZero = newcomers.every((u) => g.cdState(u).progress === 0);
         return {
+            firstCharges,
             allInitiallyEmpty,
             noPrematureAction,
             survivorsPreserved,
@@ -247,6 +262,12 @@ try {
         };
     });
     console.log('Initial action charge scenarios:', JSON.stringify(charges));
+    assert.equal(charges.firstCharges.length, 7);
+    assert.ok(
+        charges.firstCharges.every(
+            ({ expectedMs, observedMs }) => expectedMs % 100 === 0 && observedMs === expectedMs,
+        ),
+    );
     assert.equal(charges.allInitiallyEmpty, true);
     assert.equal(charges.noPrematureAction, true);
     assert.equal(charges.survivorsPreserved, true);
@@ -267,7 +288,7 @@ try {
     const results = await page.evaluate(() => {
         const g = window.__game,
             results = [];
-        for (const seed of [11, 22, 33, 44, 55]) {
+        for (const seed of [11, 22, 33, 44, 55, 11, 22, 33, 44, 55]) {
             g.reset(seed);
             let ticks = 0,
                 s = g.state;
@@ -302,22 +323,25 @@ try {
                 const alive = s.units.filter((u) => !u.dead && u.hp > 0 && u.x !== null);
                 if (new Set(alive.map((u) => u.x + ',' + u.y)).size !== alive.length)
                     throw Error('duplicate coordinate');
-                if (ticks > 3300) throw Error('tick budget');
+                if (s.timeMs > 165000) throw Error('battle time budget');
             }
             results.push({ seed, phase: s.phase, round: s.round, winner: s.winner, ticks });
         }
         return results;
     });
     console.log('Deterministic match outcomes', JSON.stringify(results));
-    // First-charge rule: baseline observed on candidate 92b5bc3 after acceptance checks.
+    // Temporal resolution changed intentionally. Run each fixed seed twice
+    // and compare the same engine's results before freezing a new baseline.
+    assert.equal(results.length, 10);
+    assert.deepEqual(results.slice(0, 5), results.slice(5));
     assert.deepEqual(
-        results.map(({ seed, round, winner, ticks }) => [seed, round, winner, ticks]),
+        results.slice(0, 5).map(({ seed, round, winner, ticks }) => [seed, round, winner, ticks]),
         [
-            [11, 6, 1, 1042],
-            [22, 7, 0, 1326],
-            [33, 10, 1, 1926],
-            [44, 5, 1, 986],
-            [55, 15, 0, 2857],
+            [11, 6, 1, 557],
+            [22, 6, 0, 521],
+            [33, 4, 1, 315],
+            [44, 13, 0, 1283],
+            [55, 4, 1, 398],
         ],
     );
     assert.ok(results.every((r) => r.phase === 'end'));
