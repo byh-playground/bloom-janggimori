@@ -94,10 +94,35 @@ export function paintBoardBase(ctx, cute, shop) {
     wood.addColorStop(0.5, cute ? '#efd6a7' : '#e4c89a');
     wood.addColorStop(1, cute ? '#e0c291' : '#d6b583');
     poly(board, wood, '#a2804e', 2);
+    // Layered timber grain and edge bevel, all authored into the albedo once.
+    ctx.save();
+    ctx.beginPath();
+    board.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+    ctx.closePath();ctx.clip();
+    for(let i=0;i<120;i++){
+        const y=53+i*4.7;
+        ctx.beginPath();ctx.moveTo(10,y);
+        ctx.bezierCurveTo(240,y+Math.sin(i*2.13)*6,520,y+Math.cos(i*1.78)*7,750,y+Math.sin(i*.71)*3);
+        ctx.strokeStyle=i%5===0?'#9b704019':'#fff3cc1a';ctx.lineWidth=i%5===0?1.25:0.7;ctx.stroke();
+    }
+    for(const yy of [164,292,420,548]){
+        ctx.strokeStyle='#90673825';ctx.lineWidth=1.25;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(CW,yy);ctx.stroke();
+        ctx.strokeStyle='#fff3ce55';ctx.beginPath();ctx.moveTo(0,yy+1.4);ctx.lineTo(CW,yy+1.4);ctx.stroke();
+    }
+    ctx.restore();
     // grain subtle horizontal bands
     for (let i = 0; i < 22; i++) {
         const yy = -0.25 + i * 0.44;
         line(proj(-0.39, yy), proj(8.39, yy), '#a67b4520', 0.7);
+    }
+    // Fine bevel lines and brass corner pins preserve the clear playable grid.
+    const bevel=[proj(-0.36,-0.36),proj(8.36,-0.36),proj(8.36,9.36),proj(-0.36,9.36)];
+    poly(bevel,null,'#fff1cbaf',1.6);
+    const inset=[proj(-0.24,-0.24),proj(8.24,-0.24),proj(8.24,9.24),proj(-0.24,9.24)];
+    poly(inset,null,'#8f683e65',1);
+    for(const corner of [proj(-0.22,-0.22),proj(8.22,-0.22),proj(8.22,9.22),proj(-0.22,9.22)]){
+        ellipse(corner.x,corner.y,3.8,2.8,'#98703c');
+        ellipse(corner.x-0.6,corner.y-0.7,2.3,1.5,'#ffe29b');
     }
     const zone0 = [proj(-0.33, 4.5), proj(8.33, 4.5), proj(8.33, 9.33), proj(-0.33, 9.33)];
     const zone1 = [proj(-0.33, -0.33), proj(8.33, -0.33), proj(8.33, 4.5), proj(-0.33, 4.5)];

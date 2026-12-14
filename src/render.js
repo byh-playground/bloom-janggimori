@@ -1,3 +1,4 @@
+import { drawAttackMotion, collectImpactLights, drawImpactEffects } from './combat-vfx.js';
 import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
 import { SpriteWorld } from './sprite-world.js';
 import { CW, CH, proj } from './board-art.js';
@@ -61,6 +62,7 @@ async function initRenderer() {
     ctx = new VectorContext(device);
     world = new SpriteWorld(device);
     world.prepareBoard();
+    world.prepareEffects();
     cv.addEventListener('webglcontextlost', () => {
         $('renderStatus').textContent = '그래픽 장치 복구 중…';
         $('renderStatus').hidden = false;
@@ -277,6 +279,7 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
             tx + a * x + c * y,
             ty + b * x + d * y,
             opacity,
+            0.65 * pose.hit ** 3,
         );
     }
 }
@@ -452,26 +455,13 @@ function drawBoard() {
     }
     const preview = previewFor(selected, viewState.hover);
     drawIntent(preview);
-    // motion trails
-    for (const u of allBoard())
-        if (u.act?.kind === 'attack' || u.act?.kind?.startsWith('counter')) {
-            let a = u.act,
-                from = proj(a.fromX, a.fromY),
-                to = proj(visual(u, S.timeMs).x, visual(u, S.timeMs).y);
-            world.line(
-                from,
-                to,
-                u.act.kind.startsWith('counter') ? '#ffbd61' : u.s ? '#e17d67' : '#76caa0',
-                3,
-                null,
-                0.45,
-            );
-        }
     const time = S.phase === 'battle' ? S.timeMs + viewState.offsetMs : S.timeMs,
         wall = S.phase === 'battle' ? time : viewState.frameTimeMs;
     const arr = allBoard()
         .map((u) => ({ u, p: visual(u, time) }))
         .sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
+    collectImpactLights(world,S.fx,time);
+    for(const {u,p} of arr)drawAttackMotion(world,u,p,time);
     if (skinMode === 'cute') {
         for (const e of S.fx)
             if (e.kind === 'death' && e.art) {
@@ -481,7 +471,7 @@ function drawBoard() {
         for (const { u, p } of arr) drawCutePiece(u, p, time, wall);
     } else for (const { u, p } of arr) drawPiece(u, p);
     // World-space FX belong to the same ordered sprite pass; UI is emitted after resolve.
-    drawWorldEffects(time);
+    drawImpactEffects(world,S.fx,time);
     world.render();
     if (skinMode === 'cute') {
         for (const { u, p } of arr) drawCuteStatus(u, p);
@@ -520,39 +510,6 @@ function drawBoard() {
     endLabels();
     frameStats = ctx.endFrame();
     if (!$('renderStatus').hidden) $('renderStatus').hidden = true;
-}
-function drawWorldEffects(time) {
-    for (const e of S.fx) {
-        const f = clamp((time - e.timeMs) / e.lifeMs, 0, 1),
-            p = proj(e.x, e.y);
-        if (e.kind === 'hit' || e.kind === 'counter') {
-            for (let i = 0; i < 7; i++) {
-                let a = (i * Math.PI * 2) / 7 + e.x;
-                world.line(
-                    { x: p.x + Math.cos(a) * 8, y: p.y - 10 + Math.sin(a) * 6 },
-                    {
-                        x: p.x + Math.cos(a) * (17 + f * 16),
-                        y: p.y - 10 + Math.sin(a) * (12 + f * 11),
-                    },
-                    '#fff3c4',
-                    2,
-                    null,
-                    1 - f,
-                );
-            }
-        }
-        if (e.kind === 'death' || e.kind === 'trail') {
-            world.ring(
-                p.x,
-                p.y,
-                12 + f * 22,
-                7 + f * 12,
-                e.kind === 'death' ? '#ffb06d' : '#bce8ff',
-                false,
-                1 - f,
-            );
-        }
-    }
 }
 function drawPiece(u, pos) {
     const p = proj(pos.x, pos.y),

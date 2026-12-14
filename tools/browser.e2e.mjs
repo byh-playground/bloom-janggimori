@@ -41,7 +41,9 @@ try {
     const ready = await page.evaluate(() => window.__game.renderStats());
     assert.equal(ready.backend, 'webgl2-pbr-sprites');
     assert.equal(ready.sceneDraws, 1);
-    assert.equal(ready.resolveDraws, 1);
+    assert.equal(ready.resolveDraws, ready.hdr ? 4 : 1);
+    assert.equal(ready.lighting, 'relief');
+    assert.ok(ready.surfaceMaterials >= 35);
     assert.equal(ready.mesh, null);
     assert.equal(ready.instanceBytes, ready.worldInstances * 56);
     assert.ok(ready.imageTexUploadCount > 0);
@@ -169,7 +171,7 @@ try {
         return { ...stats, pixel: Array.from(pixel), glError: gl.getError() };
     });
     assert.equal(dense.sceneDraws, 1);
-    assert.equal(dense.resolveDraws, 1);
+    assert.equal(dense.resolveDraws, dense.hdr ? 4 : 1);
     assert.equal(dense.mesh, null);
     assert.ok(dense.worldInstances >= 300);
     assert.equal(dense.instanceBytes, dense.worldInstances * 56);

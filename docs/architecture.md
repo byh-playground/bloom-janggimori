@@ -22,3 +22,10 @@
 - `window.__game.renderStats()`에서 실제 drawCalls, worldInstances, sceneDraws, instanceBytes, textureCount, imageTexUploadCount 등을 읽는다. 수치는 GPU 시간 측정이 아니다.
 
 - 고정 36기 검수(시드 11, Chromium SwiftShader, 390×844): 월드 389 instances, PBR scene 1 draw, resolve 1 draw, HUD 1 draw. 월드 instance 전송 21,784B, 전체 버퍼 전송 475,384B(HUD 포함), 정상 프레임 이미지 업로드 0, 기물별 mesh 0. GPU 실행 시간·실기기 성능은 측정하지 않았다. 기존 렌더와 동일한 시드 14기 장면의 세 스킨과 모바일·데스크톱을 시각 확인했다.
+
+## v0.1.1 VFX · 재질
+
+- GameKit v0.67.77 PBR sprite relief 모델, 방향광 2개 및 실제 hit/counter/death에서 최대 8개 점광원. 동시 광원 초과 시 강도가 높은 것을 우선한다. 파츠·장기판·토큰의 원본 알베도, procedural Normal 및 ORMH를 로딩 시에만 생성하며 material ID를 공유한다. 원본 SVG, 기존 파츠 모양 및 논리 판정 유지. 나무결·베벨·금속/천/피부 재질 분리, 부드러운 접지 그림자.
+- HDR 가능 장치에서 RGBA16F, 1/2 해상도 Bloom, filmic tone mapping, sRGB resolve. HDR 미지원 장치는 RGBA8 + filmic으로 명시적 품질 저하, Bloom 미실행. 전장 외 UI 및 게이지는 후처리 밖이다.
+- 공격 동작의 실제 진행 위상과 명중 이벤트에 동기화된 무기별 타격 형태, 포의 폭발/연기, 돌진 먼지, 반격, 사망 소멸, hit flash. 실제 빗나감에는 피해 섬광/광원을 내지 않는다. statelessRandom은 표시 입자에만 사용한다. 물리, HP, AI, 행동 쿨, 히트스톱 변경 없음.
+- 모든 세계 효과는 동일한 PBR 배치의 공용 Quad이며 이미지·재질 등록은 시작 시 완료된다. 광원과 Bloom은 정해진 렌더 상태/pass만 추가하고 기물 종류별 draw를 생성하지 않는다. GPU pose 및 월드 height shadow는 이번 범위에서 미사용. 성능 실측과 별개로 기능/시각 검수한다.
