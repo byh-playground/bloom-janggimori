@@ -14,10 +14,17 @@ async function serve(cwd) {
             server.close(() => resolve(port));
         });
     });
-    const child = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd, stdio: 'ignore' });
+    const child = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {
+        cwd,
+        stdio: 'ignore',
+    });
     const url = 'http://127.0.0.1:' + port + '/?play=1';
     for (let i = 0; i < 50; i++) {
-        try { if ((await fetch(url)).ok) return { child, url }; } catch { /* startup */ }
+        try {
+            if ((await fetch(url)).ok) return { child, url };
+        } catch {
+            /* startup */
+        }
         await new Promise((resolve) => setTimeout(resolve, 100));
     }
     child.kill();
@@ -29,7 +36,10 @@ try {
     servers.push(await serve(process.argv[2]));
     servers.push(await serve(process.cwd()));
     await mkdir('dock-evidence', { recursive: true });
-    browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    browser = await chromium.launch({
+        headless: true,
+        args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    });
     for (const [index, server] of servers.entries()) {
         const label = index ? 'after' : 'before';
         const page = await browser.newPage({ viewport: ARENA_VIEWPORTS[0] });
@@ -41,6 +51,7 @@ try {
             const g = window.__game;
             g.reset(11);
             g.state.augmentOffers[0] = ['supply', 'assault', 'fortress'];
+            g.renderUI();
         });
         await page.locator('#augmentChoices [data-augment="supply"]').click();
         await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
@@ -59,9 +70,22 @@ try {
         for (const viewport of ARENA_VIEWPORTS) {
             const sample = await measureArena(page, viewport);
             const name = label + '-' + viewport.width + 'x' + viewport.height;
-            const shot = await page.screenshot({ path: 'dock-evidence/' + name + '.jpg', type: 'jpeg', quality: 75 });
-            console.log('DOCK_SAMPLE ' + JSON.stringify({ label, viewport: sample.viewport, board: sample.board, textIssues: sample.textIssues }));
-            if (viewport.width === 320) console.log('DOCK_IMAGE ' + name + ' ' + shot.toString('base64'));
+            const shot = await page.screenshot({
+                path: 'dock-evidence/' + name + '.jpg',
+                type: 'jpeg',
+                quality: 75,
+            });
+            console.log(
+                'DOCK_SAMPLE ' +
+                    JSON.stringify({
+                        label,
+                        viewport: sample.viewport,
+                        board: sample.board,
+                        textIssues: sample.textIssues,
+                    }),
+            );
+            if (viewport.width === 320)
+                console.log('DOCK_IMAGE ' + name + ' ' + shot.toString('base64'));
             if (index) verifyArenaGeometry(sample);
         }
         const gold = await page.evaluate(() => window.__game.state.gold[0]);

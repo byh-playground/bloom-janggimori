@@ -67,9 +67,11 @@ export async function measureArena(page, viewport, { candidate = true } = {}) {
         // Check glyph bounds, not just the outer button boxes. Long, intentionally
         // elided explanatory hints remain available in the existing detail panel.
         const textIssues = [];
-        const blocks = [...document.querySelectorAll(
-            '#reroll, #lock, #quickSell, #infoBtn, #tutorialExit, #start, #speed, #gold, .wallet .income, #benchCount, #shop button, #bench button, #synergyBar, #clock, #roundLabel, #hp0, #hp1, #onlineReady',
-        )].filter((el) => el.getClientRects().length);
+        const blocks = [
+            ...document.querySelectorAll(
+                '#reroll, #lock, #quickSell, #infoBtn, #tutorialExit, #start, #speed, #gold, .wallet .income, #benchCount, #shop button, #bench button, #synergyBar, #clock, #roundLabel, #hp0, #hp1, #onlineReady',
+            ),
+        ].filter((el) => el.getClientRects().length);
         const overlaps = (a, b) =>
             Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
             Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
@@ -79,24 +81,41 @@ export async function measureArena(page, viewport, { candidate = true } = {}) {
             const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
             let node;
             while ((node = walker.nextNode())) {
-                if (!node.textContent.trim() || !node.parentElement?.getClientRects().length ||
+                if (
+                    !node.textContent.trim() ||
+                    !node.parentElement?.getClientRects().length ||
                     getComputedStyle(node.parentElement).visibility === 'hidden' ||
-                    node.parentElement.closest('.sr-only')) continue;
+                    node.parentElement.closest('.sr-only')
+                )
+                    continue;
                 const range = document.createRange();
                 range.selectNodeContents(node);
                 for (const bounds of range.getClientRects()) {
                     if (!bounds.width || !bounds.height) continue;
                     const name = block.id || block.className;
                     const item = { name, text: node.textContent.trim(), box: bounds };
-                    if (bounds.left < box.left - 2 || bounds.right > box.right + 2 ||
-                        bounds.top < box.top - 2 || bounds.bottom > box.bottom + 2)
+                    if (
+                        bounds.left < box.left - 2 ||
+                        bounds.right > box.right + 2 ||
+                        bounds.top < box.top - 2 ||
+                        bounds.bottom > box.bottom + 2
+                    )
                         textIssues.push({ kind: 'text-outside-control', name, text: item.text });
-                    if (bounds.left < -1 || bounds.right > innerWidth + 1 ||
-                        bounds.top < -1 || bounds.bottom > innerHeight + 1)
+                    if (
+                        bounds.left < -1 ||
+                        bounds.right > innerWidth + 1 ||
+                        bounds.top < -1 ||
+                        bounds.bottom > innerHeight + 1
+                    )
                         textIssues.push({ kind: 'text-outside-viewport', name, text: item.text });
                     for (const other of glyphs)
                         if (overlaps(bounds, other.box))
-                            textIssues.push({ kind: 'text-overlap', a: other.text, b: item.text, controls: [other.name, name] });
+                            textIssues.push({
+                                kind: 'text-overlap',
+                                a: other.text,
+                                b: item.text,
+                                controls: [other.name, name],
+                            });
                     glyphs.push(item);
                 }
             }
@@ -164,7 +183,11 @@ function overlap(a, b) {
 export function verifyArenaGeometry(sample) {
     const { viewport, board, canvas, labels, controls, viewBox, points, corners, scaleX, scaleY } =
         sample;
-    assert.deepEqual(sample.textIssues, [], 'labels must fit without clipping or overlap at ' + viewport.join('x'));
+    assert.deepEqual(
+        sample.textIssues,
+        [],
+        'labels must fit without clipping or overlap at ' + viewport.join('x'),
+    );
     assert.ok(within(board, viewport), 'visible camera must be fully on screen');
     assert.equal(viewBox, '0 0 760 650', 'original board projection must be restored');
     assert.ok(Math.abs(scaleX - scaleY) < 0.002, 'camera must scale uniformly');
