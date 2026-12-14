@@ -42,7 +42,7 @@
                 </div>
                 <div class="head-actions">
                     <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button
-                    ><button class="small" id="helpBtn" aria-haspopup="dialog">기물·규칙</button
+                    ><button class="small" id="helpBtn">기물·규칙</button
                     ><button class="small" id="resetBtn">메인</button>
                 </div>
             </header>
@@ -164,7 +164,9 @@
         <dialog class="help" id="help" aria-labelledby="helpTitle">
             <div class="guide-content">
                 <h2 id="helpTitle">기물 이동 한눈에 보기</h2>
-                <p class="guide-intro">아래쪽이 내 진영이에요. 게이지가 차면 자동으로 움직입니다.</p>
+                <p class="guide-intro">
+                    아래쪽이 내 진영이에요. 게이지가 차면 자동으로 움직입니다.
+                </p>
                 <div class="guide-legend">
                     <span><i class="legend-origin"></i> 내 기물</span>
                     <span><i class="legend-destination"></i> 이동 가능</span>
@@ -172,10 +174,12 @@
                     <span><i class="legend-attack"></i> 공격 가능</span>
                 </div>
                 <div class="movement-cards" id="movementCards"></div>
-                <p class="guide-summary">
-                    <b>목표</b> 상대 장군 처치 · <b>배치</b> 구매 후 내 진영에 놓기 · <b>성장</b> 같은
-                    기물 3개 합성 · <b>전투</b> 10초씩 자동 진행, 생존 기물 유지
-                </p>
+                <div class="guide-summary">
+                    <span><b>목표</b> 상대 장군 처치</span>
+                    <span><b>배치</b> 구매 후 내 진영</span>
+                    <span><b>성장</b> 같은 기물 3개 합성</span>
+                    <span><b>전투</b> 10초 자동 전투, 생존 기물 유지</span>
+                </div>
                 <button id="closeHelp" class="primary" autofocus>확인</button>
             </div>
         </dialog>

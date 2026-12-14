@@ -35,15 +35,19 @@ function diagram(example) {
     if (screen) units.push(piece('p', 0, ...screen));
     if (target) units.push(piece('p', 1, ...target));
     const moves = legal(u, occ(units)).filter(inBounds);
-    const line = (a, b, c, d) =>
-        `<line x1="${px(a)}" y1="${py(b)}" x2="${px(c)}" y2="${py(d)}"/>`;
+    const line = (a, b, c, d) => {
+        return `<line x1="${px(a)}" y1="${py(b)}" x2="${px(c)}" y2="${py(d)}"/>`;
+    };
     const grid = [];
     for (let i = left; i <= right; i++) grid.push(line(i, top, i, bottom));
     for (let i = top; i <= bottom; i++) grid.push(line(left, i, right, i));
-    if (example.shared)
-        for (const path of diagonals)
-            if (path.every(([a, b]) => inBounds({ x: a, y: b })))
+    if (example.shared) {
+        for (const path of diagonals) {
+            if (path.every(([a, b]) => inBounds({ x: a, y: b }))) {
                 grid.push(line(...path[0], ...path[2]));
+            }
+        }
+    }
 
     // One representative leg makes horse/elephant paths and blocking readable.
     const route = moves.find((v) => v.x > x && v.y < y);
@@ -55,8 +59,9 @@ function diagram(example) {
             b = y + (Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) : 0);
         path = `<path class="guide-path" d="M${px(x)} ${py(y)} L${px(a)} ${py(b)} L${px(route.x)} ${py(route.y)}"/>`;
     }
-    if (screen && target)
+    if (screen && target) {
         path = `<path class="guide-path" d="M${px(x)} ${py(y)} L${px(target[0])} ${py(target[1])}"/>`;
+    }
 
     const dots = moves
         .map(
@@ -70,12 +75,14 @@ function diagram(example) {
     return `<svg class="movement-diagram" viewBox="0 0 84 84" aria-hidden="true"><rect width="84" height="84" rx="8" class="guide-background"/><g class="guide-grid">${grid.join('')}</g>${path}${dots}${hurdle}<circle class="guide-origin" cx="${px(x)}" cy="${py(y)}" r="7"/><text class="guide-letter" x="${px(x)}" y="${py(y)}">${TYPES[type].glyph}</text></svg>`;
 }
 
+function card(example, glyph) {
+    const { type, shared } = example;
+    const info = TYPES[type];
+    const name = shared ? `${info.name} · ${TYPES[shared].name}` : info.name;
+    const icons = glyph(type) + (shared ? glyph(shared) : '');
+    return `<article class="movement-card" data-type="${type}"><header class="movement-heading">${icons}<strong>${name}</strong></header>${diagram(example)}<p>${info.movement}</p></article>`;
+}
+
 export function renderMovementGuide(glyph) {
-    $('movementCards').innerHTML = EXAMPLES.map((example) => {
-        const { type, shared } = example;
-        const info = TYPES[type];
-        const name = shared ? `${info.name} · ${TYPES[shared].name}` : info.name;
-        const icons = glyph(type) + (shared ? glyph(shared) : '');
-        return `<article class="movement-card" data-type="${type}"><header class="movement-heading">${icons}<strong>${name}</strong></header>${diagram(example)}<p>${info.movement}</p></article>`;
-    }).join('');
+    $('movementCards').innerHTML = EXAMPLES.map((example) => card(example, glyph)).join('');
 }

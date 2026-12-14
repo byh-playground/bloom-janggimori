@@ -660,7 +660,13 @@ canvas {
     dominant-baseline: central;
 }
 .guide-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
     margin: 10px 0;
+    color: #c0cec7;
+    font-size: 11px;
+    line-height: 1.5;
 }
 .selected-move {
     color: #d2e5da;

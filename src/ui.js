@@ -213,7 +213,8 @@ function renderCooldownHUD(u) {
     chip.setAttribute('aria-label', chip.title);
     const movement = $('selectedMove');
     movement.hidden = !u || S.phase !== 'shop';
-    movement.textContent = u ? `${TYPES[u.t].name} · ${TYPES[u.t].movement}` : '';
+    const description = movement.hidden ? '' : `${TYPES[u.t].name} · ${TYPES[u.t].movement}`;
+    if (movement.textContent !== description) movement.textContent = description;
 }
 function glyph(u, enemy = false) {
     const t = u.t || u,
