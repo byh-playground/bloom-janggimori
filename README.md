@@ -1,0 +1,19 @@
+# 장기모리 · JANGGIMORI
+
+장기의 이동 규칙으로 자동 전투를 펼치는 실시간 전략 오토배틀러입니다. 10초마다 병력을 보충하고, 전장의 아군을 보호하는 배치를 통해 상대 장군을 처치하세요.
+
+## 핵심 특징
+
+- **#AutoBattler** — 기물의 행동 게이지가 차면 공격하거나 이동합니다.
+- **#MutualProtection** — 아군이 적의 공격 범위에 있으면 보호 기물이 자리를 지키고 반격합니다.
+- **#PersistentBattlefield** — 라운드 사이 체력·위치·행동 게이지가 유지됩니다.
+- **#UnitUpgrade** — 같은 기물 3개를 합성해 성장시킵니다.
+- **#CutoutAnimation** — 캐릭터, 클래식 장기말, 심볼을 선택할 수 있습니다.
+
+## 로컬 실행
+
+별도의 빌드나 런타임 의존성은 없습니다. 저장소 루트에서 `python3 -m http.server 8000`을 실행한 뒤 http://localhost:8000/ 을 엽니다.
+
+상점에서 기물 구매 → 대기석 기물을 아군 진영에 배치 → 10초 전투 시작. PC 마우스 및 모바일 터치를 지원합니다.
+
+[기획 및 전투 규칙](docs/PRD.md) · [초기 이관 기록](docs/handoff.md) · [BLOOM Reference](https://github.com/byh-playground/bloom-reference) · [BLOOM GameKit](https://github.com/byh-playground/bloom-gamekit)
