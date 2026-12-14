@@ -43,7 +43,12 @@ import {
     aiShop,
     formatCooldown,
     actionCooldownMs,
+    chooseAugment,
+    synergyCounts,
+    rerollCost,
 } from './game.js';
+import { ELEMENTS } from './progression.js';
+import { elementBadge, initProgressionUI, renderProgressionUI } from './progression-ui.js';
 import {
     cdState,
     actionLabel,
@@ -100,10 +105,16 @@ function canInput() {
     return !S.online || viewState.online?.canInput();
 }
 function canEditInputs() {
-    return S.phase === 'shop' && !S.ready[localSide] && canInput();
+    return (
+        S.phase === 'shop' &&
+        !S.ready[localSide] &&
+        !S.augmentOffers[localSide].length &&
+        canInput()
+    );
 }
 function command(kind, args = {}) {
     if (S.online) return viewState.online.submit({ kind, round: S.round, ...args });
+    if (kind === 'augment') return chooseAugment(localSide, args.id);
     if (kind === 'buy') return buy(localSide, args.index);
     if (kind === 'reroll') return reroll(localSide);
     if (kind === 'lock') return toggleLock(localSide);
@@ -228,7 +239,7 @@ function renderCooldownHUD(u) {
         bar = $('hud-action-fill');
     hud.dataset.active = String(!!u);
     $('cdUnit').textContent = u
-        ? `${TYPES[u.t].name}${u.star > 1 ? ' ' + u.star + '★' : ''}`
+        ? `${ELEMENTS[u.element]?.glyph ?? ''}${TYPES[u.t].name}${u.star > 1 ? ' ' + u.star + '★' : ''}`
         : '행동';
     chip.classList.toggle('is-ready', !!u && cdState(u).available);
     chip.classList.toggle('is-active', !!u?.act);
@@ -243,7 +254,9 @@ function renderCooldownHUD(u) {
     chip.setAttribute('aria-label', chip.title);
     const movement = $('selectedMove');
     movement.hidden = !u || S.phase !== 'shop';
-    const description = movement.hidden ? '' : `${TYPES[u.t].name} · ${TYPES[u.t].movement}`;
+    const description = movement.hidden
+        ? ''
+        : `${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' · ' : ''}${TYPES[u.t].name} · ${TYPES[u.t].movement}`;
     if (movement.textContent !== description) movement.textContent = description;
 }
 function glyph(u, enemy = false) {
@@ -256,6 +269,7 @@ function glyph(u, enemy = false) {
 }
 function renderUI() {
     consumeDirty();
+    renderProgressionUI();
     $('endOverlay').classList.toggle('show', S.phase === 'end');
     if (S.phase === 'end') {
         $('resultTitle').textContent =
@@ -303,11 +317,12 @@ function renderUI() {
     if ($('shop').dataset.sig !== shopSig) {
         $('shop').dataset.sig = shopSig;
         $('shop').innerHTML = S.shops[localSide]
-            .map((t, i) =>
-                t
-                    ? `<button class="offer ${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${TYPES[t].cost}" data-i="${i}" ${!shop || mergePending || S.gold[localSide] < TYPES[t].cost || (pending.length >= BENCH && ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · ${TYPES[t].movement} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)}">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${glyph(t)}<span class="offername">${TYPES[t].name} <span class="offer-cd">${formatCooldown(t)}</span></span><small>HP ${TYPES[t].hp} · ${TYPES[t].atk}</small><span class="coinlabel">${TYPES[t].cost} G</span></button>`
-                    : `<button class="offer sold" disabled>판매됨</button>`,
-            )
+            .map((offer, i) => {
+                const t = offer?.t;
+                return t
+                    ? `<button class="offer ${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${TYPES[t].cost}" data-i="${i}" ${!shop || mergePending || S.gold[localSide] < TYPES[t].cost || (pending.length >= BENCH && ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${ELEMENTS[offer.element].name} 속성 ${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · ${TYPES[t].movement} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)}">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${elementBadge(offer.element)}${glyph(t)}<span class="offername">${TYPES[t].name} <span class="offer-cd">${formatCooldown(t)}</span></span><small>HP ${TYPES[t].hp} · ${TYPES[t].atk}</small><span class="coinlabel">${TYPES[t].cost} G</span></button>`
+                    : `<button class="offer sold" disabled>판매됨</button>`;
+            })
             .join('');
         for (const el of $('shop').querySelectorAll('[data-i]'))
             el.onclick = () => {
@@ -315,7 +330,9 @@ function renderUI() {
                 renderUI();
             };
     }
-    $('reroll').disabled = !shop || !!mergePending || S.gold[localSide] < 2;
+    const cost = rerollCost(localSide);
+    $('reroll').disabled = !shop || !!mergePending || S.gold[localSide] < cost;
+    $('reroll').textContent = cost ? `↻ 리롤 ${cost} G` : '↻ 리롤 무료';
     $('lock').disabled = !shop || !!mergePending;
     $('lock').classList.toggle('locked', S.lock[localSide]);
     $('lock').textContent = S.lock[localSide] ? '◆ 잠금 중' : '◇ 잠금';
@@ -326,7 +343,7 @@ function renderUI() {
         : ' ';
     const n = Math.max(BENCH, pending.length),
         benchSig = JSON.stringify([
-            pending.map((u) => [u.id, u.star]),
+            pending.map((u) => [u.id, u.star, u.element]),
             selection,
             mergePending?.eligible,
             shop,
@@ -336,7 +353,7 @@ function renderUI() {
         $('bench').innerHTML = Array.from({ length: n }, (_, i) => {
             const u = pending[i];
             return u
-                ? `<button class="slot occupied ${selection === u.id ? 'selected' : ''} ${mergePending?.eligible.includes(u.id) ? 'mergeable' : ''}" data-u="${u.id}" aria-label="${TYPES[u.t].name} ${u.star}성 · 행동 ${formatCooldown(u)}">${glyph(u)}<span class="stars">${'★'.repeat(u.star)}</span></button>`
+                ? `<button class="slot occupied ${selection === u.id ? 'selected' : ''} ${mergePending?.eligible.includes(u.id) ? 'mergeable' : ''}" data-u="${u.id}" aria-label="${ELEMENTS[u.element]?.name ?? '무'} 속성 ${TYPES[u.t].name} ${u.star}성 · 행동 ${formatCooldown(u)}">${elementBadge(u.element)}${glyph(u)}<span class="stars">${'★'.repeat(u.star)}</span></button>`
                 : `<button disabled class="slot"><span class="slotnum">${i + 1}</span></button>`;
         }).join('');
         for (const el of $('bench').querySelectorAll('[data-u]'))
@@ -352,7 +369,8 @@ function renderUI() {
                 renderUI();
             };
     }
-    $('start').disabled = !phaseShop || !!mergePending || !canInput();
+    $('start').disabled =
+        !phaseShop || !!mergePending || !!S.augmentOffers[localSide].length || !canInput();
     $('start').textContent =
         S.phase === 'battle'
             ? '자동 전투 중…'
@@ -373,7 +391,7 @@ function renderUI() {
     $('again').textContent = S.online ? '다시 대전' : '다시 시작';
     $('boardHint').textContent = msg || '장군을 지켜라';
     document.body.classList.toggle('battle-mode', S.phase !== 'shop');
-    $('bench').inert = S.phase === 'deploy' || (S.online && !shop);
+    $('bench').inert = S.phase === 'deploy' || (S.phase === 'shop' && !shop);
     $('speed').disabled = S.phase === 'deploy';
     $('helpBtn').disabled = S.phase === 'deploy';
     const candidate = get(selection);
@@ -387,7 +405,7 @@ function renderUI() {
     if (u) {
         let type = TYPES[u.t],
             canSell = shop && !mergePending && u.s === localSide && u.t !== 'k';
-        const info = `${glyph(u)}<div><strong>${type.name} · ${ART_NAMES[u.t]} ${'★'.repeat(u.star)} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${stat(u.t, u.star, 'hp')} · 공격력 ${stat(u.t, u.star, 'atk')}</div><div class="cooldowns"><span class="cd"><b style="color:#f1b456">행동</b> ${cdText(u)} / ${formatCooldown(u)}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
+        const info = `${glyph(u)}<div><strong>${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t]} ${'★'.repeat(u.star)} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${stat(u.t, u.star, 'hp')} · 공격력 ${stat(u.t, u.star, 'atk')}</div><div class="cooldowns"><span class="cd"><b style="color:#f1b456">행동</b> ${cdText(u)} / ${formatCooldown(u)}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
         if ($('inspect').innerHTML !== info) {
             $('inspect').innerHTML = info;
             if ($('sellBtn'))
@@ -511,6 +529,7 @@ $('skinBtn').onclick = () => {
 };
 function openHelp(firstRun = false) {
     if ($('help').open || S.phase === 'deploy') return;
+    if ($('augmentDialog').open) $('augmentDialog').close();
     renderMovementGuide(glyph);
     $('closeHelp').textContent = firstRun ? '배치 시작' : '확인';
     $('help').showModal();
@@ -518,7 +537,11 @@ function openHelp(firstRun = false) {
 }
 $('helpBtn').onclick = () => openHelp();
 $('closeHelp').onclick = () => $('help').close();
-$('help').addEventListener('close', () => resetClock());
+$('help').addEventListener('close', () => {
+    resetClock();
+    renderUI();
+});
+$('synergyDialog').addEventListener('close', () => renderUI());
 // Expose a small deterministic harness for regression testing. No network or persistence.
 window.__game = {
     reset: resetGame,
@@ -570,6 +593,8 @@ window.__game = {
     move,
     cdState,
     actionCooldownMs,
+    chooseAugment,
+    synergyCounts,
     artSVG,
     artPartSVG,
     artRigs: ART_RIGS,
@@ -588,6 +613,14 @@ window.__game = {
 export function initUI(resetTiming, { seed, side = 0, online = null } = {}) {
     resetClock = resetTiming;
     viewState.online = online;
+    initProgressionUI({
+        canInput,
+        choose(id) {
+            command('augment', { id });
+            renderUI();
+        },
+        exit: () => $('resetBtn').click(),
+    });
     setLocalSide(side);
     initTutorial();
     if (online) viewState.tutorialActive = false;

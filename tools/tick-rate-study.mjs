@@ -35,8 +35,9 @@ try {
     }
     function buyAndPlace(g) {
         const s = g.S;
+        if (s.augmentOffers[0].length) g.chooseAugment(0, s.augmentOffers[0][0]);
         for (let i = 0; i < 5; i++) {
-            if (s.shops[0][i] && s.gold[0] >= g.TYPES[s.shops[0][i]].cost) {
+            if (s.shops[0][i] && s.gold[0] >= g.TYPES[s.shops[0][i].t].cost) {
                 g.buy(0, i);
                 while (g.mergePending) g.chooseMerge(g.mergePending.eligible[0]);
             }
@@ -116,6 +117,8 @@ try {
         const first = {};
         for (const t of Object.keys(g.TYPES)) {
             g.reset(11);
+            g.S.augmentOffers = [[], []];
+            g.S.augments = [[], []];
             const s = g.S;
             const u = g.unit(t, 0, 1, 4, 8);
             // Read first *eligibility*, not a forced attack for pieces with no target.
@@ -127,6 +130,8 @@ try {
             first[t] = { expected: g.actionCooldownMs(u), observed: u.act?.startMs ?? s.timeMs };
         }
         g.reset(11);
+        g.S.augmentOffers = [[], []];
+        g.S.augments = [[], []];
         const s = g.S;
         const rook = g.unit('r', 0);
         const enemy = g.unit('p', 1, 1, 4, 4);
@@ -157,6 +162,10 @@ try {
                         { playerId: 'guest', commands: guest },
                     ],
                 });
+            tick(
+                [command('augment', { id: g.S.augmentOffers[0][0] })],
+                [command('augment', { id: g.S.augmentOffers[1][0] })],
+            );
             tick([command('buy', { index: 0 })], [command('buy', { index: 0 })]);
             const u = g.S.units.find((u) => u.t !== 'k' && u.s === 0);
             const w = g.S.units.find((u) => u.t !== 'k' && u.s === 1);

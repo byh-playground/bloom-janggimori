@@ -136,6 +136,23 @@ export async function verifyOnlineDuel(browser, url) {
         assert.ok(initial.every((s) => s.gold.join(',') === '10,10'));
         assert.equal(initial[0].hash, initial[1].hash);
         console.log('Online duel: initial RTC state synchronized');
+        for (const peer of [host, guest]) {
+            await peer.locator('#augmentDialog').waitFor({ state: 'visible' });
+            assert.equal(await peer.locator('#augmentChoices [data-augment]').count(), 3);
+            await peer.locator('#augmentChoices [data-augment]').first().click();
+            await peer.locator('#augmentDialog').waitFor({ state: 'hidden' });
+        }
+        await Promise.all(
+            [host, guest].map((peer) =>
+                peer.waitForFunction(() =>
+                    window.__game.state.augments.every((owned) => owned.length === 1),
+                ),
+            ),
+        );
+        const augments = await Promise.all(
+            [host, guest].map((peer) => peer.evaluate(() => window.__game.state.augments)),
+        );
+        assert.deepEqual(augments[0], augments[1]);
 
         async function deploy(peer) {
             await peer.locator('#shop button[data-i="0"]').click();
@@ -187,6 +204,7 @@ export async function verifyOnlineDuel(browser, url) {
                     );
                     return {
                         own: [own.x, own.y],
+                        element: own.element,
                         enemyId: enemy.id,
                         visible: g.visibleBoard().some((u) => u.id === enemy.id),
                         occupied: g.visibleOcc().some((u) => u?.id === enemy.id),
@@ -203,7 +221,11 @@ export async function verifyOnlineDuel(browser, url) {
                 [5, 2],
             ],
         );
-        assert.ok(secret.every((s) => !s.visible && !s.occupied && s.preview === null && s.zero));
+        assert.ok(
+            secret.every(
+                (s) => s.element && !s.visible && !s.occupied && s.preview === null && s.zero,
+            ),
+        );
 
         // A remote ID is never treated as an owned sell/merge/placement command.
         const unauthorized = await guest.evaluate(async (id) => {
