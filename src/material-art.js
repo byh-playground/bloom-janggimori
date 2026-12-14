@@ -135,10 +135,12 @@ function partSurface(plane, kind) {
                   ? 0.016 * Math.sin(y * 0.71 + Math.sin(x * 0.12))
                   : 0.004 * Math.sin(x * 0.61 + y * 0.77);
         const dome = smooth(d[i] / 20);
-        heights[i] = a * clamp(0.08 + relief[i] * (0.47 * bevel + 0.30 * dome) + ridge * 0.10 + fine, 0, 1);
+        heights[i] =
+            a * clamp(0.08 + relief[i] * (0.47 * bevel + 0.3 * dome) + ridge * 0.1 + fine, 0, 1);
         rough[i] = clamp(rough[i] + fine * 1.6 - dome * 0.06, 0.1, 1);
         // Fine texture, not noise over the line art.
-        const shading = family === 5 ? 1 : 0.87 + 0.085 * bevel + 0.065 * dome + 0.025 * ridge + fine * 0.7;
+        const shading =
+            family === 5 ? 1 : 0.87 + 0.085 * bevel + 0.065 * dome + 0.025 * ridge + fine * 0.7;
         for (let c = 0; c < 3; c++)
             data[at + c] = Math.round(clamp(data[at + c] * shading, 0, 255));
     }
@@ -167,7 +169,7 @@ function boardSurface(plane) {
                 0.35 * Math.sin(y * 1.62 + Math.sin(x * 0.027) * 2.2);
             const plank = wood ? smooth(edge / 12) : 0;
             heights[i] = wood
-                ? 0.18 + 0.57 * plank + 0.010 * grain
+                ? 0.18 + 0.57 * plank + 0.01 * grain
                 : 0.02 + 0.004 * Math.sin(x * 0.17) * Math.sin(y * 0.21);
             rough[i] = wood ? 0.6 + 0.045 * grain : 0.92;
             metal[i] = wood ? 0.025 : 0;

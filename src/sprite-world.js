@@ -426,7 +426,7 @@ export class SpriteWorld {
             device.unbindRenderTarget(post.target);
         }
         const resolveDraws = post.resolve({
-            exposure: 0.90,
+            exposure: 0.9,
             toneMapping: 'filmic',
             bloomIntensity: this.hdr ? 0.35 : 0,
             bloomThreshold: 1.12,

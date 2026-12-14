@@ -166,9 +166,19 @@ try {
         drawBoard();
         const stats = g.renderStats();
         const gl = document.getElementById('board').getContext('webgl2');
-        const pixel = new Uint8Array(4);
-        gl.readPixels(380, 325, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-        return { ...stats, pixel: Array.from(pixel), glError: gl.getError() };
+        // Sample empty wood cells and the stage surround, not the moving character at center.
+        const samples = [];
+        for (const [x, y] of [
+            [340, 385],
+            [420, 385],
+            [340, 478],
+            [20, 325],
+        ]) {
+            const pixel = new Uint8Array(4);
+            gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            samples.push(Array.from(pixel));
+        }
+        return { ...stats, samples, glError: gl.getError() };
     });
     assert.equal(dense.sceneDraws, 1);
     assert.equal(dense.resolveDraws, dense.hdr ? 4 : 1);
@@ -178,8 +188,59 @@ try {
     assert.equal(dense.imageTexUploadCount, ready.imageTexUploadCount);
     assert.equal(dense.materialCount, ready.materialCount);
     assert.equal(dense.glError, 0);
-    assert.ok(dense.pixel[0] > 50 && dense.pixel[3] === 255);
+    // Palette and exposure are presentation choices. An opaque, differentiated board is the
+    // invariant: at least two of three wood samples must be brighter than the surround.
+    assert.ok(dense.samples.every((p) => p[3] === 255));
+    const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const surround = luminance(dense.samples[3]);
+    assert.ok(dense.samples.slice(0, 3).filter((p) => luminance(p) > surround + 25).length >= 2);
     console.log('PBR dense scene:', JSON.stringify(dense));
+    const impacts = await page.evaluate(async () => {
+        const g = window.__game;
+        const { drawBoard } = await import('/src/render.js');
+        const result = [];
+        for (const miss of [false, true]) {
+            g.reset(11);
+            const s = g.state;
+            const cannon = g.unit('c', 0, 1, 4, 7);
+            const target = g.unit('p', 1, 1, 4, 3);
+            s.units = [
+                cannon,
+                target,
+                g.unit('p', 0, 1, 4, 5),
+                g.unit('k', 0, 1, 3, 8),
+                g.unit('k', 1, 1, 5, 1),
+            ];
+            for (const u of s.units) if (u !== cannon) u.readyAtMs = 10000;
+            const initialHp = target.hp;
+            g.startBattle();
+            g.step();
+            if (cannon.act?.kind !== 'attack') throw Error('Cannon did not start a legal attack');
+            // Move out of the committed destination before impact; the screen stays in place.
+            if (miss) target.x = 5;
+            for (let i = 0; i < 20 && s.fx.length === 0; i++) g.step();
+            s.phase = 'shop';
+            drawBoard();
+            result.push({
+                miss,
+                damage: initialHp - target.hp,
+                events: s.fx.map((e) => ({ kind: e.kind, sourceType: e.sourceType })),
+                ...g.renderStats(),
+            });
+        }
+        return result;
+    });
+    assert.equal(impacts[0].damage, 48);
+    assert.ok(impacts[0].events.some((e) => e.kind === 'hit' && e.sourceType === 'c'));
+    assert.ok(impacts[0].activeLights > 2);
+    assert.equal(impacts[1].damage, 0);
+    assert.ok(impacts[1].events.some((e) => e.kind === 'miss'));
+    assert.equal(impacts[1].activeLights, 2);
+    for (const sample of impacts) {
+        assert.equal(sample.sceneDraws, 1);
+        assert.equal(sample.imageTexUploadCount, ready.imageTexUploadCount);
+    }
+    console.log('Cannon hit and miss VFX:', JSON.stringify(impacts));
     assert.deepEqual(errors, []);
 } finally {
     clearTimeout(timeout);

@@ -131,7 +131,11 @@ export function paintBoardBase(ctx, cute, shop) {
         ctx.stroke();
     }
     // Widely separated, tapered knots and irregular grain break the repeated striping.
-    for (const [x, y, rx, ry] of [[185, 205, 51, 5], [560, 442, 64, 7], [258, 554, 39, 4]]) {
+    for (const [x, y, rx, ry] of [
+        [185, 205, 51, 5],
+        [560, 442, 64, 7],
+        [258, 554, 39, 4],
+    ]) {
         for (let i = 0; i < 4; i++) {
             ctx.beginPath();
             ctx.ellipse(x, y, rx + i * 9, ry + i * 2.8, -0.035, 0, Math.PI * 2);
