@@ -41,7 +41,8 @@ const SCENES = [
         deploy: false,
     },
 ];
-const sceneDurationMs = 3000;
+// Leave time for the new first-action charge and the actual battle to be seen.
+const sceneDurationMs = 4000;
 let current = -1;
 let sceneTimeMs = 0;
 let previousMs = 0;

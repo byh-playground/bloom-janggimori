@@ -169,7 +169,7 @@ cv.addEventListener('pointerdown', (e) => {
     }
     if (S.phase === 'shop' && u?.s === 0 && u.x === null && !target && q) {
         if (place(u, q.x, q.y)) {
-            say(`${TYPES[u.t].name} 배치 완료 · 예상 첫 행동 표시`);
+            say(`${TYPES[u.t].name} 배치 완료 · 게이지가 찰 때까지 행동 불가`);
             select(u.id);
         } else
             say(
@@ -184,6 +184,7 @@ cv.addEventListener('pointerdown', (e) => {
 });
 function cdText(u) {
     const v = cdState(u);
+    if (u.x === null) return '배치 후 충전';
     return v.available
         ? '준비 완료'
         : u.act && v.ready
@@ -205,7 +206,7 @@ function renderCooldownHUD(u) {
     label.textContent = u
         ? `${u.act ? actionLabel(u.act.kind) + ' 중' : '행동 게이지'} · ${formatCooldown(u)}`
         : '행동 게이지';
-    value.textContent = u ? cdText(u) : '가득 차면 공격 또는 이동';
+    value.textContent = u ? cdText(u) : '가득 차면 공격·이동·반격';
     bar.style.width = (u ? 100 * cdState(u).progress : 100) + '%';
     chip.title = u
         ? `${value.textContent} · 공격·이동 공용 / ${formatCooldown(u)}`
@@ -422,7 +423,7 @@ function stopDrag(e, cancel = false) {
     ) {
         const q = pointAt(e);
         if (q && place(u, q.x, q.y)) {
-            say(`${TYPES[u.t].name} 배치 완료 · 예상 첫 행동 표시`);
+            say(`${TYPES[u.t].name} 배치 완료 · 게이지가 찰 때까지 행동 불가`);
             select(u.id);
         } else say('아군 진영의 배치 가능한 빈자리를 선택하세요.');
     }

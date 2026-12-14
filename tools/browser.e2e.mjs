@@ -83,6 +83,18 @@ try {
             occupied: g.visibleOcc().filter((u) => hidden.includes(u)).length,
         };
     });
+    const initialCharge = await page.evaluate(() => {
+        const g = window.__game;
+        const units = g.state.units.filter((u) => !u.dead && u.x !== null);
+        return units.map((u) => ({
+            type: u.t,
+            side: u.s,
+            ...g.cdState(u),
+        }));
+    });
+    assert.equal(initialCharge.filter((u) => u.type === 'k').length, 2);
+    assert.ok(initialCharge.every((u) => u.progress === 0 && !u.ready));
+    assert.ok(initialCharge.every((u) => u.remainingMs === u.durationMs));
     assert.ok(secret.hidden > 0);
     assert.equal(secret.visible, 0);
     assert.equal(secret.occupied, 0);
@@ -125,9 +137,11 @@ try {
         return {
             tick: g.state.tick,
             visible: g.visibleBoard().filter((u) => u.s === 1 && u.deployedRound === 1).length,
+            chargeZero: g.visibleBoard().every((u) => g.cdState(u).progress === 0),
         };
     });
     assert.equal(deploying.tick, 0);
+    assert.equal(deploying.chargeZero, true);
     assert.equal(deploying.visible, secret.hidden);
     assert.equal(await page.locator('#start').isDisabled(), true);
     await page.waitForFunction(() => window.__game.state.phase === 'battle');
@@ -151,6 +165,69 @@ try {
     assert.equal(live.imageTexUploadCount, ready.imageTexUploadCount);
     assert.equal(live.materialCount, ready.materialCount);
     assert.equal(live.sceneDraws, 1);
+    const charges = await page.evaluate(() => {
+        const g = window.__game;
+        g.reset(11);
+        let s = g.state;
+        const rook = g.unit('r', 0);
+        const enemy = g.unit('p', 1, 1, 4, 4);
+        enemy.readyAtMs = 0;
+        s.units = [g.king(0), g.king(1), rook, enemy];
+        if (!g.place(rook, 4, 5)) throw Error('New rook placement blocked');
+        const before = g.cdState(rook);
+        g.startBattle();
+        for (let i = 0; i < 8; i++) g.step();
+        const exposed = { hp: rook.hp, act: rook.act, progress: g.cdState(rook).progress };
+        while (s.timeMs < 1750) g.step();
+        const beforeReady = !rook.act && !g.canStart(rook);
+        g.step();
+        const firstActionMs = rook.act?.startMs;
+
+        g.reset(11);
+        s = g.state;
+        const survivor = g.unit('r', 0, 1, 0, 8);
+        const bench = g.unit('h', 0);
+        survivor.readyAtMs = 10500;
+        s.units = [g.king(0), g.king(1), survivor, bench];
+        g.startBattle();
+        while (s.phase === 'battle') g.step();
+        const benchCharge = g.cdState(bench);
+        const survivingCharge = g.cdState(survivor);
+        const survivorReadyAtMs = survivor.readyAtMs;
+        if (!g.place(bench, 0, 9)) throw Error('Next round placement blocked');
+        const reinforcementCharge = g.cdState(bench);
+        const aiCharges = g.visibleBoard().filter((u) => u.s === 1);
+        const secretCharges = s.units.filter(
+            (u) => u.s === 1 && u.deployedRound === s.round && !u.dead && u.x !== null,
+        );
+        return {
+            before,
+            exposed,
+            beforeReady,
+            firstActionMs,
+            benchCharge,
+            survivingCharge,
+            survivorReadyAtMs,
+            reinforcementCharge,
+            aiGeneralSurvived: aiCharges.some((u) => u.t === 'k'),
+            aiReinforcements: secretCharges.length,
+            aiChargeZero: secretCharges.every((u) => g.cdState(u).progress === 0),
+        };
+    });
+    console.log('Initial action charge scenarios:', JSON.stringify(charges));
+    assert.equal(charges.before.progress, 0);
+    assert.ok(charges.exposed.hp < 155 && !charges.exposed.act);
+    assert.ok(charges.exposed.progress > 0 && charges.exposed.progress < 1);
+    assert.equal(charges.beforeReady, true);
+    assert.equal(charges.firstActionMs, 1800);
+    assert.equal(charges.benchCharge.progress, 0);
+    assert.equal(charges.survivorReadyAtMs, 10500);
+    assert.equal(charges.survivingCharge.remainingMs, 500);
+    assert.equal(charges.reinforcementCharge.progress, 0);
+    assert.equal(charges.reinforcementCharge.remainingMs, 1000);
+    assert.equal(charges.aiGeneralSurvived, true);
+    assert.ok(charges.aiReinforcements > 0 && charges.aiChargeZero);
+
     const results = await page.evaluate(() => {
         const g = window.__game,
             results = [];
@@ -196,14 +273,15 @@ try {
         return results;
     });
     console.log('Deterministic match outcomes', JSON.stringify(results));
+    // First-charge rule: baseline observed on candidate 92b5bc3 after acceptance checks.
     assert.deepEqual(
         results.map(({ seed, round, winner, ticks }) => [seed, round, winner, ticks]),
         [
-            [11, 14, 1, 2771],
-            [22, 7, 0, 1288],
-            [33, 9, 1, 1695],
-            [44, 6, 1, 1192],
-            [55, 6, 1, 1187],
+            [11, 6, 1, 1042],
+            [22, 7, 0, 1326],
+            [33, 10, 1, 1926],
+            [44, 5, 1, 986],
+            [55, 15, 0, 2857],
         ],
     );
     assert.ok(results.every((r) => r.phase === 'end'));
@@ -280,7 +358,7 @@ try {
             for (const u of s.units) if (u !== cannon) u.readyAtMs = 10000;
             const initialHp = target.hp;
             g.startBattle();
-            g.step();
+            while (s.timeMs < g.actionCooldownMs(cannon)) g.step();
             if (cannon.act?.kind !== 'attack') throw Error('Cannon did not start a legal attack');
             // Move out of the committed destination before impact; the screen stays in place.
             if (miss) target.x = 5;
