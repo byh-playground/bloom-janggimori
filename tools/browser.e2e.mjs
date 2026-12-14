@@ -654,6 +654,9 @@ try {
     await page.reload();
     await page.waitForFunction(() => window.__game?.renderStats().frame > 0);
     assert.equal(await readProbe(), 'latest');
+    await page.locator('#augmentDialog').waitFor({ state: 'visible' });
+    await page.locator('#augmentChoices [data-augment]').first().click();
+    await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
     await page.locator('#resetBtn').click();
     await page.waitForURL(url);
     await page.locator('#menuStart').click();
