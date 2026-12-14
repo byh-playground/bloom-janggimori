@@ -95,7 +95,8 @@ try {
     assert.equal(initialCharge.filter((u) => u.type === 'k').length, 2);
     assert.ok(initialCharge.every((u) => u.progress === 0 && !u.ready));
     assert.ok(initialCharge.every((u) => u.remainingMs === u.durationMs));
-    assert.equal(await page.locator('#hud-action-fill').evaluate((el) => el.style.width), '0%');
+    const emptyHudWidth = await page.locator('#hud-action-fill').evaluate((el) => el.style.width);
+    assert.equal(emptyHudWidth, '0%');
     assert.ok(secret.hidden > 0);
     assert.equal(secret.visible, 0);
     assert.equal(secret.occupied, 0);
@@ -208,9 +209,8 @@ try {
         const aiChargeZero = secretCharges.every((u) => g.cdState(u).progress === 0);
         g.startBattle();
         const survivorsPreserved = preserved.every((u, i) => u.readyAtMs === deadlines[i]);
-        const newChargeZero = g.visibleBoard().every(
-            (u) => u.deployedRound !== s.round || g.cdState(u).progress === 0,
-        );
+        const newcomers = g.visibleBoard().filter((u) => u.deployedRound === s.round);
+        const newChargeZero = newcomers.every((u) => g.cdState(u).progress === 0);
         return {
             allInitiallyEmpty,
             noPrematureAction,
