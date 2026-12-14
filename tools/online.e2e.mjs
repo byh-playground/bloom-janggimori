@@ -299,16 +299,21 @@ export async function verifyOnlineDuel(browser, url) {
     } catch (error) {
         for (const peer of [host, guest].filter(Boolean)) {
             try {
-                console.error('Online duel diagnostic:', JSON.stringify(await peer.evaluate(() => ({
-                    state: window.__game?.state,
-                    room: window.__testPeer?.room.state,
-                    session: window.__testPeer?.session.status,
-                    failure: window.__testPeer?.session.failure,
-                    metrics: window.__testPeer?.session.metrics,
-                    message: document.getElementById('connectionMessage')?.textContent,
-                    frame: window.__game?.renderStats().frame,
-                    visible: !document.hidden,
-                }))));
+                console.error(
+                    'Online duel diagnostic:',
+                    JSON.stringify(
+                        await peer.evaluate(() => ({
+                            state: window.__game?.state,
+                            room: window.__testPeer?.room.state,
+                            session: window.__testPeer?.session.status,
+                            failure: window.__testPeer?.session.failure,
+                            metrics: window.__testPeer?.session.metrics,
+                            message: document.getElementById('connectionMessage')?.textContent,
+                            frame: window.__game?.renderStats().frame,
+                            visible: !document.hidden,
+                        })),
+                    ),
+                );
             } catch (diagnosticError) {
                 console.error('Online duel diagnostic unavailable:', diagnosticError.message);
             }
