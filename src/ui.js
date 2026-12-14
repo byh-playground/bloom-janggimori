@@ -81,6 +81,7 @@ import {
 } from './render.js';
 import { $, viewState, deploymentDurationMs } from './view-state.js';
 import { renderTutorial, initTutorial } from './tutorial.js';
+import { renderMovementGuide } from './movement-guide.js';
 let resetClock;
 function resetGame(seed = Date.now() >>> 0) {
     reset(seed);
@@ -210,6 +211,9 @@ function renderCooldownHUD(u) {
         ? `${value.textContent} · 공격·이동 공용 / ${formatCooldown(u)}`
         : '공격 또는 이동 중 한 수 · 기물별 행동 쿨타임';
     chip.setAttribute('aria-label', chip.title);
+    const movement = $('selectedMove');
+    movement.hidden = !u || S.phase !== 'shop';
+    movement.textContent = u ? `${TYPES[u.t].name} · ${TYPES[u.t].movement}` : '';
 }
 function glyph(u, enemy = false) {
     const t = u.t || u,
@@ -267,7 +271,7 @@ function renderUI() {
         $('shop').innerHTML = S.shops[0]
             .map((t, i) =>
                 t
-                    ? `<button class="offer ${ownUnits(0).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${TYPES[t].cost}" data-i="${i}" ${!shop || mergePending || S.gold[0] < TYPES[t].cost || (pending.length >= BENCH && ownUnits(0).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)}">${ownUnits(0).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(0).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${glyph(t)}<span class="offername">${TYPES[t].name} <span class="offer-cd">${formatCooldown(t)}</span></span><small>HP ${TYPES[t].hp} · ${TYPES[t].atk}</small><span class="coinlabel">${TYPES[t].cost} G</span></button>`
+                    ? `<button class="offer ${ownUnits(0).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${TYPES[t].cost}" data-i="${i}" ${!shop || mergePending || S.gold[0] < TYPES[t].cost || (pending.length >= BENCH && ownUnits(0).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · ${TYPES[t].movement} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)}">${ownUnits(0).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(0).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${glyph(t)}<span class="offername">${TYPES[t].name} <span class="offer-cd">${formatCooldown(t)}</span></span><small>HP ${TYPES[t].hp} · ${TYPES[t].atk}</small><span class="coinlabel">${TYPES[t].cost} G</span></button>`
                     : `<button class="offer sold" disabled>판매됨</button>`,
             )
             .join('');
@@ -328,6 +332,7 @@ function renderUI() {
     document.body.classList.toggle('battle-mode', S.phase !== 'shop');
     $('bench').inert = S.phase === 'deploy';
     $('speed').disabled = S.phase === 'deploy';
+    $('helpBtn').disabled = S.phase === 'deploy';
     const candidate = get(selection);
     const picked = isVisible(candidate) ? candidate : null;
     renderTutorial();
@@ -339,7 +344,7 @@ function renderUI() {
     if (u) {
         let type = TYPES[u.t],
             canSell = shop && !mergePending && u.s === 0 && u.t !== 'k';
-        const info = `${glyph(u, u.s === 1)}<div><strong>${type.name} · ${ART_NAMES[u.t]} ${'★'.repeat(u.star)} · ${u.s ? '한' : '초'}</strong><div class="details">${type.role}<br>체력 ${u.hp}/${stat(u.t, u.star, 'hp')} · 공격력 ${stat(u.t, u.star, 'atk')}</div><div class="cooldowns"><span class="cd"><b style="color:#f1b456">행동</b> ${cdText(u)} / ${formatCooldown(u)}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
+        const info = `${glyph(u, u.s === 1)}<div><strong>${type.name} · ${ART_NAMES[u.t]} ${'★'.repeat(u.star)} · ${u.s ? '한' : '초'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${stat(u.t, u.star, 'hp')} · 공격력 ${stat(u.t, u.star, 'atk')}</div><div class="cooldowns"><span class="cd"><b style="color:#f1b456">행동</b> ${cdText(u)} / ${formatCooldown(u)}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
         if ($('inspect').innerHTML !== info) {
             $('inspect').innerHTML = info;
             if ($('sellBtn'))
@@ -463,8 +468,16 @@ $('skinBtn').onclick = () => {
     setSkin({ cute: 'classic', classic: 'symbol', symbol: 'cute' }[skinMode]);
     renderUI();
 };
-$('helpBtn').onclick = () => $('help').classList.add('show');
-$('closeHelp').onclick = () => $('help').classList.remove('show');
+function openHelp(firstRun = false) {
+    if ($('help').open || S.phase === 'deploy') return;
+    renderMovementGuide(glyph);
+    $('closeHelp').textContent = firstRun ? '배치 시작' : '확인';
+    $('help').showModal();
+    resetClock();
+}
+$('helpBtn').onclick = () => openHelp();
+$('closeHelp').onclick = () => $('help').close();
+$('help').addEventListener('close', () => resetClock());
 // Expose a small deterministic harness for regression testing. No network or persistence.
 window.__game = {
     reset: resetGame,
@@ -534,5 +547,6 @@ export function initUI(resetTiming) {
     resetGame();
     setSkin(skinMode);
     renderUI();
+    if (viewState.tutorialActive) openHelp(true);
 }
 export { renderUI };

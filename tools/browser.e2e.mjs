@@ -45,6 +45,25 @@ try {
     await page.waitForURL('**/?tutorial=1');
     await page.waitForFunction(() => window.__game?.state?.phase === 'shop');
     await page.waitForFunction(() => window.__game.renderStats().frame > 0);
+    await page.locator('#help').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('.movement-card').count(), 6);
+    const guide = await page.evaluate(() =>
+        Object.fromEntries(
+            [...document.querySelectorAll('.movement-card')].map((card) => [
+                card.dataset.type,
+                card.querySelectorAll('[data-move]').length,
+            ]),
+        ),
+    );
+    assert.deepEqual(guide, { p: 3, h: 8, e: 8, r: 12, c: 3, g: 8 });
+    assert.equal(await page.locator('[data-type="c"] .guide-screen').count(), 1);
+    assert.equal(await page.locator('[data-type="c"] .guide-attack').count(), 1);
+    assert.equal(
+        await page.locator('#help').evaluate((el) => el.scrollHeight <= el.clientHeight),
+        true,
+    );
+    await page.locator('#closeHelp').click();
+    await page.locator('#help').waitFor({ state: 'hidden' });
     const ready = await page.evaluate(() => window.__game.renderStats());
     assert.equal(ready.backend, 'webgl2-pbr-sprites');
     assert.equal(ready.sceneDraws, 1);
@@ -69,6 +88,16 @@ try {
     assert.equal(secret.occupied, 0);
     assert.match(await page.locator('#boardHint').textContent(), /1\/5/);
     await page.locator('#shop button[data-i]').first().click();
+    await page.locator('#selectedMove').waitFor({ state: 'visible' });
+    const selectedMovement = await page.evaluate(() => {
+        const g = window.__game;
+        return g.types[g.state.units.find((u) => u.id === g.selected).t].movement;
+    });
+    assert.ok((await page.locator('#selectedMove').textContent()).includes(selectedMovement));
+    const beforeGuide = await page.evaluate(() => JSON.stringify(window.__game.state));
+    await page.locator('#helpBtn').click();
+    await page.locator('#closeHelp').click();
+    assert.equal(await page.evaluate(() => JSON.stringify(window.__game.state)), beforeGuide);
     const board = await page.locator('#board').boundingBox();
     // Center of a free point in the player's first rank: projected (380, 364).
     await page.mouse.click(

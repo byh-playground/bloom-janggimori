@@ -513,36 +513,177 @@ canvas {
     position: fixed;
     inset: 0;
     z-index: 5;
-    background: #0b1419bd;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 18px;
-}
-.help.show {
-    display: flex;
-}
-.help article {
+    margin: auto;
+    width: min(700px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+    overflow: auto;
+    color: var(--ink);
     background: #223230;
     border: 1px solid #52645e;
     border-radius: 15px;
-    max-width: 540px;
-    width: 100%;
-    padding: 20px;
-    max-height: 90vh;
-    overflow: auto;
+}
+.help::backdrop {
+    background: #0b1419bd;
+}
+.guide-content {
+    padding: 14px;
 }
 .help h2 {
-    margin: 0 0 10px;
+    margin: 0 0 6px;
     font-size: 19px;
 }
 .help p {
-    font-size: 13px;
-    line-height: 1.65;
+    font-size: 12px;
+    line-height: 1.5;
     color: #c0cec7;
 }
 .help button {
     width: 100%;
+}
+.guide-intro {
+    margin: 0 0 10px;
+}
+.guide-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 12px;
+    margin-bottom: 10px;
+    font-size: 10px;
+    color: #e0e9de;
+}
+.guide-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.guide-legend i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+}
+.legend-origin {
+    background: #527fa4;
+}
+.legend-destination {
+    background: #87e5af;
+}
+.guide-legend .legend-screen {
+    background: #f0c16c;
+    border-radius: 1px;
+}
+.legend-attack {
+    background: #fa8f80;
+}
+.movement-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+.movement-card {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    align-items: center;
+    gap: 3px 5px;
+    padding: 6px;
+    min-width: 0;
+    border: 1px solid #455b51;
+    border-radius: 9px;
+    background: #182a27;
+}
+.movement-heading {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 13px;
+    color: #f2cc79;
+}
+.movement-heading .art-token,
+.movement-heading .token {
+    width: 25px;
+    height: 25px;
+    font-size: 16px;
+}
+.movement-card p {
+    margin: 0;
+    font-size: 11px;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+.movement-diagram {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+}
+.guide-background {
+    fill: #203b34;
+}
+.guide-grid {
+    stroke: #638476;
+    stroke-width: 0.9;
+}
+.guide-origin {
+    fill: #527fa4;
+    stroke: #c2e3ff;
+    stroke-width: 1;
+}
+.guide-destination {
+    fill: #87e5af;
+    stroke: #203b34;
+    stroke-width: 0.7;
+}
+.guide-attack {
+    fill: #fa8f80;
+    stroke: #ffe3d8;
+    stroke-width: 0.8;
+}
+.guide-screen {
+    fill: #f0c16c;
+    stroke: #fff1b9;
+}
+.guide-path {
+    fill: none;
+    stroke: #d3edbc;
+    stroke-width: 1.5;
+    stroke-dasharray: 3 2;
+    stroke-linecap: round;
+}
+.guide-letter {
+    fill: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+.guide-summary {
+    margin: 10px 0;
+}
+.selected-move {
+    color: #d2e5da;
+    font-size: 10px;
+    line-height: 1.35;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+@media (min-width: 660px) {
+    .movement-cards {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+@media (max-width: 360px) {
+    .guide-content {
+        padding: 10px;
+    }
+    .movement-card {
+        grid-template-columns: 56px minmax(0, 1fr);
+        gap: 3px;
+        padding: 4px;
+    }
 }
 .merge-msg {
     background: #473a24;

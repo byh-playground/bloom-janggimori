@@ -25,7 +25,7 @@ const session = {
 const showcase = new URLSearchParams(location.search).has('showcase');
 const loop = createLoop({
     session,
-    canAdvance: () => S.phase === 'battle' && !document.hidden,
+    canAdvance: () => S.phase === 'battle' && !document.hidden && !document.getElementById('help').open,
     render({ alpha, frameTimeMs }) {
         const nowMs = performance.now();
         if (showcase) updateShowcase(nowMs);

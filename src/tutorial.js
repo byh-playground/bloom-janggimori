@@ -47,7 +47,7 @@ export function renderTutorial() {
         label = '3/5 전투 시작! 상대의 신규 배치는 아직 보이지 않아요.';
     } else if (own.length) {
         target = 'board';
-        label = '2/5 대기석 기물을 선택해 빛나는 내 진영에 놓으세요.';
+        label = '2/5 이동 규칙을 확인하고 빛나는 내 진영에 놓으세요.';
     } else {
         target = 'shop';
         label = '1/5 상점에서 원하는 기물을 구매하세요.';

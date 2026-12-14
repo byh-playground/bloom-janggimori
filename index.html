@@ -36,13 +36,13 @@
                                 letter-spacing: 0;
                                 font-weight: 600;
                             "
-                            >v0.1.2</span
+                            >v0.1.3</span
                         >
                     </div>
                 </div>
                 <div class="head-actions">
                     <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button
-                    ><button class="small" id="helpBtn">규칙</button
+                    ><button class="small" id="helpBtn" aria-haspopup="dialog">기물·규칙</button
                     ><button class="small" id="resetBtn">메인</button>
                 </div>
             </header>
@@ -116,6 +116,7 @@
                                 >
                             </div>
                             <div class="cd-track"><i class="cd-fill" id="hud-action-fill"></i></div>
+                            <span class="selected-move" id="selectedMove" hidden></span>
                         </div>
                     </div>
                     <div class="boardhint">
@@ -160,29 +161,24 @@
             </main>
         </div>
         <div class="drag-ghost" id="dragGhost"></div>
-        <div class="help" id="help">
-            <article>
-                <h2>게임 규칙</h2>
-                <p><b>목표</b> · 아군 장군을 지키고 상대 장군을 처치하세요.</p>
-                <p>
-                    <b>배치</b> · 상점에서 구매하고 아군 진영에 놓으세요. 사는 궁성에만 배치할 수
-                    있습니다. 상대 신규 배치는 비공개입니다.
+        <dialog class="help" id="help" aria-labelledby="helpTitle">
+            <div class="guide-content">
+                <h2 id="helpTitle">기물 이동 한눈에 보기</h2>
+                <p class="guide-intro">아래쪽이 내 진영이에요. 게이지가 차면 자동으로 움직입니다.</p>
+                <div class="guide-legend">
+                    <span><i class="legend-origin"></i> 내 기물</span>
+                    <span><i class="legend-destination"></i> 이동 가능</span>
+                    <span><i class="legend-screen"></i> 포 발판</span>
+                    <span><i class="legend-attack"></i> 공격 가능</span>
+                </div>
+                <div class="movement-cards" id="movementCards"></div>
+                <p class="guide-summary">
+                    <b>목표</b> 상대 장군 처치 · <b>배치</b> 구매 후 내 진영에 놓기 · <b>성장</b> 같은
+                    기물 3개 합성 · <b>전투</b> 10초씩 자동 진행, 생존 기물 유지
                 </p>
-                <p>
-                    <b>전투</b> · 양쪽 병력이 안착하면 10초간 자동으로 싸웁니다. 게이지가 차면
-                    공격·이동·반격합니다.
-                </p>
-                <p>
-                    <b>성장</b> · 같은 기물·등급 3개는 합성됩니다. 생존 기물의 위치와 체력은 다음
-                    라운드에도 유지됩니다.
-                </p>
-                <p>
-                    기물의 이동과 역할은 기물 정보에서 확인하세요. 튜토리얼은 메인 화면에서 다시
-                    시작할 수 있습니다.
-                </p>
-                <button id="closeHelp" class="primary">확인</button>
-            </article>
-        </div>
+                <button id="closeHelp" class="primary" autofocus>확인</button>
+            </div>
+        </dialog>
         <script type="module" src="src/entry.js"></script>
     </body>
 </html>
