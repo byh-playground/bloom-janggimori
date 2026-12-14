@@ -8,6 +8,9 @@ import {
     BENCH,
     TYPES,
     stat,
+    unitStat,
+    raidSpec,
+    bossFor,
     selection,
     mergePending,
     msg,
@@ -263,6 +266,8 @@ function renderCooldownHUD(u) {
     movement.title = description;
 }
 function glyph(u, enemy = false) {
+    if (Object.hasOwn(TYPES, u.t || u) && (u.t || u) !== 'k' && TYPES[u.t || u].cost === 0)
+        return `<span class="token enemy">${TYPES[u.t || u].glyph}</span>`;
     const t = u.t || u,
         s = enemy || (typeof u !== 'string' && viewTeam(u.s) === 1) ? 1 : 0;
     if (skinMode === 'classic')
@@ -284,7 +289,8 @@ function renderUI() {
     const shop = canEditInputs();
     $('gold').textContent = `${S.gold[localSide]} G`;
     $('income').textContent = `+${income(localSide)} G`;
-    $('roundLabel').textContent = `ROUND ${S.round}`;
+    const raid = raidSpec(S.round);
+    $('roundLabel').textContent = `ROUND ${S.round}${raid ? ' · PvE' : ''}`;
     $('clock').textContent =
         S.phase === 'battle'
             ? (Math.max(0, ROUND_MS - S.elapsedMs) / 1000).toFixed(1) + '초'
@@ -297,12 +303,14 @@ function renderUI() {
         (S.phase === 'battle' ? 100 * (1 - S.elapsedMs / ROUND_MS) : S.phase === 'end' ? 0 : 100) +
         '%';
     for (let s = 0; s < 2; s++) {
-        let k = king(s === 0 ? localSide : 1 - localSide);
-        $('hp' + s).textContent = `${k.hp}/${stat('k', 1, 'hp')}`;
-        $('hpbar' + s).style.width = (100 * k.hp) / stat('k', 1, 'hp') + '%';
+        const k = s === 1 && raid ? bossFor(localSide) : king(s === 0 ? localSide : 1 - localSide);
+        const max = k ? unitStat(k, 'hp') : raid.hp;
+        const hp = k ? k.hp : max;
+        $('hp' + s).textContent = `${hp}/${max}`;
+        $('hpbar' + s).style.width = (100 * hp) / max + '%';
     }
     $('myTeam').textContent = S.online ? '나' : '초 · 나';
-    $('enemyTeam').textContent = S.online ? '상대' : '한 · AI';
+    $('enemyTeam').textContent = raid ? TYPES[raid.type].name : S.online ? '상대' : '한 · AI';
     const pending = ownUnits(localSide).filter((u) => u.x === null);
     $('shopStatus').textContent = shop ? '구매 → 대기석 → 배치' : '전투 중';
     const shopSig = JSON.stringify([
@@ -412,7 +420,7 @@ function renderUI() {
     if (u) {
         let type = TYPES[u.t],
             canSell = shop && !mergePending && u.s === localSide && u.t !== 'k';
-        const info = `${glyph(u)}<div><strong>${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t]} ${'★'.repeat(u.star)} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${stat(u.t, u.star, 'hp')} · 공격력 ${stat(u.t, u.star, 'atk')}${describeAbility(u) ? '<br>' + describeAbility(u) : ''}</div><div class="cooldowns"><span class="cd"><b style="color:#f1b456">행동</b> ${cdText(u)} / ${formatCooldown(u)}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
+        const info = `${glyph(u)}<div><strong>${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')}${describeAbility(u) ? '<br>' + describeAbility(u) : ''}</div><div class="cooldowns"><span class="cd"><b style="color:#f1b456">행동</b> ${cdText(u)} / ${formatCooldown(u)}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
         if ($('inspect').innerHTML !== info) {
             $('inspect').innerHTML = info;
             if ($('sellBtn'))

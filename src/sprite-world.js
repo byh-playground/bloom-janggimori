@@ -93,7 +93,7 @@ export class SpriteWorld {
             materialCapacity: MATERIAL_CAPACITY,
             lightingProfile: 'sprite',
             maxLights: MAX_IMPACT_LIGHTS + 2,
-            atlas: { width: ATLAS_SIZE, height: ATLAS_SIZE, colorLayers: 1, dataLayers: 2 },
+            atlas: { width: ATLAS_SIZE, height: ATLAS_SIZE, colorLayers: 2, dataLayers: 3 },
         });
         this.hdr = device.halfFloatRenderTargetsSupported;
         this.post = new PostProcess2D(device, {
@@ -162,6 +162,27 @@ export class SpriteWorld {
         };
         this.sprites.set(key, sprite);
         return sprite;
+    }
+    registerAtlas(canvas, frames) {
+        const plane = rasterPlane(canvas, false);
+        const textures = authorSurface(plane, 'part');
+        const material = this.renderer.createMaterial({
+            textures,
+            factors: { emissiveColor: [1, 0.85, 0.63], emissiveIntensity: 1 },
+        });
+        this.mapCount++;
+        for (const part of frames) {
+            const key = 'boss:' + part.name;
+            const [x, y, w, h] = part.frame;
+            if (this.sprites.has(key) || !part.frame.every(Number.isInteger) ||
+                x < 0 || y < 0 || w <= 0 || h <= 0 ||
+                x + w > plane.width || y + h > plane.height)
+                throw new Error('Invalid boss atlas frame ' + key);
+            this.sprites.set(key, {
+                material, frame: part.frame,
+                x: -part.pivot[0], y: -part.pivot[1], width: w, height: h,
+            });
+        }
     }
     alias(key, sprite) {
         this.sprites.set(key, sprite);
@@ -348,6 +369,7 @@ export class SpriteWorld {
         m[4] = x + a * sprite.x + c * sprite.y;
         m[5] = y + b * sprite.x + d * sprite.y;
         record.material = sprite.material;
+        record.frame = sprite.frame ?? null;
         record.opacity = opacity;
         record.emissiveIntensity = emission;
         this.instances.push(record);

@@ -54,6 +54,7 @@ function loadScene(index) {
     const scene = SCENES[index];
     reset(scene.seed);
     chooseAugment(0, S.augmentOffers[0][0]);
+    S.round = 4; // The menu showcases PvP; actual matches begin with PvE.
     S.units = S.units.filter((u) => u.t === 'k');
     viewState.deployment = null;
     for (const [i, [type, side, star, x, y]] of scene.units.entries()) {

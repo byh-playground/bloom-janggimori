@@ -3,6 +3,9 @@ import { viewProj as proj } from './board-art.js';
 
 // Pure presentation sampling. Attack/HP/cooldown/positions remain the model's responsibility.
 const STYLES = {
+    bt: { color: 'jade', kind: 'shock', power: 1.5, sparks: 16 },
+    bb: { color: 'gold', kind: 'charge', power: 1.55, sparks: 14 },
+    bg: { color: 'flame', kind: 'shock', power: 1.6, sparks: 15 },
     p: { color: 'gold', kind: 'thrust', power: 0.88, sparks: 7 },
     g: { color: 'azure', kind: 'slash', power: 0.85, sparks: 8 },
     h: { color: 'azure', kind: 'charge', power: 1.1, sparks: 10 },
@@ -51,7 +54,7 @@ export function drawAttackMotion(world, u, pos, timeMs) {
     const p = proj(pos.x, pos.y),
         angle = poseAngle(a),
         swing = Math.sin(phase * Math.PI);
-    const attacking = a.kind === 'attack' || a.kind.startsWith('counter');
+    const attacking = a.kind === 'attack' || a.kind === 'raidStrike' || a.kind.startsWith('counter');
     const move = a.kind === 'move' || a.kind === 'return';
     if (attacking) {
         const dx = Math.cos(angle),
