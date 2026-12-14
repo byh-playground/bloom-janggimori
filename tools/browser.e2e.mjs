@@ -36,6 +36,10 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
+    await page.locator('#mainMenu').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#showcaseHost iframe').count(), 1);
+    await page.locator('#menuStart').click();
+    await page.waitForURL('**/?tutorial=1');
     await page.waitForFunction(() => window.__game?.state?.phase === 'shop');
     await page.waitForFunction(() => window.__game.renderStats().frame > 0);
     const ready = await page.evaluate(() => window.__game.renderStats());
@@ -48,6 +52,19 @@ try {
     assert.equal(ready.instanceBytes, ready.worldInstances * 56);
     assert.ok(ready.imageTexUploadCount > 0);
     await page.evaluate(() => window.__game.reset(11));
+    const secret = await page.evaluate(() => {
+        const g = window.__game;
+        const hidden = g.state.units.filter((u) => u.s === 1 && u.deployedRound === 1 && !u.dead);
+        return {
+            hidden: hidden.length,
+            visible: g.visibleBoard().filter((u) => hidden.includes(u)).length,
+            occupied: g.visibleOcc().filter((u) => hidden.includes(u)).length,
+        };
+    });
+    assert.ok(secret.hidden > 0);
+    assert.equal(secret.visible, 0);
+    assert.equal(secret.occupied, 0);
+    assert.match(await page.locator('#boardHint').textContent(), /1\/5/);
     await page.locator('#shop button[data-i]').first().click();
     const board = await page.locator('#board').boundingBox();
     // Center of a free point in the player's first rank: projected (380, 364).
@@ -70,12 +87,26 @@ try {
     await page.locator('#speed').click();
     await page.locator('#speed').click();
     await page.locator('#start').click();
+    await page.waitForFunction(() => window.__game.state.phase === 'deploy');
+    const deploying = await page.evaluate(() => {
+        const g = window.__game;
+        return {
+            tick: g.state.tick,
+            visible: g.visibleBoard().filter((u) => u.s === 1 && u.deployedRound === 1).length,
+        };
+    });
+    assert.equal(deploying.tick, 0);
+    assert.equal(deploying.visible, secret.hidden);
+    assert.equal(await page.locator('#start').isDisabled(), true);
+    await page.waitForFunction(() => window.__game.state.phase === 'battle');
     await page.waitForFunction(
         () => window.__game.state.phase !== 'battle',
         {},
         { timeout: 15000 },
     );
     assert.ok(await page.evaluate(() => window.__game.state.tick > 0));
+    await page.locator('#tutorialExit').click();
+    assert.equal(await page.evaluate(() => localStorage.getItem('janggimori.tutorial.completed')), '1');
     assert.equal(
         await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight),
         true,

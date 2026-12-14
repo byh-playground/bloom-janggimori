@@ -16,7 +16,10 @@ import {
     toggleLock,
     reset,
     startBattle,
-    allBoard,
+    beginDeployment,
+    visibleBoard,
+    visibleOcc,
+    isVisible,
     ownUnits,
     get,
     king,
@@ -76,19 +79,35 @@ import {
     clearPreview,
     renderStats,
 } from './render.js';
-import { $, viewState } from './view-state.js';
+import { $, viewState, deploymentDurationMs } from './view-state.js';
+import { renderTutorial, initTutorial } from './tutorial.js';
 let resetClock;
 function resetGame(seed = Date.now() >>> 0) {
     reset(seed);
     viewState.speed = 1;
     viewState.offsetMs = 0;
+    viewState.deployment = null;
+    viewState.hover = null;
     clearPreview();
     resetClock();
     renderUI();
 }
-function startRound() {
-    startBattle();
+export function startRound() {
+    if (!beginDeployment()) return;
     viewState.offsetMs = 0;
+    viewState.hover = null;
+    viewState.deployment = { startedMs: performance.now(), elapsedMs: 0 };
+    clearPreview();
+    resetClock();
+    renderUI();
+}
+export function updateDeployment(nowMs) {
+    const deployment = viewState.deployment;
+    if (S.phase !== 'deploy' || !deployment) return;
+    deployment.elapsedMs = Math.min(deploymentDurationMs, nowMs - deployment.startedMs);
+    if (deployment.elapsedMs < deploymentDurationMs) return;
+    viewState.deployment = null;
+    startBattle();
     resetClock();
 }
 function pointAt(e) {
@@ -113,9 +132,10 @@ cv.addEventListener('pointermove', (e) => {
 });
 cv.addEventListener('pointerleave', () => (viewState.hover = null));
 cv.addEventListener('pointerdown', (e) => {
+    if (S.phase === 'deploy') return;
     const q = pointAt(e),
         u = get(selection);
-    const b = occ();
+    const b = visibleOcc();
     let target = q ? at(b, q.x, q.y) : null;
     if (
         skinMode === 'cute' &&
@@ -125,7 +145,7 @@ cv.addEventListener('pointerdown', (e) => {
             mx = ((e.clientX - r.left) / r.width) * CW,
             my = ((e.clientY - r.top) / r.height) * CH,
             time = S.phase === 'battle' ? S.timeMs + viewState.offsetMs : S.timeMs;
-        const pick = allBoard()
+        const pick = visibleBoard()
             .map((v) => ({ v, p: visual(v, time) }))
             .sort((a, b) => b.p.y - a.p.y);
         for (const { v, p } of pick) {
@@ -217,7 +237,9 @@ function renderUI() {
             ? (Math.max(0, ROUND_MS - S.elapsedMs) / 1000).toFixed(1) + '초'
             : S.phase === 'end'
               ? '종료'
-              : '배치';
+              : S.phase === 'deploy'
+                ? '등장'
+                : '비밀 배치';
     $('timerBar').style.width =
         (S.phase === 'battle' ? 100 * (1 - S.elapsedMs / ROUND_MS) : S.phase === 'end' ? 0 : 100) +
         '%';
@@ -298,11 +320,17 @@ function renderUI() {
             ? '자동 전투 중…'
             : S.phase === 'end'
               ? '전투 종료'
-              : `${S.round}라운드 · 10초 전투 시작`;
+              : S.phase === 'deploy'
+                ? '병력 합류 중…'
+                : `${S.round}라운드 · 10초 전투 시작`;
     $('speed').textContent = `${viewState.speed}×`;
     $('boardHint').textContent = msg || '장군을 지켜라';
-    document.body.classList.toggle('battle-mode', S.phase === 'battle');
-    const picked = get(selection);
+    document.body.classList.toggle('battle-mode', S.phase !== 'shop');
+    $('bench').inert = S.phase === 'deploy';
+    $('speed').disabled = S.phase === 'deploy';
+    const candidate = get(selection);
+    const picked = isVisible(candidate) ? candidate : null;
+    renderTutorial();
     renderCooldownHUD(picked);
     const sellable = shop && !mergePending && picked?.s === 0 && picked.t !== 'k';
     $('quickSell').disabled = !sellable;
@@ -430,10 +458,7 @@ $('speed').onclick = () => {
     renderUI();
 };
 $('again').onclick = () => resetGame();
-$('resetBtn').onclick = () => {
-    toggleDetail(false);
-    resetGame();
-};
+$('resetBtn').onclick = () => location.assign(location.pathname);
 $('skinBtn').onclick = () => {
     setSkin({ cute: 'classic', classic: 'symbol', symbol: 'cute' }[skinMode]);
     renderUI();
@@ -452,7 +477,9 @@ window.__game = {
     chooseMerge,
     resolveMerges,
     reroll,
-    startBattle: startRound,
+    startBattle,
+    visibleBoard,
+    visibleOcc,
     step,
     king,
     stat,
@@ -503,6 +530,7 @@ window.__game = {
 };
 export function initUI(resetTiming) {
     resetClock = resetTiming;
+    initTutorial();
     resetGame();
     setSkin(skinMode);
     renderUI();

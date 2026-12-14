@@ -25,18 +25,33 @@ import {
     stat,
     selection,
     mergePending,
-    allBoard,
+    visibleBoard,
+    isVisible,
     onBoard,
     get,
-    occ,
+    visibleOcc,
     key,
     canPlace,
     legal,
     invalidate,
 } from './game.js';
 import { guardsAt, planActions, cdState } from './combat.js';
-import { $, viewState } from './view-state.js';
+import { $, viewState, DEPLOYMENT } from './view-state.js';
 function visual(u, t) {
+    if (S.phase === 'deploy' && u.deployedRound === S.round && viewState.deployment) {
+        const delayMs = ((u.s ? 8 - u.x : u.x) / 8) * DEPLOYMENT.staggerMs;
+        const ageMs = viewState.deployment.elapsedMs - delayMs;
+        const progress = clamp(ageMs / DEPLOYMENT.flightMs, 0, 1);
+        const ease = 1 - (1 - progress) ** 2;
+        const startY = u.s ? -1.7 : 11.0;
+        return {
+            x: u.x,
+            y: startY + (u.y - startY) * ease,
+            z: Math.sin(progress * Math.PI) * 74,
+            arriving: progress < 1,
+            landing: clamp((ageMs - DEPLOYMENT.flightMs) / DEPLOYMENT.settleMs, 0, 1),
+        };
+    }
     if (!u.act) return { x: u.x, y: u.y, z: 0 };
     const a = u.act,
         p = clamp((t - a.startMs) / Math.max(1, a.endMs - a.startMs), 0, 1);
@@ -332,9 +347,9 @@ function clearPreview() {
     previewCache = { key: null, value: null };
 }
 function previewFor(u, spot = null) {
-    if (S.phase !== 'shop' || mergePending || !u) return null;
+    if (S.phase !== 'shop' || mergePending || !isVisible(u)) return null;
     const ghost = u.x === null,
-        b = occ();
+        b = visibleOcc();
     if (ghost && (!spot || !canPlace(u, spot.x, spot.y, b))) return null;
     const sig = JSON.stringify([
         S.round,
@@ -422,8 +437,9 @@ function drawBoard() {
     world.begin();
     world.board(skinMode === 'cute', S.phase === 'shop');
     // Team identity is displayed in the header; reserve the entire canvas for the board.
-    const selected = get(selection),
-        b = occ();
+    const picked = get(selection),
+        selected = isVisible(picked) ? picked : null,
+        b = visibleOcc();
     if (
         S.phase === 'shop' &&
         selected &&
@@ -457,12 +473,28 @@ function drawBoard() {
     drawIntent(preview);
     const time = S.phase === 'battle' ? S.timeMs + viewState.offsetMs : S.timeMs,
         wall = S.phase === 'battle' ? time : viewState.frameTimeMs;
-    const arr = allBoard()
+    const arr = visibleBoard()
         .map((u) => ({ u, p: visual(u, time) }))
         .sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
     collectImpactLights(world, S.fx, time);
     drawImpactEffects(world, S.fx, time, 'ground');
-    for (const { u, p } of arr) drawAttackMotion(world, u, p, time);
+    for (const { u, p } of arr) {
+        if (p.landing > 0 && p.landing < 1) {
+            const pos = proj(u.x, u.y);
+            const alpha = Math.round((1 - p.landing) * 170)
+                .toString(16)
+                .padStart(2, '0');
+            world.ring(
+                pos.x,
+                pos.y,
+                15 + p.landing * 20,
+                7 + p.landing * 8,
+                (u.s ? '#ffad83' : '#a9e8ff') + alpha,
+                false,
+            );
+        }
+        drawAttackMotion(world, u, p, time);
+    }
     if (skinMode === 'cute') {
         for (const e of S.fx)
             if (e.kind === 'death' && e.art) {
@@ -475,13 +507,13 @@ function drawBoard() {
     drawImpactEffects(world, S.fx, time, 'air');
     world.render();
     if (skinMode === 'cute') {
-        for (const { u, p } of arr) drawCuteStatus(u, p);
+        for (const { u, p } of arr) if (!p.arriving) drawCuteStatus(u, p);
     } else {
-        for (const { u, p } of arr) drawClassicStatus(u, p);
+        for (const { u, p } of arr) if (!p.arriving) drawClassicStatus(u, p);
     }
     if (preview) {
         const a = proj(preview.x, preview.y),
-            label = '예상 · ' + preview.label;
+            label = '공개 기물 기준 · ' + preview.label;
         const w = Math.min(CW - 16, measureLabel(label, 17, 800) + 20),
             x = clamp(a.x - w / 2, 8, CW - w - 8),
             y = clamp(a.y - 65, 62, CH - 50);

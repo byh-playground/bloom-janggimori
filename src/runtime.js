@@ -2,7 +2,8 @@ import { createLoop } from '../vendor/simloop.js';
 import { S, TICK_RATE, TIME, dirty } from './game.js';
 import { step } from './combat.js';
 import { drawBoard, initRenderer } from './render.js';
-import { initUI, renderUI } from './ui.js';
+import { initUI, renderUI, updateDeployment } from './ui.js';
+import { initShowcase, updateShowcase } from './showcase.js';
 import { viewState } from './view-state.js';
 
 // GameKit owns wall-clock scheduling. This local session only advances the game model.
@@ -21,10 +22,14 @@ const session = {
         return { status: 'advanced', tick: S.tick };
     },
 };
+const showcase = new URLSearchParams(location.search).has('showcase');
 const loop = createLoop({
     session,
-    canAdvance: () => S.phase === 'battle',
+    canAdvance: () => S.phase === 'battle' && !document.hidden,
     render({ alpha, frameTimeMs }) {
+        const nowMs = performance.now();
+        if (showcase) updateShowcase(nowMs);
+        updateDeployment(nowMs);
         viewState.frameTimeMs = frameTimeMs ?? 0;
         viewState.offsetMs =
             S.phase === 'battle' ? Math.min(1, alpha * viewState.speed) * TIME.stepMs : 0;
@@ -35,6 +40,7 @@ const loop = createLoop({
 try {
     await initRenderer();
     initUI(() => loop.resetTiming());
+    if (showcase) initShowcase(() => loop.resetTiming());
     loop.start();
 } catch (error) {
     const status = document.getElementById('renderStatus');
