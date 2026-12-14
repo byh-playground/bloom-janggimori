@@ -114,8 +114,14 @@ try {
     });
     console.log('Deterministic match outcomes', JSON.stringify(results));
     assert.deepEqual(
-        results.map((r) => r.round),
-        [14, 7, 9, 6, 6],
+        results.map(({ seed, round, winner, ticks }) => [seed, round, winner, ticks]),
+        [
+            [11, 14, 1, 2771],
+            [22, 7, 0, 1288],
+            [33, 9, 1, 1695],
+            [44, 6, 1, 1192],
+            [55, 6, 1, 1187],
+        ],
     );
     assert.ok(results.every((r) => r.phase === 'end'));
     assert.deepEqual(errors, []);
