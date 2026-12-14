@@ -8,8 +8,8 @@
     "scripts": {
         "serve": "python3 -m http.server 8000",
         "format": "prettier --write .",
-        "check": "prettier --check . && eslint .",
-        "check:changed": "node tools/check-changed.mjs",
+        "check": "node tools/check-gamekit.mjs && prettier --check . && eslint .",
+        "check:changed": "node tools/check-gamekit.mjs && node tools/check-changed.mjs",
         "test": "node tools/browser.e2e.mjs"
     },
     "devDependencies": {

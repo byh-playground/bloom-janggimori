@@ -6,11 +6,15 @@ if (!base || !/^[0-9a-f]{40}$/.test(base)) {
     throw new Error('BASE_SHA must be a commit SHA');
 }
 
-const output = execFileSync('git',
+const output = execFileSync(
+    'git',
     ['diff', '--name-only', '-z', '--diff-filter=ACMR', base + '...HEAD'],
     { encoding: 'utf8' },
 );
-const changed = output.split('\0').filter(Boolean).filter((file) => existsSync(file));
+const changed = output
+    .split('\0')
+    .filter(Boolean)
+    .filter((file) => existsSync(file));
 const prettier = changed.filter((file) => /\.(js|mjs|cjs|html?|css|json|md|markdown)$/i.test(file));
 const eslint = changed.filter((file) => /\.(js|mjs|cjs|html?)$/i.test(file));
 

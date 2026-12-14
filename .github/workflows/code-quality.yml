@@ -24,4 +24,4 @@ jobs:
       - name: Check changed files
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: node tools/check-changed.mjs
+        run: npm run check:changed
