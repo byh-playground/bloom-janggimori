@@ -155,7 +155,8 @@ export function verifyArenaGeometry(sample) {
                         y: p.y - radius,
                         bottom: p.y + radius,
                     }),
-                    'side traits must not cover any playable point: ' + JSON.stringify({ viewport, rect, p, radius }),
+                    'side traits must not cover any playable point: ' +
+                        JSON.stringify({ viewport, rect, p, radius }),
                 );
             }
         } else assert.ok(!overlap(rect, board), name + ' must not cover the visible camera');

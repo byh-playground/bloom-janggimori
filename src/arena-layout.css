@@ -492,10 +492,7 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
  * Put the same summary in the top-left safe strip instead; never cover the grid. */
 @media (orientation: portrait) and (max-height: 670px) {
     #gameScreen .arena-camera {
-        width: min(
-            100cqw,
-            calc((100cqh - 30px) * var(--camera-width) / var(--source-height))
-        );
+        width: min(100cqw, calc((100cqh - 30px) * var(--camera-width) / var(--source-height)));
         transform: translateY(15px);
     }
     #gameScreen .field #synergyBar {
