@@ -10,6 +10,14 @@
         {
             "file": "simloop.js",
             "sha256": "23cfcb095301015c6237a753bedebb24fbba159dcda258b11ec3f0b88258e285"
+        },
+        {
+            "file": "rendering.js",
+            "sha256": "42fa39fef1b66227df26338a92e727f5819ddac6ecca767509ba6db1f9ad0774"
+        },
+        {
+            "file": "vector-assets-loader.js",
+            "sha256": "f53c266c4bff3e79c0a6341b8e1c68525507199a920c7d6a97936ebc84ca6da9"
         }
     ]
 }
