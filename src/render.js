@@ -85,14 +85,16 @@ let ctx;
 let device;
 let world;
 let frameStats = null;
+const ARENA_SIDE_INSET = 30;
+let cameraInset = 0;
 function configureArenaCamera() {
-    const camera = $('arenaCamera');
+    const field = $('arenaCamera').parentElement;
     // Keep the complete wooden rim (x≈35..725) and all 90 intersections.
     // The 30px side matte is presentation-only; the fixed GPU viewport is unchanged.
-    const inset = document.body.classList.contains('showcase-mode') ? 0 : 30;
-    camera.style.setProperty('--source-width', String(CW));
-    camera.style.setProperty('--source-height', String(CH));
-    camera.style.setProperty('--camera-width', String(CW - inset * 2));
+    cameraInset = document.body.classList.contains('showcase-mode') ? 0 : ARENA_SIDE_INSET;
+    field.style.setProperty('--source-width', String(CW));
+    field.style.setProperty('--source-height', String(CH));
+    field.style.setProperty('--camera-width', String(CW - cameraInset * 2));
 }
 async function initRenderer() {
     configureArenaCamera();
@@ -556,8 +558,9 @@ function drawBoard() {
     if (preview) {
         const a = proj(preview.x, preview.y),
             label = '공개 기물 기준 · ' + preview.label;
-        const w = Math.min(CW - 16, measureLabel(label, 17, 800) + 20),
-            x = clamp(a.x - w / 2, 8, CW - w - 8),
+        const margin = cameraInset + 8;
+        const w = Math.min(CW - margin * 2, measureLabel(label, 17, 800) + 20),
+            x = clamp(a.x - w / 2, margin, CW - w - margin),
             y = clamp(a.y - 65, 62, CH - 50);
         rr(x, y, w, 26, 5, '#20332ff2', '#e6d7a9');
         text(

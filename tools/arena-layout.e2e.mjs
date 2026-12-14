@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 export const ARENA_VIEWPORTS = [
     { width: 390, height: 844 },
     { width: 360, height: 640 },
+    { width: 320, height: 568 },
     { width: 844, height: 390 },
     { width: 1280, height: 720 },
 ];
@@ -11,107 +12,94 @@ export async function measureArena(page, viewport, { candidate = true } = {}) {
     await page.setViewportSize(viewport);
     if (candidate) {
         await page.waitForFunction(() => {
-            const board = document.getElementById('board');
-            const field = board.parentElement;
-            const height = Number(field.dataset.viewHeight);
-            const expected = Math.round(
-                Math.max(650, Math.min(1000, (field.clientHeight * 760) / field.clientWidth)),
-            );
-            return height === expected && board.getBoundingClientRect().width > 0;
+            const camera = document.getElementById('arenaCamera');
+            return camera?.clientWidth > 0 && camera?.clientHeight > 0 &&
+                getComputedStyle(camera).getPropertyValue('--camera-width').trim() === '700';
         });
     }
-    await page.evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-    );
-    return page.evaluate(() => {
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    return page.evaluate(async () => {
+        const art = await import('/src/board-art.js');
         const rect = (el) => {
             if (!el || !el.getClientRects().length) return null;
             const r = el.getBoundingClientRect();
             return {
-                x: Math.round(r.x * 10) / 10,
-                y: Math.round(r.y * 10) / 10,
-                width: Math.round(r.width * 10) / 10,
-                height: Math.round(r.height * 10) / 10,
-                right: Math.round(r.right * 10) / 10,
-                bottom: Math.round(r.bottom * 10) / 10,
+                x: Math.round(r.x * 100) / 100,
+                y: Math.round(r.y * 100) / 100,
+                width: Math.round(r.width * 100) / 100,
+                height: Math.round(r.height * 100) / 100,
+                right: Math.round(r.right * 100) / 100,
+                bottom: Math.round(r.bottom * 100) / 100,
             };
         };
         const byId = (id) => rect(document.getElementById(id));
-        const board = byId('board');
+        const canvas = byId('board');
+        const board = byId('arenaCamera') ?? canvas;
+        const viewBox = document.getElementById('boardLabels').getAttribute('viewBox');
+        const height = Number(viewBox.split(' ')[3]);
+        const scaleX = canvas.width / art.CW;
+        const scaleY = canvas.height / height;
+        const project = (x, y) => {
+            const p = art.proj(x, y);
+            return { x: canvas.x + p.x * scaleX, y: canvas.y + p.y * height / art.CH * scaleY };
+        };
+        const points = [];
+        for (let y = 0; y < 10; y++)
+            for (let x = 0; x < 9; x++) points.push(project(x, y));
+        const corners = [
+            project(-0.45, -0.45), project(8.45, -0.45),
+            project(-0.45, 9.45), project(8.45, 9.45),
+        ];
+        // Include the raised front rim and its base shadow.
+        corners.push(...corners.slice(2).map((p) => ({ x: p.x, y: p.y + 20 * scaleY })));
+        const a = project(4, 8);
+        const columnPitch = project(5, 8).x - a.x;
+        const rowPitch = project(4, 9).y - a.y;
+        const pieceDepth = art.unitViewScale?.(8) ?? (0.9 + 8 / 9 * 0.22);
         const g = window.__game;
         return {
-            viewport: [innerWidth, innerHeight],
-            board,
-            labels: byId('boardLabels'),
-            field: rect(document.querySelector('.field')),
-            header: rect(document.querySelector('.head')),
-            dock: rect(document.querySelector('.side')),
+            viewport: [innerWidth, innerHeight], board, canvas, labels: byId('boardLabels'),
+            field: rect(document.querySelector('.field')), dock: rect(document.querySelector('.side')),
             context: rect(document.querySelector('.arena-context')),
-            controls: Object.fromEntries(
-                [
-                    'hp0',
-                    'hp1',
-                    'roundLabel',
-                    'clock',
-                    'synergyBar',
-                    'shop',
-                    'bench',
-                    'start',
-                    'speed',
-                    'reroll',
-                    'lock',
-                    'infoBtn',
-                    'quickSell',
-                ].map((id) => [id, byId(id)]),
-            ),
-            viewBox: document.getElementById('boardLabels').getAttribute('viewBox'),
-            area: Math.round(board.width * board.height),
+            controls: Object.fromEntries(['hp0', 'hp1', 'roundLabel', 'clock', 'synergyBar', 'shop', 'bench', 'start', 'speed', 'reroll', 'lock', 'infoBtn', 'quickSell'].map((id) => [id, byId(id)])),
+            viewBox, points, corners, scaleX, scaleY, columnPitch, rowPitch,
+            // Actual drawRig root transform, expressed in CSS pixels per authored art unit.
+            rigCssScale: 0.407 * pieceDepth * scaleX,
             scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
-            seedState: {
-                round: g.state.round,
-                tick: g.state.tick,
-                phase: g.state.phase,
-                augments: g.state.augments[0],
-            },
+            seedState: { round: g.state.round, tick: g.state.tick, phase: g.state.phase, augments: g.state.augments[0] },
         };
     });
 }
 
 function within(rect, viewport) {
-    return (
-        rect &&
-        rect.width > 0 &&
-        rect.height > 0 &&
-        rect.x >= -1 &&
-        rect.y >= -1 &&
-        rect.right <= viewport[0] + 1 &&
-        rect.bottom <= viewport[1] + 1
-    );
+    return rect && rect.width > 0 && rect.height > 0 && rect.x >= -1 && rect.y >= -1 &&
+        rect.right <= viewport[0] + 1 && rect.bottom <= viewport[1] + 1;
+}
+function overlap(a, b) {
+    return a.x < b.right - 1 && a.right > b.x + 1 &&
+        a.y < b.bottom - 1 && a.bottom > b.y + 1;
 }
 export function verifyArenaGeometry(sample) {
-    const { viewport, board, labels, controls, viewBox } = sample;
-    assert.ok(within(board, viewport), 'board must be fully visible');
-    assert.ok(
-        Math.abs(board.width / board.height - 760 / Number(viewBox.split(' ')[3])) < 0.01,
-        'CSS and logical arena aspect match',
-    );
-    for (const key of ['x', 'y', 'width', 'height']) {
-        assert.ok(Math.abs(board[key] - labels[key]) <= 1, 'SVG overlay must match board: ' + key);
+    const { viewport, board, canvas, labels, controls, viewBox, points, corners, scaleX, scaleY } = sample;
+    assert.ok(within(board, viewport), 'visible camera must be fully on screen');
+    assert.equal(viewBox, '0 0 760 650', 'original board projection must be restored');
+    assert.ok(Math.abs(scaleX - scaleY) < 0.002, 'camera must scale uniformly');
+    for (const key of ['x', 'y', 'width', 'height'])
+        assert.ok(Math.abs(canvas[key] - labels[key]) <= 1, 'SVG overlay must match full canvas: ' + key);
+    for (const p of [...corners, ...points]) {
+        assert.ok(p.x >= board.x - 1 && p.x <= board.right + 1 && p.y >= board.y - 1 && p.y <= board.bottom + 1, 'full wooden rim and all 90 intersections must remain visible');
     }
     for (const [name, rect] of Object.entries(controls)) {
+        if (name === 'quickSell' && !rect) continue;
         assert.ok(within(rect, viewport), name + ' must stay on screen');
-        assert.ok(
-            rect.right <= board.x + 1 ||
-                rect.x >= board.right - 1 ||
-                rect.bottom <= board.y + 1 ||
-                rect.y >= board.bottom - 1,
-            name + ' must not cover the playable board',
-        );
+        if (name === 'synergyBar') {
+            for (const p of points) {
+                const radius = 12 * scaleX;
+                assert.ok(!overlap(rect, { x: p.x-radius, right: p.x+radius, y: p.y-radius, bottom: p.y+radius }), 'side traits must not cover any playable point');
+            }
+        } else assert.ok(!overlap(rect, board), name + ' must not cover the visible camera');
     }
-    assert.ok(
-        sample.scroll[0] <= viewport[0] && sample.scroll[1] <= viewport[1],
-        'no document scrolling',
-    );
+    assert.ok(sample.scroll[0] <= viewport[0] && sample.scroll[1] <= viewport[1], 'no document scrolling');
 }
 export async function verifyArenaLayouts(page) {
     const original = page.viewportSize();
@@ -120,12 +108,7 @@ export async function verifyArenaLayouts(page) {
     for (const viewport of ARENA_VIEWPORTS) {
         const sample = await measureArena(page, viewport);
         verifyArenaGeometry(sample);
-        samples.push({
-            viewport: sample.viewport,
-            board: sample.board,
-            viewBox: sample.viewBox,
-            area: sample.area,
-        });
+        samples.push({ viewport: sample.viewport, board: sample.board, canvas: sample.canvas, scaleX: sample.scaleX, scaleY: sample.scaleY, columnPitch: sample.columnPitch, rowPitch: sample.rowPitch, rigCssScale: sample.rigCssScale });
     }
     await measureArena(page, original);
     assert.equal(await page.evaluate(() => JSON.stringify(window.__game.state)), before);

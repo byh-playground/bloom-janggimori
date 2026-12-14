@@ -143,8 +143,13 @@ try {
     assert.equal(secret.visible, 0);
     assert.equal(secret.occupied, 0);
     assert.match(await page.locator('#boardHint').textContent(), /1\/5/);
+    const cameraBeforeBuy = await page.locator('#arenaCamera').boundingBox();
     await page.locator('#shop button[data-i]').first().click();
     await page.locator('#selectedMove').waitFor({ state: 'visible' });
+    const cameraAfterBuy = await page.locator('#arenaCamera').boundingBox();
+    for (const key of ['x', 'y', 'width', 'height'])
+        assert.ok(Math.abs(cameraBeforeBuy[key] - cameraAfterBuy[key]) <= 1, 'camera must not jump when buying: ' + key);
+    assert.equal(await page.locator('#quickSell').isVisible(), true);
     const selectedMovement = await page.evaluate(() => {
         const g = window.__game;
         return g.types[g.state.units.find((u) => u.id === g.selected).t].movement;
@@ -155,6 +160,7 @@ try {
     await page.locator('#helpBtn').click();
     await page.locator('#closeHelp').click();
     assert.equal(await page.evaluate(() => JSON.stringify(window.__game.state)), beforeGuide);
+    await verifyArenaLayouts(page);
     const board = await page.locator('#board').boundingBox();
     // Center of a free point in the player's first rank: projected (380, 364).
     await page.mouse.click(
