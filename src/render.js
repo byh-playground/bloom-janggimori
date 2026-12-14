@@ -1,7 +1,7 @@
 import { drawAttackMotion, collectImpactLights, drawImpactEffects } from './combat-vfx.js';
 import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
 import { SpriteWorld } from './sprite-world.js';
-import { CW, CH, proj } from './board-art.js';
+import { CW, CH, viewProj as proj, viewX, viewY, viewTeam } from './board-art.js';
 import { beginLabels, endLabels, drawLabel, measureLabel } from './board-labels.js';
 import {
     ART_SCALE,
@@ -19,6 +19,8 @@ import {
 import {
     S,
     W,
+    H,
+    localSide,
     STEP_MS,
     initialReadyAtMs,
     TYPES,
@@ -39,9 +41,10 @@ import {
 import { guardsAt, planActions, cdState } from './combat.js';
 import { $, viewState, DEPLOYMENT } from './view-state.js';
 function visual(u, t) {
-    if (S.phase === 'deploy' && u.deployedRound === S.round && viewState.deployment) {
+    const deploymentMs = S.online ? S.deployElapsedMs : viewState.deployment?.elapsedMs;
+    if (S.phase === 'deploy' && u.deployedRound === S.round && deploymentMs !== undefined) {
         const delayMs = ((u.s ? 8 - u.x : u.x) / 8) * DEPLOYMENT.staggerMs;
-        const ageMs = viewState.deployment.elapsedMs - delayMs;
+        const ageMs = deploymentMs - delayMs;
         const progress = clamp(ageMs / DEPLOYMENT.flightMs, 0, 1);
         const ease = 1 - (1 - progress) ** 2;
         const startY = u.s ? -1.7 : 11.0;
@@ -187,11 +190,11 @@ function artPose(u, time, wall) {
         squash *= 1 - 0.16 * hit;
         lean -= 0.13 * hit;
     }
-    return { kind, phase, face, lean, stretch, squash, bob, hit };
+    return { kind, phase, face: localSide ? -face : face, lean, stretch, squash, bob, hit };
 }
 function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
     const p = proj(pos.x, pos.y),
-        depth = 0.9 + clamp(pos.y / 9, 0, 1) * 0.22;
+        depth = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22;
     const s = 0.407 * depth * ART_SCALE[u.star || 1],
         pose = artPose(u, time, wall);
     const move = pose.kind === 'move' || pose.kind === 'return',
@@ -287,7 +290,7 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
         const pc = Math.cos(rot),
             ps = Math.sin(rot);
         world.sprite(
-            world.get(part.name + u.s),
+            world.get(part.name + viewTeam(u.s)),
             (a * pc + c * ps) * sx,
             (b * pc + d * ps) * sx,
             (-a * ps + c * pc) * sy,
@@ -301,7 +304,7 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0) {
 }
 function drawCutePiece(u, pos, time, wall) {
     const p = proj(pos.x, pos.y),
-        sc = 0.9 + clamp(pos.y / 9, 0, 1) * 0.22,
+        sc = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22,
         grade = ART_SCALE[u.star || 1],
         r = 22 * sc * grade;
     world.disc(p.x, p.y + 2, r * 0.98, 8 * sc, '#3e2e2350');
@@ -312,7 +315,7 @@ function drawCutePiece(u, pos, time, wall) {
 }
 function drawCuteStatus(u, pos) {
     const p = proj(pos.x, pos.y),
-        sc = 0.9 + clamp(pos.y / 9, 0, 1) * 0.22,
+        sc = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22,
         bw = 37 * sc,
         bh = 3.8 * sc,
         sx = p.x - bw / 2,
@@ -325,7 +328,7 @@ function drawCuteStatus(u, pos) {
         bw * clamp(u.hp / stat(u.t, u.star, 'hp'), 0, 1),
         bh,
         1.5,
-        u.s ? '#ed7166' : '#65c992',
+        viewTeam(u.s) ? '#ed7166' : '#65c992',
     );
     rr(sx - 1, sy + bh + 1, bw + 2, 4.7 * sc + 2, 2, '#26312f');
     rr(sx, sy + bh + 2, bw, 4.7 * sc, 1.4, '#5a6157');
@@ -348,7 +351,7 @@ function clearPreview() {
     previewCache = { key: null, value: null };
 }
 function previewFor(u, spot = null) {
-    if (S.phase !== 'shop' || mergePending || !isVisible(u)) return null;
+    if (S.phase !== 'shop' || S.ready[localSide] || mergePending || !isVisible(u)) return null;
     const ghost = u.x === null,
         b = visibleOcc();
     if (ghost && (!spot || !canPlace(u, spot.x, spot.y, b))) return null;
@@ -453,11 +456,12 @@ function drawBoard() {
     if (
         S.phase === 'shop' &&
         selected &&
-        selected.s === 0 &&
+        selected.s === localSide &&
+        !S.ready[localSide] &&
         selected.x === null &&
         !mergePending
     ) {
-        for (let y = 5; y < 10; y++)
+        for (let y = 0; y < H; y++)
             for (let x = 0; x < W; x++)
                 if (canPlace(selected, x, y, b)) {
                     const p = proj(x, y);
@@ -467,7 +471,7 @@ function drawBoard() {
     }
     if (selected && onBoard(selected) && S.phase !== 'end') {
         const p = proj(selected.x, selected.y);
-        world.disc(p.x, p.y, 25 + (selected.y / 9) * 8, 17, '#ffec924b');
+        world.disc(p.x, p.y, 25 + (viewY(selected.y) / 9) * 8, 17, '#ffec924b');
     }
     if (
         viewState.hover &&
@@ -485,7 +489,7 @@ function drawBoard() {
         wall = S.phase === 'battle' ? time : viewState.frameTimeMs;
     const arr = visibleBoard()
         .map((u) => ({ u, p: visual(u, time) }))
-        .sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
+        .sort((a, b) => viewY(a.p.y) - viewY(b.p.y) || viewX(a.p.x) - viewX(b.p.x));
     collectImpactLights(world, S.fx, time);
     drawImpactEffects(world, S.fx, time, 'ground');
     for (const { u, p } of arr) {
@@ -496,7 +500,7 @@ function drawBoard() {
                 pos.y,
                 15 + p.landing * 20,
                 7 + p.landing * 8,
-                u.s ? '#ffb06d' : '#bce8ff',
+                viewTeam(u.s) ? '#ffb06d' : '#bce8ff',
                 false,
                 (1 - p.landing) * 0.67,
             );
@@ -554,7 +558,7 @@ function drawBoard() {
 }
 function drawPiece(u, pos) {
     const p = proj(pos.x, pos.y),
-        sc = 0.9 + clamp(pos.y / 9, 0, 1) * 0.22;
+        sc = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22;
     const r = (u.t === 'k' ? 24 : 22) * sc * (1 + 0.065 * (u.star - 1)),
         h = r * 0.7;
     const cy = p.y - 8 * sc - pos.z;
@@ -562,12 +566,12 @@ function drawPiece(u, pos) {
     const sel = selection === u.id,
         merge = mergePending?.eligible.includes(u.id);
     if (sel || merge) world.ring(p.x, p.y, r + 6, h + 4, '#fff0a0', !!merge);
-    world.token(u.s, u.star, u.t === 'k', p.x, cy, sc);
+    world.token(viewTeam(u.s), u.star, u.t === 'k', p.x, cy, sc);
     if (skinMode === 'symbol') {
         const [n, z, x, y] = ART_EMBLEMS[u.t];
         const scale = 0.4 * sc;
         world.sprite(
-            world.get(n + u.s),
+            world.get(n + viewTeam(u.s)),
             scale * z,
             0,
             0,
@@ -581,7 +585,7 @@ function drawPiece(u, pos) {
             p.x,
             cy + 1,
             Math.round((u.t === 'k' ? 28 : 25) * sc),
-            u.s ? '#a03b34' : '#23684f',
+            viewTeam(u.s) ? '#a03b34' : '#23684f',
             900,
             'center',
             'Georgia, "Noto Serif CJK KR", serif',
@@ -589,7 +593,7 @@ function drawPiece(u, pos) {
 }
 function drawClassicStatus(u, pos) {
     const p = proj(pos.x, pos.y),
-        sc = 0.9 + clamp(pos.y / 9, 0, 1) * 0.22;
+        sc = 0.9 + clamp(viewY(pos.y) / 9, 0, 1) * 0.22;
     const r = (u.t === 'k' ? 24 : 22) * sc * (1 + 0.065 * (u.star - 1)),
         h = r * 0.7;
     const depth = 7 * sc,
@@ -604,7 +608,7 @@ function drawClassicStatus(u, pos) {
         bw * clamp(u.hp / stat(u.t, u.star, 'hp'), 0, 1),
         bh,
         1.8,
-        u.s ? '#e56d61' : '#5bc78d',
+        viewTeam(u.s) ? '#e56d61' : '#5bc78d',
     );
     if (u.star > 1) text('★'.repeat(u.star), p.x, yy - 5 * sc, 9.5 * sc, '#fff0a6', 900);
     // One shared gauge: gold while charging, mint when ready, dark while empty.

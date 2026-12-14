@@ -1,5 +1,7 @@
 import {
     S,
+    localSide,
+    setLocalSide,
     W,
     H,
     ROUND_MS,
@@ -82,9 +84,10 @@ import {
 import { $, viewState, deploymentDurationMs } from './view-state.js';
 import { renderTutorial, initTutorial } from './tutorial.js';
 import { renderMovementGuide } from './movement-guide.js';
+import { viewY, viewTeam } from './board-art.js';
 let resetClock;
-function resetGame(seed = Date.now() >>> 0) {
-    reset(seed);
+function resetGame(seed = Date.now() >>> 0, online = false) {
+    reset(seed, { online });
     viewState.speed = 1;
     viewState.offsetMs = 0;
     viewState.deployment = null;
@@ -93,7 +96,36 @@ function resetGame(seed = Date.now() >>> 0) {
     resetClock();
     renderUI();
 }
+function canInput() {
+    return !S.online || viewState.online?.canInput();
+}
+function canEditInputs() {
+    return S.phase === 'shop' && !S.ready[localSide] && canInput();
+}
+function command(kind, args = {}) {
+    if (S.online) return viewState.online.submit({ kind, round: S.round, ...args });
+    if (kind === 'buy') return buy(localSide, args.index);
+    if (kind === 'reroll') return reroll(localSide);
+    if (kind === 'lock') return toggleLock(localSide);
+    if (kind === 'sell') return sell(args.id, localSide);
+    if (kind === 'merge') return chooseMerge(args.id, localSide);
+    if (kind === 'place') return place(get(args.id), args.x, args.y);
+    return false;
+}
+function placeFromUI(u, q) {
+    if (!u || !q || !canEditInputs() || !canPlace(u, q.x, q.y, visibleOcc())) return false;
+    if (!command('place', { id: u.id, x: q.x, y: q.y })) return false;
+    if (!S.online) {
+        say(`${TYPES[u.t].name} 배치 완료 · 게이지가 찰 때까지 행동 불가`);
+        select(u.id);
+    }
+    return true;
+}
 export function startRound() {
+    if (S.online) {
+        command('ready', { ready: !S.ready[localSide] });
+        return;
+    }
     if (!beginDeployment()) return;
     viewState.offsetMs = 0;
     viewState.hover = null;
@@ -133,14 +165,14 @@ cv.addEventListener('pointermove', (e) => {
 });
 cv.addEventListener('pointerleave', () => (viewState.hover = null));
 cv.addEventListener('pointerdown', (e) => {
-    if (S.phase === 'deploy') return;
+    if (S.phase === 'deploy' || (S.online && S.phase === 'shop' && !canEditInputs())) return;
     const q = pointAt(e),
         u = get(selection);
     const b = visibleOcc();
     let target = q ? at(b, q.x, q.y) : null;
     if (
         skinMode === 'cute' &&
-        !(S.phase === 'shop' && u?.s === 0 && u.x === null && !mergePending)
+        !(S.phase === 'shop' && u?.s === localSide && u.x === null && !mergePending)
     ) {
         const r = cv.getBoundingClientRect(),
             mx = ((e.clientX - r.left) / r.width) * CW,
@@ -148,10 +180,10 @@ cv.addEventListener('pointerdown', (e) => {
             time = S.phase === 'battle' ? S.timeMs + viewState.offsetMs : S.timeMs;
         const pick = visibleBoard()
             .map((v) => ({ v, p: visual(v, time) }))
-            .sort((a, b) => b.p.y - a.p.y);
+            .sort((a, b) => viewY(b.p.y) - viewY(a.p.y));
         for (const { v, p } of pick) {
             const c = proj(p.x, p.y),
-                scale = (0.9 + clamp(p.y / 9, 0, 1) * 0.22) * ART_SCALE[v.star];
+                scale = (0.9 + clamp(viewY(p.y) / 9, 0, 1) * 0.22) * ART_SCALE[v.star];
             if (
                 Math.abs(mx - c.x) < 23 * scale &&
                 my > c.y - 42 * scale - p.z &&
@@ -164,14 +196,11 @@ cv.addEventListener('pointerdown', (e) => {
     }
     if (!q && !target) return;
     if (S.phase === 'shop' && mergePending) {
-        if (target) chooseMerge(target.id);
+        if (target) command('merge', { id: target.id });
         return;
     }
-    if (S.phase === 'shop' && u?.s === 0 && u.x === null && !target && q) {
-        if (place(u, q.x, q.y)) {
-            say(`${TYPES[u.t].name} 배치 완료 · 게이지가 찰 때까지 행동 불가`);
-            select(u.id);
-        } else
+    if (S.phase === 'shop' && u?.s === localSide && u.x === null && !target && q) {
+        if (!placeFromUI(u, q))
             say(
                 u.t === 'g'
                     ? '사는 아군 궁성의 빈자리에만 배치할 수 있습니다.'
@@ -219,7 +248,7 @@ function renderCooldownHUD(u) {
 }
 function glyph(u, enemy = false) {
     const t = u.t || u,
-        s = enemy || u.s === 1 ? 1 : 0;
+        s = enemy || (typeof u !== 'string' && viewTeam(u.s) === 1) ? 1 : 0;
     if (skinMode === 'classic')
         return `<span class="token${s ? ' enemy' : ''}">${TYPES[t].glyph}</span>`;
     const src = (skinMode === 'symbol' ? SYMBOL_ICONS : ART_ICONS)[t + s];
@@ -230,13 +259,14 @@ function renderUI() {
     $('endOverlay').classList.toggle('show', S.phase === 'end');
     if (S.phase === 'end') {
         $('resultTitle').textContent =
-            S.winner === 0 ? '승리!' : S.winner === 1 ? '패배' : '무승부';
+            S.winner === localSide ? '승리!' : S.winner === 1 - localSide ? '패배' : '무승부';
         $('resultText').textContent =
-            `라운드 ${S.round} · 적 기물 ${S.stats[0].kills}개 처치 · 아군 ${S.stats[0].lost}개 손실`;
+            `라운드 ${S.round} · 적 기물 ${S.stats[localSide].kills}개 처치 · 아군 ${S.stats[localSide].lost}개 손실`;
     }
-    const shop = S.phase === 'shop';
-    $('gold').textContent = `${S.gold[0]} G`;
-    $('income').textContent = `+${income(0)} G`;
+    const phaseShop = S.phase === 'shop';
+    const shop = canEditInputs();
+    $('gold').textContent = `${S.gold[localSide]} G`;
+    $('income').textContent = `+${income(localSide)} G`;
     $('roundLabel').textContent = `ROUND ${S.round}`;
     $('clock').textContent =
         S.phase === 'battle'
@@ -250,43 +280,45 @@ function renderUI() {
         (S.phase === 'battle' ? 100 * (1 - S.elapsedMs / ROUND_MS) : S.phase === 'end' ? 0 : 100) +
         '%';
     for (let s = 0; s < 2; s++) {
-        let k = king(s);
+        let k = king(s === 0 ? localSide : 1 - localSide);
         $('hp' + s).textContent = `${k.hp}/${stat('k', 1, 'hp')}`;
         $('hpbar' + s).style.width = (100 * k.hp) / stat('k', 1, 'hp') + '%';
     }
-    const pending = ownUnits(0).filter((u) => u.x === null);
+    $('myTeam').textContent = S.online ? '나' : '초 · 나';
+    $('enemyTeam').textContent = S.online ? '상대' : '한 · AI';
+    const pending = ownUnits(localSide).filter((u) => u.x === null);
     $('shopStatus').textContent = shop ? '구매 → 대기석 → 배치' : '전투 중';
     const shopSig = JSON.stringify([
-        S.shops[0],
-        S.gold[0],
+        S.shops[localSide],
+        S.gold[localSide],
         shop,
         !!mergePending,
         pending.length,
-        groups(0).length,
-        ownUnits(0)
+        groups(localSide).length,
+        ownUnits(localSide)
             .filter((u) => u.star === 1)
             .map((u) => u.t)
             .join(''),
     ]);
     if ($('shop').dataset.sig !== shopSig) {
         $('shop').dataset.sig = shopSig;
-        $('shop').innerHTML = S.shops[0]
+        $('shop').innerHTML = S.shops[localSide]
             .map((t, i) =>
                 t
-                    ? `<button class="offer ${ownUnits(0).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${TYPES[t].cost}" data-i="${i}" ${!shop || mergePending || S.gold[0] < TYPES[t].cost || (pending.length >= BENCH && ownUnits(0).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · ${TYPES[t].movement} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)}">${ownUnits(0).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(0).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${glyph(t)}<span class="offername">${TYPES[t].name} <span class="offer-cd">${formatCooldown(t)}</span></span><small>HP ${TYPES[t].hp} · ${TYPES[t].atk}</small><span class="coinlabel">${TYPES[t].cost} G</span></button>`
+                    ? `<button class="offer ${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${TYPES[t].cost}" data-i="${i}" ${!shop || mergePending || S.gold[localSide] < TYPES[t].cost || (pending.length >= BENCH && ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · ${TYPES[t].movement} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)}">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${glyph(t)}<span class="offername">${TYPES[t].name} <span class="offer-cd">${formatCooldown(t)}</span></span><small>HP ${TYPES[t].hp} · ${TYPES[t].atk}</small><span class="coinlabel">${TYPES[t].cost} G</span></button>`
                     : `<button class="offer sold" disabled>판매됨</button>`,
             )
             .join('');
         for (const el of $('shop').querySelectorAll('[data-i]'))
             el.onclick = () => {
-                buy(0, Number(el.dataset.i));
+                command('buy', { index: Number(el.dataset.i) });
                 renderUI();
             };
     }
-    $('reroll').disabled = !shop || !!mergePending || S.gold[0] < 2;
+    $('reroll').disabled = !shop || !!mergePending || S.gold[localSide] < 2;
     $('lock').disabled = !shop || !!mergePending;
-    $('lock').classList.toggle('locked', S.lock[0]);
-    $('lock').textContent = S.lock[0] ? '◆ 잠금 중' : '◇ 잠금';
+    $('lock').classList.toggle('locked', S.lock[localSide]);
+    $('lock').textContent = S.lock[localSide] ? '◆ 잠금 중' : '◇ 잠금';
     $('benchCount').textContent = `${pending.length} / ${BENCH}`;
     $('mergeMsg').classList.toggle('show', !!mergePending);
     $('mergeMsg').textContent = mergePending
@@ -311,7 +343,7 @@ function renderUI() {
             el.onclick = () => {
                 const id = Number(el.dataset.u);
                 if (mergePending) {
-                    chooseMerge(id);
+                    command('merge', { id });
                 } else {
                     select(selection === id ? null : id);
                     if (shop && selection) say('선택한 기물을 아군 진영에 배치하세요.');
@@ -320,7 +352,7 @@ function renderUI() {
                 renderUI();
             };
     }
-    $('start').disabled = !shop || !!mergePending;
+    $('start').disabled = !phaseShop || !!mergePending || !canInput();
     $('start').textContent =
         S.phase === 'battle'
             ? '자동 전투 중…'
@@ -328,30 +360,36 @@ function renderUI() {
               ? '전투 종료'
               : S.phase === 'deploy'
                 ? '병력 합류 중…'
-                : `${S.round}라운드 · 10초 전투 시작`;
+                : S.online
+                  ? S.ready[localSide] ? '준비 취소' : '배치 완료'
+                  : `${S.round}라운드 · 10초 전투 시작`;
     $('speed').textContent = `${viewState.speed}×`;
+    $('speed').hidden = S.online;
+    $('onlineReady').hidden = !S.online || !phaseShop;
+    $('onlineReady').textContent = `나 ${S.ready[localSide] ? '준비 완료' : '배치 중'} · 상대 ${S.ready[1 - localSide] ? '준비 완료' : '배치 중'}`;
+    $('again').textContent = S.online ? '다시 대전' : '다시 시작';
     $('boardHint').textContent = msg || '장군을 지켜라';
     document.body.classList.toggle('battle-mode', S.phase !== 'shop');
-    $('bench').inert = S.phase === 'deploy';
+    $('bench').inert = S.phase === 'deploy' || (S.online && !shop);
     $('speed').disabled = S.phase === 'deploy';
     $('helpBtn').disabled = S.phase === 'deploy';
     const candidate = get(selection);
     const picked = isVisible(candidate) ? candidate : null;
     renderTutorial();
     renderCooldownHUD(picked);
-    const sellable = shop && !mergePending && picked?.s === 0 && picked.t !== 'k';
+    const sellable = shop && !mergePending && picked?.s === localSide && picked.t !== 'k';
     $('quickSell').disabled = !sellable;
     $('quickSell').textContent = sellable ? `판매 ${price(picked)} G` : '판매';
-    const u = picked || king(0);
+    const u = picked || king(localSide);
     if (u) {
         let type = TYPES[u.t],
-            canSell = shop && !mergePending && u.s === 0 && u.t !== 'k';
-        const info = `${glyph(u, u.s === 1)}<div><strong>${type.name} · ${ART_NAMES[u.t]} ${'★'.repeat(u.star)} · ${u.s ? '한' : '초'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${stat(u.t, u.star, 'hp')} · 공격력 ${stat(u.t, u.star, 'atk')}</div><div class="cooldowns"><span class="cd"><b style="color:#f1b456">행동</b> ${cdText(u)} / ${formatCooldown(u)}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
+            canSell = shop && !mergePending && u.s === localSide && u.t !== 'k';
+        const info = `${glyph(u)}<div><strong>${type.name} · ${ART_NAMES[u.t]} ${'★'.repeat(u.star)} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${stat(u.t, u.star, 'hp')} · 공격력 ${stat(u.t, u.star, 'atk')}</div><div class="cooldowns"><span class="cd"><b style="color:#f1b456">행동</b> ${cdText(u)} / ${formatCooldown(u)}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
         if ($('inspect').innerHTML !== info) {
             $('inspect').innerHTML = info;
             if ($('sellBtn'))
                 $('sellBtn').onclick = () => {
-                    sell();
+                    command('sell', { id: selection });
                     renderUI();
                 };
         }
@@ -364,7 +402,7 @@ function toggleDetail(open) {
 $('infoBtn').onclick = () => toggleDetail(!$('detailPop').classList.contains('show'));
 $('closeDetail').onclick = () => toggleDetail(false);
 $('quickSell').onclick = () => {
-    sell();
+    command('sell', { id: selection });
     renderUI();
 };
 // Pointer drag from bench to valid intersections, while preserving tap-to-place.
@@ -372,7 +410,7 @@ let drag = null,
     skipClickUntil = 0;
 $('bench').addEventListener('pointerdown', (e) => {
     const el = e.target.closest('[data-u]');
-    if (!el || S.phase !== 'shop' || mergePending || e.button !== 0) return;
+    if (!el || !canEditInputs() || mergePending || e.button !== 0) return;
     const u = get(Number(el.dataset.u));
     if (!u || u.x !== null) return;
     drag = { id: u.id, pointer: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
@@ -422,10 +460,7 @@ function stopDrag(e, cancel = false) {
         e.clientY <= r.bottom
     ) {
         const q = pointAt(e);
-        if (q && place(u, q.x, q.y)) {
-            say(`${TYPES[u.t].name} 배치 완료 · 게이지가 찰 때까지 행동 불가`);
-            select(u.id);
-        } else say('아군 진영의 배치 가능한 빈자리를 선택하세요.');
+        if (!placeFromUI(u, q)) say('아군 진영의 배치 가능한 빈자리를 선택하세요.');
     }
     invalidate();
     renderUI();
@@ -443,13 +478,13 @@ $('bench').addEventListener(
     true,
 );
 $('reroll').onclick = () => {
-    if (reroll(0)) say('새 기물 5개가 등장했습니다.');
+    if (command('reroll') && !S.online) say('새 기물 5개가 등장했습니다.');
     renderUI();
 };
 $('lock').onclick = () => {
-    if (S.phase === 'shop') {
-        toggleLock(0);
-        say(S.lock[0] ? '다음 라운드까지 현재 상점을 유지합니다.' : '상점 잠금 해제');
+    if (canEditInputs() && command('lock')) {
+        if (!S.online)
+            say(S.lock[localSide] ? '다음 라운드까지 현재 상점을 유지합니다.' : '상점 잠금 해제');
         renderUI();
     }
 };
@@ -464,8 +499,8 @@ $('speed').onclick = () => {
     invalidate();
     renderUI();
 };
-$('again').onclick = () => resetGame();
-$('resetBtn').onclick = () => location.assign(location.pathname);
+$('again').onclick = () => (S.online ? viewState.online.again() : resetGame());
+$('resetBtn').onclick = () => (S.online ? viewState.online.exit() : location.assign(location.pathname));
 $('skinBtn').onclick = () => {
     setSkin({ cute: 'classic', classic: 'symbol', symbol: 'cute' }[skinMode]);
     renderUI();
@@ -509,6 +544,9 @@ window.__game = {
     get state() {
         return S;
     },
+    get localSide() {
+        return localSide;
+    },
     get pending() {
         return mergePending;
     },
@@ -543,10 +581,13 @@ window.__game = {
         return ART_PALETTES;
     },
 };
-export function initUI(resetTiming) {
+export function initUI(resetTiming, { seed, side = 0, online = null } = {}) {
     resetClock = resetTiming;
+    viewState.online = online;
+    setLocalSide(side);
     initTutorial();
-    resetGame();
+    if (online) viewState.tutorialActive = false;
+    resetGame(seed, !!online);
     setSkin(skinMode);
     renderUI();
     if (viewState.tutorialActive) openHelp(true);

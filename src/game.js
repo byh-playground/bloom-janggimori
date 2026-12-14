@@ -658,13 +658,27 @@ export function applyShopCommand(side, command) {
     if (kind === 'merge') return Number.isInteger(id) && chooseMerge(id, side);
     if (!editable(side)) return false;
     if (kind === 'buy') return buy(side, index);
-    if (kind === 'reroll') return reroll(side);
-    if (kind === 'lock') return toggleLock(side);
+    if (kind === 'reroll') {
+        const applied = reroll(side);
+        if (applied && side === localSide) say('새 기물 5개가 등장했습니다.');
+        return applied;
+    }
+    if (kind === 'lock') {
+        const applied = toggleLock(side);
+        if (applied && side === localSide)
+            say(S.lock[side] ? '다음 라운드까지 현재 상점을 유지합니다.' : '상점 잠금 해제');
+        return applied;
+    }
     if (kind === 'sell') return Number.isInteger(id) && sell(id, side);
     if (kind === 'place') {
         if (![id, x, y].every(Number.isInteger)) return false;
         const u = get(id);
-        return !!u && u.s === side && place(u, x, y);
+        const applied = !!u && u.s === side && place(u, x, y);
+        if (applied && side === localSide) {
+            select(id);
+            say(`${TYPES[u.t].name} 배치 완료 · 게이지가 찰 때까지 행동 불가`);
+        }
+        return applied;
     }
     return false;
 }
