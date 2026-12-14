@@ -71,7 +71,19 @@ function visual(u, t) {
               : 1 - (1 - p) * (1 - p);
     const z =
         Math.sin(p * Math.PI) *
-        (a.kind === 'raidWindup' ? 0 : a.kind === 'raidStrike' ? (u.t === 'bg' ? 44 : u.t === 'bt' ? 18 : 0) : a.kind === 'attack' || a.kind.startsWith('counter') ? 11 : a.kind === 'settle' ? 2 : 7);
+        (a.kind === 'raidWindup'
+            ? 0
+            : a.kind === 'raidStrike'
+              ? u.t === 'bg'
+                  ? 44
+                  : u.t === 'bt'
+                    ? 18
+                    : 0
+              : a.kind === 'attack' || a.kind.startsWith('counter')
+                ? 11
+                : a.kind === 'settle'
+                  ? 2
+                  : 7);
     return { x: a.fromX + (a.toX - a.fromX) * v, y: a.fromY + (a.toY - a.fromY) * v, z };
 }
 // 2.5D rendering: a trapezoidal board in world coordinates, depth-sorted octagonal pieces.
@@ -554,20 +566,22 @@ function drawBoard() {
                 if (f < 1) drawRig(e.art, { x: e.x, y: e.y, z: 0 }, time, wall, 1 - f, f);
             }
         for (const { u, p } of arr) drawCutePiece(u, p, time, wall);
-    } else for (const { u, p } of arr) {
-        if (isBoss(u)) drawCutePiece(u, p, time, wall);
-        else drawPiece(u, p);
-    }
+    } else
+        for (const { u, p } of arr) {
+            if (isBoss(u)) drawCutePiece(u, p, time, wall);
+            else drawPiece(u, p);
+        }
     // World-space FX belong to the same ordered sprite pass; UI is emitted after resolve.
     drawImpactEffects(world, visibleEffects(), time, 'air');
     world.render();
     if (skinMode === 'cute') {
         for (const { u, p } of arr) if (!p.arriving) drawCuteStatus(u, p);
     } else {
-        for (const { u, p } of arr) if (!p.arriving) {
-            if (isBoss(u)) drawCuteStatus(u, p);
-            else drawClassicStatus(u, p);
-        }
+        for (const { u, p } of arr)
+            if (!p.arriving) {
+                if (isBoss(u)) drawCuteStatus(u, p);
+                else drawClassicStatus(u, p);
+            }
     }
     if (preview) {
         const a = proj(preview.x, preview.y),

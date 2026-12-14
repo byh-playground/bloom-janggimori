@@ -174,13 +174,24 @@ export class SpriteWorld {
         for (const part of frames) {
             const key = 'boss:' + part.name;
             const [x, y, w, h] = part.frame;
-            if (this.sprites.has(key) || !part.frame.every(Number.isInteger) ||
-                x < 0 || y < 0 || w <= 0 || h <= 0 ||
-                x + w > plane.width || y + h > plane.height)
+            if (
+                this.sprites.has(key) ||
+                !part.frame.every(Number.isInteger) ||
+                x < 0 ||
+                y < 0 ||
+                w <= 0 ||
+                h <= 0 ||
+                x + w > plane.width ||
+                y + h > plane.height
+            )
                 throw new Error('Invalid boss atlas frame ' + key);
             this.sprites.set(key, {
-                material, frame: part.frame,
-                x: -part.pivot[0], y: -part.pivot[1], width: w, height: h,
+                material,
+                frame: part.frame,
+                x: -part.pivot[0],
+                y: -part.pivot[1],
+                width: w,
+                height: h,
             });
         }
     }
