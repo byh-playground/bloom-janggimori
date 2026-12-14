@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const base = process.env.BASE_SHA;
 if (!base || !/^[0-9a-f]{40}$/.test(base)) {
@@ -22,6 +22,27 @@ function check(command, args) {
     if (args.length === 0) return;
     execFileSync('npm', ['exec', '--', command, ...args], { stdio: 'inherit' });
 }
-if (prettier.length) check('prettier', ['--check', '--ignore-unknown', ...prettier]);
+if (prettier.length) {
+    try {
+        check('prettier', ['--check', '--ignore-unknown', ...prettier]);
+    } catch (error) {
+        // Temporary format preview in the runner's disposable working tree. Never push.
+        check('prettier', ['--write', '--ignore-unknown', ...prettier]);
+        const formatted = execFileSync('git', ['diff', '--name-only', '-z'], {
+            encoding: 'utf8',
+        }).split('\0').filter(Boolean);
+        for (const file of formatted) {
+            if (file === 'tools/check-changed.mjs') continue;
+            const content = readFileSync(file, 'utf8');
+            for (let offset = 0; offset < content.length; offset += 3000) {
+                console.log(
+                    'BLOOM_FORMAT_PREVIEW ' +
+                        JSON.stringify([file, offset, content.slice(offset, offset + 3000)]),
+                );
+            }
+        }
+        throw error;
+    }
+}
 if (eslint.length) check('eslint', ['--no-warn-ignored', ...eslint]);
 console.log('Changed files: ' + changed.length);

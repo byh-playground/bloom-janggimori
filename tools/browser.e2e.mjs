@@ -619,6 +619,7 @@ try {
         g.reset(11);
         g.setSkin('cute');
         const state = g.state;
+        state.round = 4; // Dense PvP scene must render both armies.
         state.units = [];
         const types = ['p', 'g', 'h', 'e', 'c', 'r'];
         for (const side of [0, 1]) {
