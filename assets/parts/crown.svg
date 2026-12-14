@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-crown","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-30 -20 L-32 -38 Q-31 -43 -26 -40 L-15 -29 L-4 -46 Q0 -49 4 -46 L15 -29 L26 -40 Q31 -43 32 -38 L29 -20 Q0 -13 -30 -20Z" fill="#f8ca60" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M-28 -22 Q0 -16 27 -22 L26 -16 Q0 -10 -27 -16Z" fill="#d99c42" stroke="#352b29" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-2" d="M0 -38 L6 -31 L0 -24 L-6 -31Z" fill="#4f86d2" stroke="#352b29" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+</svg>

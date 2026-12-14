@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-elephantHead","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-27 -9 Q-25 -34 0 -34 Q25 -34 31 -13 Q36 4 25 16 Q11 28 -11 21 Q-29 16 -27 -9Z" fill="#b8bdcf" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M12 -10a3.8 4.2 0 1 0 7.6 0a3.8 4.2 0 1 0 -7.6 0" fill="#392b2b"/>
+    </g>
+</svg>

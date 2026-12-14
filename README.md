@@ -14,8 +14,8 @@
 
 ## 로컬 실행
 
-GameKit 고정 배포 모듈을 `vendor/`에 포함합니다. 별도 빌드 없이 실행합니다. 저장소 루트에서 `python3 -m http.server 8000`을 실행한 뒤 http://localhost:8000/ 을 엽니다.
+WebGL 2가 지원되는 브라우저가 필요합니다. GameKit 고정 배포 모듈을 `vendor/`에 포함합니다. 별도 빌드 없이 실행합니다. 저장소 루트에서 `python3 -m http.server 8000`을 실행한 뒤 http://localhost:8000/ 을 엽니다.
 
 상점에서 기물 구매 → 대기석 기물을 아군 진영에 배치 → 10초 전투 시작. PC 마우스 및 모바일 터치를 지원합니다.
 
-[기획 및 전투 규칙](docs/PRD.md) · [초기 이관 기록](docs/handoff.md) · [BLOOM Reference](https://github.com/byh-playground/bloom-reference) · [BLOOM GameKit](https://github.com/byh-playground/bloom-gamekit)
+[기획 및 전투 규칙](docs/PRD.md) · [렌더링·런타임 구조](docs/architecture.md) · [초기 이관 기록](docs/handoff.md) · [BLOOM Reference](https://github.com/byh-playground/bloom-reference) · [BLOOM GameKit](https://github.com/byh-playground/bloom-gamekit)

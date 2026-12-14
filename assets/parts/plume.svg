@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-plume","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M0 0 Q9 -18 23 -11 Q33 -5 41 -10 Q38 5 23 4 Q12 0 4 7Z" fill="#78a8e6" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+</svg>

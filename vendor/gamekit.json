@@ -10,6 +10,10 @@
         {
             "file": "simloop.js",
             "sha256": "23cfcb095301015c6237a753bedebb24fbba159dcda258b11ec3f0b88258e285"
+        },
+        {
+            "file": "rendering.js",
+            "sha256": "42fa39fef1b66227df26338a92e727f5819ddac6ecca767509ba6db1f9ad0774"
         }
     ]
 }

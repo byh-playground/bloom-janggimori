@@ -2,12 +2,23 @@
 
 - 기준: 초기 목업 v0.12 이관 커밋 12c42cbacc97978d6c51471d15874d7a1a2f82d8. 제품 버전 v0.1.0 유지(PM-001). 규칙·수치·기물 파츠를 바꾸지 않는 내부 이관.
 - game.js: 상태·장기 규칙·경제의 소유자, UI에 대한 DOM 의존 없음. combat.js: 행동 전이 및 계획. render.js/ui.js: 표시 및 입력. runtime.js: GameKit 로컬 세션 연결. view-state.js: 표시 전용 상태.
-- GameKit v0.67.77 (불변 커밋 c6fd70c7ac0505f60be46ad5db4c053b49f7059e) simloop·deterministic만 포함. manifest의 SHA-256 기록. 20 TPS, 시간 설정 단위 ms, 경과 시각은 tickTime과 절대 틱에서 파생. 기존 LCG 난수열은 회귀 호환을 위해 유지. 1·2·4배속은 시뮬레이션 시간 자체가 아닌 simloop pace로 제어.
-- 장기 고유 합법수와 발판/길막 기반 BFS는 일반 지형 탐색과 계약이 달라 게임 코드에 둔다. 현재 Canvas 2D 파츠 렌더는 WebGL 전환 요청이 없으므로 보존한다. 멀티플레이·PWA·3D는 추가하지 않는다.
+- GameKit v0.67.77 (불변 커밋 c6fd70c7ac0505f60be46ad5db4c053b49f7059e) simloop·deterministic·rendering을 사용. manifest의 SHA-256 기록. 20 TPS, 시간 설정 단위 ms, 경과 시각은 tickTime과 절대 틱에서 파생. 기존 LCG 난수열은 회귀 호환을 위해 유지. 1·2·4배속은 시뮬레이션 시간 자체가 아닌 simloop pace로 제어.
+- 장기 고유 합법수와 발판/길막 기반 BFS는 일반 지형 탐색과 계약이 달라 게임 코드에 둔다. 전장과 캐릭터는 GameKit WebGL 2로 제출한다. 멀티플레이·PWA·3D는 추가하지 않는다.
 - 렌더의 예상 배치는 원본 기물을 변경하지 않고 가상 기물로 평가한다. 게임 종료 DOM 처리는 UI에서 읽는다.
 
 ## 검증 기준
 
 - 기존 v0.12 목업과 GameKit 이관 후보의 Chromium 고정 시드 5종을 동일한 구매·배치 정책으로 비교한다. 각 결과의 종료 라운드, 승자, 틱 수가 일치해야 한다.
 - 모바일 390×844 HTTP 진입, 구매·배치·스킨 전환·4배속 전투·한 화면 UX를 확인한다. 실제 기기 검증은 별도다.
-- 2026-12-14 이관 후보 c2fb1d430d77fcdc0d00b3c9d6ace608047268d6: 브라우저 시나리오 통과. 시드 11/22/33/44/55의 종료 라운드 14/7/9/6/6, 승자 1/0/1/1/1, 틱 2771/1288/1695/1192/1187로 원본과 일치. 정적 검사에서 발견한 포맷 및 미사용 변수는 후속 커밋에서 정리한다.
+- 2026-12-14 이관 후보 c2fb1d430d77fcdc0d00b3c9d6ace608047268d6: 브라우저 시나리오 통과. 시드 11/22/33/44/55의 종료 라운드 14/7/9/6/6, 승자 1/0/1/1/1, 틱 2771/1288/1695/1192/1187로 원본과 일치. 정적 검사까지 통과한 후 PR #1을 병합했다.
+
+## WebGL 2 스프라이트 렌더링
+
+- GameKit v0.67.77의 `Pbr2DRenderer`와 `PostProcess2D`를 사용한다. 일반 VectorContext는 화면 HUD만 담당한다. 벡터 메시와 SVG 컴파일러는 전장에 쓰지 않는다.
+- 27종 원본 SVG와 장기판·토큰의 저작된 도형을 초기화에서만 알베도 텍스처로 래스터화한다. 아틀라스 재질을 선등록하고 색이 동일한 파츠를 공유한다. 전투 중 이미지 생성·업로드는 하지 않는다.
+- 공용 정점 4개·인덱스 6개 Quad, Material ID(56B/instance), 최대 4,096 인스턴스/chunk. 장기판·선택 표시·유닛의 독립 파츠·현재 타격 이펙트를 기존 painter 순서로 한 PBR 장면 pass에 제출한다. 개체별 메시나 재질별 draw는 없다.
+- 2,048² 컬러 아틀라스 1 layer, Unlit만 초기화한다. 선형 RGBA8 scene target과 sRGB resolve 1 pass를 사용한다. 노말/ORMH, HDR/Bloom 및 광원은 다음 VFX 단계의 별도 작업이다. 미사용 데이터 아틀라스·Bloom 자원·GPU pose는 생성하지 않는다.
+- 760×650 논리 좌표, 기존 파츠 수치와 별 크기를 유지한다. 깃발/귀/코의 기존 초 단위 각속도 표현을 ms 단위로 환산한다. 원본 UI 글자는 네이티브 SVG HUD를 사용하고 체력·행동 게이지와 함께 후처리 밖에 둔다.
+- `window.__game.renderStats()`에서 실제 drawCalls, worldInstances, sceneDraws, instanceBytes, textureCount, imageTexUploadCount 등을 읽는다. 수치는 GPU 시간 측정이 아니다.
+
+- 고정 36기 검수(시드 11, Chromium SwiftShader, 390×844): 월드 389 instances, PBR scene 1 draw, resolve 1 draw, HUD 1 draw. 월드 instance 전송 21,784B, 전체 버퍼 전송 475,384B(HUD 포함), 정상 프레임 이미지 업로드 0, 기물별 mesh 0. GPU 실행 시간·실기기 성능은 측정하지 않았다. 기존 렌더와 동일한 시드 14기 장면의 세 스킨과 모바일·데스크톱을 시각 확인했다.

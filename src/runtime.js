@@ -1,7 +1,7 @@
 import { createLoop } from '../vendor/simloop.js';
 import { S, TICK_RATE, TIME, dirty } from './game.js';
 import { step } from './combat.js';
-import { drawBoard } from './render.js';
+import { drawBoard, initRenderer } from './render.js';
 import { initUI, renderUI } from './ui.js';
 import { viewState } from './view-state.js';
 
@@ -32,5 +32,15 @@ const loop = createLoop({
         if (dirty) renderUI();
     },
 });
-initUI(() => loop.resetTiming());
-loop.start();
+try {
+    await initRenderer();
+    initUI(() => loop.resetTiming());
+    loop.start();
+} catch (error) {
+    const status = document.getElementById('renderStatus');
+    status.textContent =
+        'WebGL 2 그래픽을 시작할 수 없습니다. 그래픽 가속을 확인한 뒤 다시 열어 주세요.';
+    status.hidden = false;
+    document.getElementById('start').disabled = true;
+    console.error(error);
+}

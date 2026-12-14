@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-scepter","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-3 -32 L3 -32 L3 25 Q0 28 -3 25Z" fill="#79533f" stroke="#352b29" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M0 -49 Q13 -49 13 -37 Q13 -25 0 -25 Q-13 -25 -13 -37 Q-13 -49 0 -49Z" fill="#f8ca60" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-2" d="M-7 -38 Q-8 -45 0 -45 L1 -40 Q-4 -41 -7 -38Z" fill="#fff9eb"/>
+    </g>
+</svg>

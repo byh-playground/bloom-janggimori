@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-horseBody","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-32 -13 Q-21 -24 3 -23 Q26 -23 34 -9 Q37 10 23 18 Q0 25 -25 18 Q-39 10 -32 -13Z" fill="#fff1d7" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M-12 -23 L17 -23 L18 7 Q5 12 -12 7Z" fill="#4f86d2" stroke="#352b29" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-2" d="M-12 3 Q4 8 18 3 L18 7 Q5 12 -12 7Z" fill="#f8ca60"/>
+    </g>
+</svg>

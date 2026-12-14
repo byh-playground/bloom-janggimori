@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-torso","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-17 0 Q0 -7 17 0 Q24 12 22 25 Q0 34 -22 25 Q-24 12 -17 0Z" fill="#4f86d2" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M-21 19 Q0 25 21 19 L22 25 Q0 34 -22 25Z" fill="#f8ca60"/>
+        <path id="shape-2" d="M-16 2 Q0 6 16 2 L13 8 Q0 12 -13 8Z" fill="#3562a6"/>
+    </g>
+</svg>

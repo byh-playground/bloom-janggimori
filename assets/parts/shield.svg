@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-shield","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="shape-0" d="M-19 -21 Q0 -31 19 -21 L18 1 Q15 17 0 24 Q-15 17 -18 1Z" fill="#e5edf4" stroke="#352b29" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="shape-1" d="M-14 -17 Q0 -24 14 -17 L13 1 Q10 12 0 18 Q-10 12 -13 1Z" fill="#4f86d2"/>
+        <path id="shape-2" d="M-3 -12 L3 -12 L3 -4 L10 -4 L10 2 L3 2 L3 11 L-3 11 L-3 2 L-10 2 L-10 -4 L-3 -4Z" fill="#f8ca60"/>
+    </g>
+</svg>

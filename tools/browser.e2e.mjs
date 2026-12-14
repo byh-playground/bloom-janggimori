@@ -28,12 +28,23 @@ try {
         }
         await new Promise((r) => setTimeout(r, 100));
     }
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({
+        headless: true,
+        args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
     await page.waitForFunction(() => window.__game?.state?.phase === 'shop');
+    await page.waitForFunction(() => window.__game.renderStats().frame > 0);
+    const ready = await page.evaluate(() => window.__game.renderStats());
+    assert.equal(ready.backend, 'webgl2-pbr-sprites');
+    assert.equal(ready.sceneDraws, 1);
+    assert.equal(ready.resolveDraws, 1);
+    assert.equal(ready.mesh, null);
+    assert.equal(ready.instanceBytes, ready.worldInstances * 56);
+    assert.ok(ready.imageTexUploadCount > 0);
     await page.evaluate(() => window.__game.reset(11));
     await page.locator('#shop button[data-i]').first().click();
     const board = await page.locator('#board').boundingBox();
@@ -68,6 +79,10 @@ try {
         true,
     );
     assert.deepEqual(errors, []);
+    const live = await page.evaluate(() => window.__game.renderStats());
+    assert.equal(live.imageTexUploadCount, ready.imageTexUploadCount);
+    assert.equal(live.materialCount, ready.materialCount);
+    assert.equal(live.sceneDraws, 1);
     const results = await page.evaluate(() => {
         const g = window.__game,
             results = [];
@@ -124,6 +139,45 @@ try {
         ],
     );
     assert.ok(results.every((r) => r.phase === 'end'));
+    const dense = await page.evaluate(async () => {
+        const g = window.__game;
+        g.reset(11);
+        g.setSkin('cute');
+        const state = g.state;
+        state.units = [];
+        const types = ['p', 'g', 'h', 'e', 'c', 'r'];
+        for (const side of [0, 1]) {
+            state.units.push(g.unit('k', side, 1, 4, side ? 1 : 8));
+            for (let i = 0; i < 17; i++) {
+                state.units.push(
+                    g.unit(
+                        types[i % types.length],
+                        side,
+                        1 + (i % 3),
+                        i % 9,
+                        (side ? 2 : 5) + Math.floor(i / 9),
+                    ),
+                );
+            }
+        }
+        const { drawBoard } = await import('/src/render.js');
+        drawBoard();
+        const stats = g.renderStats();
+        const gl = document.getElementById('board').getContext('webgl2');
+        const pixel = new Uint8Array(4);
+        gl.readPixels(380, 325, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return { ...stats, pixel: Array.from(pixel), glError: gl.getError() };
+    });
+    assert.equal(dense.sceneDraws, 1);
+    assert.equal(dense.resolveDraws, 1);
+    assert.equal(dense.mesh, null);
+    assert.ok(dense.worldInstances >= 300);
+    assert.equal(dense.instanceBytes, dense.worldInstances * 56);
+    assert.equal(dense.imageTexUploadCount, ready.imageTexUploadCount);
+    assert.equal(dense.materialCount, ready.materialCount);
+    assert.equal(dense.glError, 0);
+    assert.ok(dense.pixel[0] > 50 && dense.pixel[3] === 255);
+    console.log('PBR dense scene:', JSON.stringify(dense));
     assert.deepEqual(errors, []);
 } finally {
     clearTimeout(timeout);
