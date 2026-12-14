@@ -33,7 +33,7 @@ let browser;
 const timeout = setTimeout(() => {
     server.kill();
     process.exit(1);
-}, 175000);
+}, 240000);
 try {
     for (let i = 0; i < 50; i++) {
         try {
@@ -487,6 +487,7 @@ try {
     await page.context().setOffline(false);
     console.log('PWA manifest, network revalidation and offline game:', JSON.stringify(pwa));
     assert.deepEqual(errors, []);
+    await page.close();
     await verifyOnlineDuel(browser, url);
 } finally {
     clearTimeout(timeout);

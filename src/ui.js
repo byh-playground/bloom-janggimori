@@ -361,12 +361,15 @@ function renderUI() {
               : S.phase === 'deploy'
                 ? '병력 합류 중…'
                 : S.online
-                  ? S.ready[localSide] ? '준비 취소' : '배치 완료'
+                  ? S.ready[localSide]
+                      ? '준비 취소'
+                      : '배치 완료'
                   : `${S.round}라운드 · 10초 전투 시작`;
     $('speed').textContent = `${viewState.speed}×`;
     $('speed').hidden = S.online;
     $('onlineReady').hidden = !S.online || !phaseShop;
-    $('onlineReady').textContent = `나 ${S.ready[localSide] ? '준비 완료' : '배치 중'} · 상대 ${S.ready[1 - localSide] ? '준비 완료' : '배치 중'}`;
+    $('onlineReady').textContent =
+        `나 ${S.ready[localSide] ? '준비 완료' : '배치 중'} · 상대 ${S.ready[1 - localSide] ? '준비 완료' : '배치 중'}`;
     $('again').textContent = S.online ? '다시 대전' : '다시 시작';
     $('boardHint').textContent = msg || '장군을 지켜라';
     document.body.classList.toggle('battle-mode', S.phase !== 'shop');
@@ -500,7 +503,8 @@ $('speed').onclick = () => {
     renderUI();
 };
 $('again').onclick = () => (S.online ? viewState.online.again() : resetGame());
-$('resetBtn').onclick = () => (S.online ? viewState.online.exit() : location.assign(location.pathname));
+$('resetBtn').onclick = () =>
+    S.online ? viewState.online.exit() : location.assign(location.pathname);
 $('skinBtn').onclick = () => {
     setSkin({ cute: 'classic', classic: 'symbol', symbol: 'cute' }[skinMode]);
     renderUI();

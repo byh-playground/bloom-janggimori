@@ -80,7 +80,8 @@ export function createOnlineLobby() {
         $('onlineChoices').hidden = true;
         $('onlineInvite').hidden = true;
         $('onlineCancel').textContent = '취소';
-        $('onlineLobbyStatus').textContent = kind === 'auto' ? '상대 찾는 중…' : '친구 대전 준비 중…';
+        $('onlineLobbyStatus').textContent =
+            kind === 'auto' ? '상대 찾는 중…' : '친구 대전 준비 중…';
         try {
             const invite =
                 kind === 'auto'
@@ -88,7 +89,8 @@ export function createOnlineLobby() {
                           ...queue,
                           signal: current.controller.signal,
                           onQueued() {
-                              if (attempt === current) $('onlineLobbyStatus').textContent = '상대를 기다리고 있어요…';
+                              if (attempt === current)
+                                  $('onlineLobbyStatus').textContent = '상대를 기다리고 있어요…';
                           },
                       })
                     : {
@@ -107,7 +109,8 @@ export function createOnlineLobby() {
                 onStatus(event) {
                     if (attempt !== current) return;
                     if (event.type === 'version-mismatch')
-                        $('onlineLobbyStatus').textContent = '게임 버전이 달라요. 최신 버전으로 새로고침하세요.';
+                        $('onlineLobbyStatus').textContent =
+                            '게임 버전이 달라요. 최신 버전으로 새로고침하세요.';
                 },
             });
             if (attempt !== current) {
@@ -146,7 +149,9 @@ export function createOnlineLobby() {
                 'peer-left': '상대가 나갔어요. 다시 찾아보세요.',
                 timeout: '상대와 연결하지 못했어요. 방 코드와 네트워크를 확인하세요.',
             }[error?.code];
-            showIdle(message ?? '온라인 연결을 시작하지 못했어요. 다시 시도하거나 AI 대전을 이용하세요.');
+            showIdle(
+                message ?? '온라인 연결을 시작하지 못했어요. 다시 시도하거나 AI 대전을 이용하세요.',
+            );
             console.warn('Online connection failed:', error?.code ?? error?.name);
         }
     }

@@ -728,16 +728,22 @@ export function validMatchState(snapshot) {
         !pair(state.ready, (value) => typeof value === 'boolean') ||
         !pair(state.lock, (value) => typeof value === 'boolean') ||
         !pair(state.gold, (value) => Number.isSafeInteger(value) && value >= 0) ||
-        !pair(state.shops, (shop) =>
-            Array.isArray(shop) && shop.length === 5 && shop.every(
-                (type) => type === null || (Object.hasOwn(TYPES, type) && type !== 'k'),
-            ),
+        !pair(
+            state.shops,
+            (shop) =>
+                Array.isArray(shop) &&
+                shop.length === 5 &&
+                shop.every((type) => type === null || (Object.hasOwn(TYPES, type) && type !== 'k')),
         ) ||
-        !pair(state.pending, (p) => p === null ||
-            (Array.isArray(p.ids) && Array.isArray(p.eligible) && Object.hasOwn(TYPES, p.t)),
+        !pair(
+            state.pending,
+            (p) =>
+                p === null ||
+                (Array.isArray(p.ids) && Array.isArray(p.eligible) && Object.hasOwn(TYPES, p.t)),
         ) ||
-        !pair(state.stats, (v) =>
-            Number.isSafeInteger(v?.kills) && Number.isSafeInteger(v?.lost),
+        !pair(
+            state.stats,
+            (v) => Number.isSafeInteger(v?.kills) && Number.isSafeInteger(v?.lost),
         ) ||
         !Array.isArray(state.fx) ||
         !Array.isArray(state.logs) ||
@@ -773,8 +779,8 @@ export function validMatchState(snapshot) {
             cells.add(cell);
         }
     }
-    return [0, 1].every((side) =>
-        state.units.filter((u) => u.s === side && u.t === 'k').length === 1,
+    return [0, 1].every(
+        (side) => state.units.filter((u) => u.s === side && u.t === 'k').length === 1,
     );
 }
 

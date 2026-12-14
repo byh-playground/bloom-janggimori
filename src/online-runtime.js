@@ -5,7 +5,12 @@ import { drawBoard, initRenderer } from './render.js';
 import { initUI, renderUI } from './ui.js';
 import { $, viewState } from './view-state.js';
 import { NETWORK_VERSION, RECONNECT_MS } from './online-config.js';
-import { matchAdapter, encodeCommand, MAX_COMMAND_BYTES, MAX_SNAPSHOT_BYTES } from './online-model.js';
+import {
+    matchAdapter,
+    encodeCommand,
+    MAX_COMMAND_BYTES,
+    MAX_SNAPSHOT_BYTES,
+} from './online-model.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -47,7 +52,11 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
     let lastPhase = '';
     const events = [];
     const record = (type, reason = '') => {
-        events.push({ type, reason: String(reason).slice(0, 100), atMs: Math.round(performance.now()) });
+        events.push({
+            type,
+            reason: String(reason).slice(0, 100),
+            atMs: Math.round(performance.now()),
+        });
         if (events.length > 64) events.shift();
     };
     const fail = (reason) => {
@@ -121,7 +130,8 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         }
     });
     unsubscribeApp = room.app.subscribe((bytes) => {
-        if (decoder.decode(bytes) === 'leave' && S.phase !== 'end') fail('상대가 대전에서 나갔어요.');
+        if (decoder.decode(bytes) === 'leave' && S.phase !== 'end')
+            fail('상대가 대전에서 나갔어요.');
     });
     window.addEventListener('pagehide', dispose, { once: true });
     dialog.addEventListener('cancel', (event) => event.preventDefault());
@@ -158,7 +168,13 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         const connected = healthy();
         if (connected) interruptedAt = null;
         else if (interruptedAt === null) interruptedAt = performance.now();
-        const phase = failure ? 'failed' : connected ? 'playing' : session.tick ? 'reconnecting' : 'syncing';
+        const phase = failure
+            ? 'failed'
+            : connected
+              ? 'playing'
+              : session.tick
+                ? 'reconnecting'
+                : 'syncing';
         if (phase !== lastPhase) {
             lastPhase = phase;
             invalidate();
@@ -197,7 +213,8 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         render({ alpha, frameTimeMs }) {
             presentConnection();
             viewState.frameTimeMs = frameTimeMs ?? 0;
-            viewState.offsetMs = healthy() && S.phase === 'battle' ? Math.min(1, alpha) * TIME.stepMs : 0;
+            viewState.offsetMs =
+                healthy() && S.phase === 'battle' ? Math.min(1, alpha) * TIME.stepMs : 0;
             drawBoard();
             if (dirty) renderUI();
         },
