@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 import { createServer } from 'node:net';
 import { verifyOnlineDuel } from './online.e2e.mjs';
+import { verifyArenaLayouts } from './arena-layout.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 const port = await new Promise((resolve, reject) => {
     const s = createServer();
@@ -108,6 +109,13 @@ try {
     );
     assert.equal(await page.locator('#shop .element-badge').count(), 5);
     assert.equal(await page.locator('#synergyBar .synergy-chip').count(), 5);
+    await verifyArenaLayouts(page);
+    await page.locator('#synergyBar').click();
+    await page.locator('#synergyDialog').waitFor({ state: 'visible' });
+    await page.locator('#synergyClose').click();
+    await page.locator('#infoBtn').click();
+    await page.locator('#detailPop').waitFor({ state: 'visible' });
+    await page.locator('#closeDetail').click();
     const secret = await page.evaluate(() => {
         const g = window.__game;
         const hidden = g.state.units.filter((u) => u.s === 1 && u.deployedRound === 1 && !u.dead);

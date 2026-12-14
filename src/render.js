@@ -107,7 +107,9 @@ async function initRenderer() {
     resizeArena();
     const resizeObserver = new ResizeObserver(resizeArena);
     resizeObserver.observe(cv.parentElement);
-    window.addEventListener('pagehide', () => resizeObserver.disconnect(), { once: true });
+    window.addEventListener('pagehide', (event) => {
+        if (!event.persisted) resizeObserver.disconnect();
+    });
     $('renderStatus').hidden = true;
 }
 function renderStats() {
