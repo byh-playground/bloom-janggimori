@@ -57,6 +57,7 @@ try {
     await page.locator('#pwaInstall').waitFor({ state: 'visible' });
     await page.locator('#showcaseHost iframe').waitFor({ state: 'attached' });
     await page.locator('#menuStart').click();
+    await page.locator('#modeSolo').click();
     await page.waitForURL('**/?tutorial=1');
     await page.waitForFunction(() => window.__game?.state?.phase === 'shop');
     await page.waitForFunction(() => window.__game.renderStats().frame > 0);
@@ -469,6 +470,7 @@ try {
     assert.equal(await readProbe(), 'latest');
 
     await page.locator('#menuStart').click();
+    await page.locator('#modeSolo').click();
     await page.waitForURL('**/?play=1');
     await page.waitForFunction(() => window.__game?.renderStats().frame > 0);
     await page.context().setOffline(true);
@@ -478,6 +480,7 @@ try {
     await page.locator('#resetBtn').click();
     await page.waitForURL(url);
     await page.locator('#menuStart').click();
+    await page.locator('#modeSolo').click();
     await page.waitForURL('**/?play=1');
     await page.waitForFunction(() => window.__game?.renderStats().frame > 0);
     await page.context().setOffline(false);

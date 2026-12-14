@@ -1801,3 +1801,59 @@ body.showcase-mode .wrap {
         grid-column: 1 / -1;
     }
 }
+
+/* Duel lobby uses the same native dialog focus and viewport contract as the rules guide. */
+.duel-dialog {
+    width: min(390px, calc(100% - 28px));
+}
+.duel-card,
+.duel-choices {
+    display: grid;
+    gap: 9px;
+}
+.duel-card {
+    padding: 16px;
+}
+.duel-card h2,
+.duel-card p {
+    margin: 0;
+}
+.duel-card button {
+    min-height: 42px;
+}
+.duel-card .primary {
+    height: 48px;
+}
+.duel-card input,
+.duel-card textarea {
+    min-width: 0;
+    width: 100%;
+    border: 1px solid #52685c;
+    border-radius: 8px;
+    padding: 10px;
+    background: #152622;
+    color: #e3eadf;
+    font: inherit;
+}
+.duel-join {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+}
+.duel-caption {
+    font-size: 11px;
+    color: var(--muted);
+}
+.duel-code {
+    text-align: center;
+    font-size: 32px;
+    letter-spacing: 0.18em;
+    color: var(--gold);
+}
+.online-ready {
+    flex: none;
+    text-align: center;
+    color: #dcebdd;
+    font-size: 11px;
+    line-height: 1.3;
+}

@@ -17,7 +17,23 @@ if (playing) {
     screen.inert = showcase;
 } else {
     $('menuVersion').textContent = $('version').textContent.trim();
-    $('menuStart').onclick = () => location.assign(tutorialCompleted() ? '?play=1' : '?tutorial=1');
+    $('menuStart').onclick = () => $('modeDialog').showModal();
+    $('modeSolo').onclick = () => location.assign(tutorialCompleted() ? '?play=1' : '?tutorial=1');
+    $('modeClose').onclick = () => $('modeDialog').close();
+    let lobby;
+    async function openLobby(options) {
+        if ($('modeDialog').open) $('modeDialog').close();
+        if (!lobby) {
+            const { createOnlineLobby } = await import('./online-lobby.js');
+            lobby = createOnlineLobby();
+        }
+        lobby.open(options);
+    }
+    $('modeOnline').onclick = () => void openLobby();
+    const roomCode = params.get('room');
+    if (roomCode || params.has('match')) {
+        void openLobby({ code: roomCode ?? '', auto: params.has('match') });
+    }
     $('menuTutorial').onclick = () => location.assign('?tutorial=1');
     const mountShowcase = () => {
         if ($('showcaseHost').firstChild) return;
