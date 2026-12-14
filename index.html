@@ -63,7 +63,7 @@
                                 letter-spacing: 0;
                                 font-weight: 600;
                             "
-                            >v0.1.6</span
+                            >v0.1.7</span
                         >
                     </div>
                 </div>
@@ -77,7 +77,7 @@
                 <section class="panel board-panel">
                     <div class="boardbar">
                         <div class="team">
-                            <div class="team-name">초 · 나</div>
+                            <div class="team-name" id="myTeam">초 · 나</div>
                             <div class="kinghp">
                                 <span id="hp0">320</span>
                                 <div class="hpbar"><i id="hpbar0"></i></div>
@@ -87,7 +87,7 @@
                             <span id="roundLabel">ROUND 1</span><b id="clock">배치</b>
                         </div>
                         <div class="team right">
-                            <div class="team-name">한 · AI</div>
+                            <div class="team-name" id="enemyTeam">한 · AI</div>
                             <div class="kinghp">
                                 <span id="hp1">320</span>
                                 <div class="hpbar"><i id="hpbar1"></i></div>
@@ -180,6 +180,7 @@
                         <div id="shop" class="shop"></div>
                         <span id="shopStatus" hidden></span>
                     </section>
+                    <div id="onlineReady" class="online-ready" hidden></div>
                     <div class="startrow">
                         <button id="start" class="primary">10초 전투 시작</button
                         ><button class="speed" id="speed">1×</button>
@@ -188,6 +189,58 @@
             </main>
         </div>
         <div class="drag-ghost" id="dragGhost"></div>
+        <dialog class="help duel-dialog" id="modeDialog" aria-labelledby="modeTitle">
+            <div class="duel-card">
+                <h2 id="modeTitle">대전 방식 선택</h2>
+                <button id="modeSolo" class="primary" type="button">AI 대전</button>
+                <button id="modeOnline" type="button">1대1 온라인 대전</button>
+                <button id="modeClose" type="button">닫기</button>
+            </div>
+        </dialog>
+        <dialog class="help duel-dialog" id="onlineLobby" aria-labelledby="onlineLobbyTitle">
+            <div class="duel-card">
+                <h2 id="onlineLobbyTitle">1대1 대전</h2>
+                <p id="onlineLobbyStatus" role="status">상대와 연결할 방법을 선택하세요.</p>
+                <div id="onlineChoices" class="duel-choices">
+                    <button id="onlineFind" class="primary" type="button">자동 매칭</button>
+                    <p id="queuePresence" class="duel-caption" aria-live="polite"></p>
+                    <button id="onlineHost" type="button">친구 초대 · 방 만들기</button>
+                    <div class="duel-join">
+                        <input
+                            id="onlineCode"
+                            type="text"
+                            maxlength="4"
+                            inputmode="numeric"
+                            autocomplete="off"
+                            placeholder="4자리 방 코드"
+                            aria-label="친구 방 코드"
+                        />
+                        <button id="onlineJoin" type="button">참가</button>
+                    </div>
+                </div>
+                <div id="onlineInvite" class="duel-choices" hidden>
+                    <strong id="onlineRoomCode" class="duel-code"></strong>
+                    <button id="onlineCopyInvite" type="button">초대 링크 복사</button>
+                    <input id="onlineInviteLink" aria-label="초대 링크" readonly hidden />
+                </div>
+                <button id="onlineCancel" type="button">닫기</button>
+            </div>
+        </dialog>
+        <dialog class="help duel-dialog" id="connectionDialog" aria-labelledby="connectionTitle">
+            <div class="duel-card">
+                <h2 id="connectionTitle">연결 확인 중</h2>
+                <p id="connectionMessage" role="status"></p>
+                <button id="connectionRetry" class="primary" type="button" hidden>다시 대전</button>
+                <button id="connectionCopy" type="button">연결 진단 복사</button>
+                <textarea
+                    id="connectionDiagnostics"
+                    readonly
+                    hidden
+                    aria-label="연결 진단"
+                ></textarea>
+                <button id="connectionExit" type="button">메인으로 나가기</button>
+            </div>
+        </dialog>
         <dialog class="help" id="help" aria-labelledby="helpTitle">
             <div class="guide-content">
                 <h2 id="helpTitle">기물 이동 한눈에 보기</h2>

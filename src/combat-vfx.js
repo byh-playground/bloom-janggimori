@@ -1,5 +1,5 @@
 import { statelessRandom } from '../vendor/deterministic.js';
-import { proj } from './board-art.js';
+import { viewProj as proj } from './board-art.js';
 
 // Pure presentation sampling. Attack/HP/cooldown/positions remain the model's responsibility.
 const STYLES = {

@@ -1,4 +1,4 @@
-import { W, H, diagonals } from './game.js';
+import { W, H, diagonals, localSide } from './game.js';
 const CW = 760,
     CH = 650;
 function proj(x, y) {
@@ -6,6 +6,12 @@ function proj(x, y) {
         dx = 65 + 12 * f;
     return { x: 380 + (x - 4) * dx, y: 74 + y * 58.0 };
 }
+
+// Keep authored board textures fixed; rotate only world-to-view positions.
+export const viewX = (x) => (localSide === 0 ? x : W - 1 - x);
+export const viewY = (y) => (localSide === 0 ? y : H - 1 - y);
+export const viewTeam = (side) => (side === localSide ? 0 : 1);
+export const viewProj = (x, y) => proj(viewX(x), viewY(y));
 
 export { CW, CH, proj };
 

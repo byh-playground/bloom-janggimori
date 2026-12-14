@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 import { createServer } from 'node:net';
+import { verifyOnlineDuel } from './online.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 const port = await new Promise((resolve, reject) => {
     const s = createServer();
@@ -32,7 +33,7 @@ let browser;
 const timeout = setTimeout(() => {
     server.kill();
     process.exit(1);
-}, 175000);
+}, 240000);
 try {
     for (let i = 0; i < 50; i++) {
         try {
@@ -57,6 +58,7 @@ try {
     await page.locator('#pwaInstall').waitFor({ state: 'visible' });
     await page.locator('#showcaseHost iframe').waitFor({ state: 'attached' });
     await page.locator('#menuStart').click();
+    await page.locator('#modeSolo').click();
     await page.waitForURL('**/?tutorial=1');
     await page.waitForFunction(() => window.__game?.state?.phase === 'shop');
     await page.waitForFunction(() => window.__game.renderStats().frame > 0);
@@ -469,6 +471,7 @@ try {
     assert.equal(await readProbe(), 'latest');
 
     await page.locator('#menuStart').click();
+    await page.locator('#modeSolo').click();
     await page.waitForURL('**/?play=1');
     await page.waitForFunction(() => window.__game?.renderStats().frame > 0);
     await page.context().setOffline(true);
@@ -478,11 +481,14 @@ try {
     await page.locator('#resetBtn').click();
     await page.waitForURL(url);
     await page.locator('#menuStart').click();
+    await page.locator('#modeSolo').click();
     await page.waitForURL('**/?play=1');
     await page.waitForFunction(() => window.__game?.renderStats().frame > 0);
     await page.context().setOffline(false);
     console.log('PWA manifest, network revalidation and offline game:', JSON.stringify(pwa));
     assert.deepEqual(errors, []);
+    await page.close();
+    await verifyOnlineDuel(browser, url);
 } finally {
     clearTimeout(timeout);
     await browser?.close();

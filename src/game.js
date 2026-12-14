@@ -1,5 +1,8 @@
 import { tickTime } from '../vendor/deterministic.js';
 export const TICK_RATE = 20;
+export const DEPLOYMENT = { flightMs: 480, staggerMs: 100, settleMs: 120 };
+export const deploymentDurationMs =
+    DEPLOYMENT.flightMs + DEPLOYMENT.staggerMs + DEPLOYMENT.settleMs;
 export const TIME = tickTime({ tickRate: TICK_RATE });
 export const W = 9,
     H = 10,
@@ -123,6 +126,14 @@ const diagonals = [
 ];
 let uid = 0,
     seed = 1;
+export let localSide = 0;
+export function setLocalSide(side) {
+    if (side !== 0 && side !== 1) throw new RangeError('Invalid player side');
+    localSide = side;
+    mergePending = S?.pending[side] ?? null;
+    selection = null;
+    invalidate();
+}
 export let S,
     selection = null,
     mergePending = null,
@@ -138,8 +149,15 @@ export function select(id) {
     selection = id;
     invalidate();
 }
+function editable(s) {
+    return S.phase === 'shop' && !S.ready[s] && !S.pending[s];
+}
+function setPending(s, pending) {
+    S.pending[s] = pending;
+    if (s === localSide) mergePending = pending;
+}
 export function toggleLock(s) {
-    if (S.phase !== 'shop' || (s === 0 && mergePending)) return false;
+    if (!editable(s)) return false;
     S.lock[s] = !S.lock[s];
     invalidate();
     return true;
@@ -186,7 +204,7 @@ function allBoard() {
 }
 // Surviving pieces stay visible; only this round's enemy reinforcements are secret.
 function isVisible(u) {
-    return !!u && !(S.phase === 'shop' && u.s === 1 && u.deployedRound === S.round);
+    return !!u && !(S.phase === 'shop' && u.s !== localSide && u.deployedRound === S.round);
 }
 function visibleBoard() {
     return allBoard().filter(isVisible);
@@ -331,7 +349,7 @@ function canPlace(u, x, y, b = occ()) {
     );
 }
 function place(u, x, y) {
-    if (S.phase !== 'shop' || !canPlace(u, x, y)) return false;
+    if (!u || !editable(u.s) || !canPlace(u, x, y)) return false;
     u.x = x;
     u.y = y;
     u.deployedRound = S.round;
@@ -369,45 +387,48 @@ function mergeGroup(g, anchor) {
     anchor.hp = stat(anchor.t, anchor.star, 'hp');
     anchor.act = null;
     event(`${anchor.s ? '한' : '초'} ${TYPES[anchor.t].name} ${anchor.star}성 합성!`);
-    if (anchor.s === 0) {
+    if (anchor.s === localSide) {
         selection = anchor.id;
         say(`${TYPES[anchor.t].name} ${anchor.star}성 · 체력 완전 회복`);
     }
     dirty = true;
 }
 function resolveMerges(s) {
-    if (s === 0) mergePending = null;
+    setPending(s, null);
     for (let count = 0; count < 50; count++) {
         const g = groups(s)[0];
         if (!g) return;
         let board = g.filter(onBoard);
-        if (s === 0 && board.length > 1) {
-            mergePending = {
+        if ((S.online || s === 0) && board.length > 1) {
+            setPending(s, {
                 ids: g.map((u) => u.id),
                 eligible: board.map((u) => u.id),
                 t: g[0].t,
                 star: g[0].star,
-            };
-            selection = null;
-            say('합성: 장기판에서 남길 기물을 선택하세요.');
+            });
+            if (s === localSide) {
+                selection = null;
+                say('합성: 장기판에서 남길 기물을 선택하세요.');
+            }
             return;
         }
         let anchor = board.sort((a, b) => b.hp - a.hp)[0] || g[0];
         mergeGroup(g, anchor);
     }
 }
-function chooseMerge(id) {
-    if (!mergePending || !mergePending.eligible.includes(id)) return false;
-    const g = mergePending.ids.map(get).filter(Boolean),
+function chooseMerge(id, s = localSide) {
+    const pending = S.pending[s];
+    if (S.phase !== 'shop' || S.ready[s] || !pending?.eligible.includes(id)) return false;
+    const g = pending.ids.map(get).filter(Boolean),
         u = get(id);
-    if (!u || g.length < 3) return false;
+    if (!u || u.s !== s || g.length < 3) return false;
     mergeGroup(g, u);
-    mergePending = null;
-    resolveMerges(0);
+    setPending(s, null);
+    resolveMerges(s);
     return true;
 }
 function buy(s, i) {
-    if (S.phase !== 'shop' || (s === 0 && mergePending)) return false;
+    if (!editable(s) || !Number.isInteger(i) || i < 0 || i >= S.shops[s].length) return false;
     let t = S.shops[s][i];
     if (!t || S.gold[s] < TYPES[t].cost) return false;
     const bench = ownUnits(s).filter((u) => u.x === null);
@@ -417,7 +438,7 @@ function buy(s, i) {
     S.shops[s][i] = null;
     const u = unit(t, s);
     S.units.push(u);
-    if (s === 0) {
+    if (s === localSide) {
         selection = u.id;
         say(`${TYPES[t].name} 구매 · 내 진영의 빈자리를 선택`);
     }
@@ -425,19 +446,22 @@ function buy(s, i) {
     dirty = true;
     return true;
 }
-function sell() {
-    if (S.phase !== 'shop' || mergePending) return;
-    const u = get(selection);
-    if (!u || u.s !== 0 || u.t === 'k') return;
-    S.gold[0] += price(u);
+function sell(id = selection, s = localSide) {
+    if (!editable(s)) return false;
+    const u = get(id);
+    if (!u || u.s !== s || u.t === 'k') return false;
+    S.gold[s] += price(u);
     u.dead = true;
     u.act = null;
-    selection = null;
-    say(`${TYPES[u.t].name} 판매 · +${price(u)} G`);
+    if (s === localSide) {
+        selection = null;
+        say(`${TYPES[u.t].name} 판매 · +${price(u)} G`);
+    }
     dirty = true;
+    return true;
 }
 function reroll(s) {
-    if (S.phase !== 'shop' || S.gold[s] < 2 || (s === 0 && mergePending)) return false;
+    if (!editable(s) || S.gold[s] < 2) return false;
     S.gold[s] -= 2;
     S.shops[s] = rollShop();
     S.lock[s] = false;
@@ -523,11 +547,15 @@ function aiBuyScore(t) {
         rng() * 0.2
     );
 }
-function reset(useSeed = 1) {
+function reset(useSeed = 1, { online = false } = {}) {
     uid = 0;
     seed = useSeed >>> 0 || 1;
     S = {
         phase: 'shop',
+        online,
+        ready: [false, false],
+        pending: [null, null],
+        deployElapsedMs: 0,
         round: 1,
         roundStartTick: 0,
         get timeMs() {
@@ -553,19 +581,22 @@ function reset(useSeed = 1) {
     selection = null;
     mergePending = null;
     msg = '';
-    aiShop();
+    if (!S.online) aiShop();
     say('첫 상점에서 병력을 구매하고 배치하세요.');
     dirty = true;
 }
 function beginDeployment() {
-    if (S.phase !== 'shop' || mergePending) return false;
+    if (S.phase !== 'shop' || S.pending.some(Boolean)) return false;
+    if (S.online && !S.ready.every(Boolean)) return false;
     S.phase = 'deploy';
+    S.deployElapsedMs = 0;
     selection = null;
     say('양쪽의 신규 병력이 전장에 합류합니다.');
     return true;
 }
 function startBattle() {
-    if ((S.phase !== 'shop' && S.phase !== 'deploy') || mergePending) return;
+    if ((S.phase !== 'shop' && S.phase !== 'deploy') || S.pending.some(Boolean)) return;
+    if (S.online && (S.phase !== 'deploy' || S.deployElapsedMs < deploymentDurationMs)) return;
     // First round has no survivors. Later rounds only reset newly deployed pieces.
     // Reassert this invariant at the actual battle boundary, before any simulation step.
     for (const u of allBoard()) {
@@ -585,13 +616,15 @@ function endRound() {
     for (const u of allBoard()) u.act = null;
     S.fx = [];
     S.phase = 'shop';
+    S.ready = [false, false];
+    S.deployElapsedMs = 0;
     S.round++;
     for (let s = 0; s < 2; s++) {
         S.gold[s] += income(s);
         if (!S.lock[s]) S.shops[s] = rollShop();
         S.lock[s] = false;
     }
-    aiShop();
+    if (!S.online) aiShop();
     say('전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.');
     event(`라운드 ${S.round} · 병력 보충`);
     dirty = true;
@@ -603,6 +636,177 @@ function finish(w) {
     S.fx = [];
     say('전투 종료');
     dirty = true;
+}
+// Canonical commands carry a side assigned by the session, never by the packet.
+export function applyShopCommand(side, command) {
+    if (
+        !S.online ||
+        S.phase !== 'shop' ||
+        (side !== 0 && side !== 1) ||
+        !command ||
+        command.round !== S.round
+    )
+        return false;
+    const { kind, id, x, y, index, ready } = command;
+    if (kind === 'ready') {
+        if (typeof ready !== 'boolean' || S.pending[side]) return false;
+        S.ready[side] = ready;
+        invalidate();
+        return true;
+    }
+    if (S.ready[side]) return false;
+    if (kind === 'merge') return Number.isInteger(id) && chooseMerge(id, side);
+    if (!editable(side)) return false;
+    if (kind === 'buy') return buy(side, index);
+    if (kind === 'reroll') {
+        const applied = reroll(side);
+        if (applied && side === localSide) say('새 기물 5개가 등장했습니다.');
+        return applied;
+    }
+    if (kind === 'lock') {
+        const applied = toggleLock(side);
+        if (applied && side === localSide)
+            say(S.lock[side] ? '다음 라운드까지 현재 상점을 유지합니다.' : '상점 잠금 해제');
+        return applied;
+    }
+    if (kind === 'sell') return Number.isInteger(id) && sell(id, side);
+    if (kind === 'place') {
+        if (![id, x, y].every(Number.isInteger)) return false;
+        const u = get(id);
+        const applied = !!u && u.s === side && place(u, x, y);
+        if (applied && side === localSide) {
+            select(id);
+            say(`${TYPES[u.t].name} 배치 완료 · 게이지가 찰 때까지 행동 불가`);
+        }
+        return applied;
+    }
+    return false;
+}
+
+export function advanceDeployment() {
+    if (!S.online || S.phase !== 'deploy') return;
+    S.deployElapsedMs = Math.min(deploymentDurationMs, S.deployElapsedMs + STEP_MS);
+    if (S.deployElapsedMs >= deploymentDurationMs) startBattle();
+    invalidate();
+}
+
+// Derived clocks and local presentation state are not part of the network snapshot.
+export function captureMatchState() {
+    const state = { ...S };
+    delete state.timeMs;
+    delete state.elapsedMs;
+    return { uid, seed, state };
+}
+
+export function validMatchState(snapshot) {
+    const { uid: nextUid, seed: nextSeed, state } = snapshot ?? {};
+    if (
+        !Number.isSafeInteger(nextUid) ||
+        nextUid < 2 ||
+        !Number.isInteger(nextSeed) ||
+        nextSeed < 0 ||
+        nextSeed > 0xffffffff ||
+        state?.online !== true ||
+        !['shop', 'deploy', 'battle', 'end'].includes(state.phase) ||
+        !Number.isSafeInteger(state.round) ||
+        state.round < 1 ||
+        !Number.isSafeInteger(state.tick) ||
+        state.tick < 0 ||
+        !Number.isSafeInteger(state.roundStartTick) ||
+        state.roundStartTick < 0 ||
+        state.roundStartTick > state.tick ||
+        !Number.isFinite(state.deployElapsedMs) ||
+        state.deployElapsedMs < 0 ||
+        state.deployElapsedMs > deploymentDurationMs ||
+        !Array.isArray(state.units) ||
+        state.units.length > 5000
+    )
+        return false;
+    const pair = (values, predicate) =>
+        Array.isArray(values) && values.length === 2 && values.every(predicate);
+    if (
+        !pair(state.ready, (value) => typeof value === 'boolean') ||
+        !pair(state.lock, (value) => typeof value === 'boolean') ||
+        !pair(state.gold, (value) => Number.isSafeInteger(value) && value >= 0) ||
+        !pair(
+            state.shops,
+            (shop) =>
+                Array.isArray(shop) &&
+                shop.length === 5 &&
+                shop.every((type) => type === null || (Object.hasOwn(TYPES, type) && type !== 'k')),
+        ) ||
+        !pair(
+            state.pending,
+            (p) =>
+                p === null ||
+                (Array.isArray(p.ids) && Array.isArray(p.eligible) && Object.hasOwn(TYPES, p.t)),
+        ) ||
+        !pair(
+            state.stats,
+            (v) => Number.isSafeInteger(v?.kills) && Number.isSafeInteger(v?.lost),
+        ) ||
+        !Array.isArray(state.fx) ||
+        !Array.isArray(state.logs) ||
+        ![null, -1, 0, 1].includes(state.winner)
+    )
+        return false;
+    const ids = new Set();
+    const cells = new Set();
+    for (const u of state.units) {
+        if (
+            !u ||
+            !Number.isSafeInteger(u.id) ||
+            u.id < 1 ||
+            u.id > nextUid ||
+            ids.has(u.id) ||
+            !Object.hasOwn(TYPES, u.t) ||
+            (u.s !== 0 && u.s !== 1) ||
+            !Number.isInteger(u.star) ||
+            u.star < 1 ||
+            u.star > MAX_STAR ||
+            !Number.isFinite(u.hp) ||
+            u.hp < 0 ||
+            !Number.isFinite(u.readyAtMs) ||
+            typeof u.dead !== 'boolean' ||
+            (!(u.x === null && u.y === null) &&
+                !([u.x, u.y].every(Number.isInteger) && inside(u.x, u.y)))
+        )
+            return false;
+        ids.add(u.id);
+        if (onBoard(u)) {
+            const cell = key(u.x, u.y);
+            if (cells.has(cell)) return false;
+            cells.add(cell);
+        }
+    }
+    return [0, 1].every(
+        (side) => state.units.filter((u) => u.s === side && u.t === 'k').length === 1,
+    );
+}
+
+export function restoreMatchState(snapshot) {
+    if (!validMatchState(snapshot)) throw new Error('Invalid match snapshot');
+    uid = snapshot.uid;
+    seed = snapshot.seed;
+    S = snapshot.state;
+    Object.defineProperties(S, {
+        timeMs: {
+            enumerable: true,
+            get() {
+                return TIME.tickToMs(this.tick);
+            },
+        },
+        elapsedMs: {
+            enumerable: true,
+            get() {
+                return Math.min(ROUND_MS, TIME.tickToMs(this.tick - this.roundStartTick));
+            },
+        },
+    });
+    mergePending = S.pending[localSide];
+    if (!isVisible(get(selection))) selection = null;
+    msg = '';
+    invalidate();
 }
 function attacksFrom(u, b) {
     return legal(u, b).filter((q) => q.v);

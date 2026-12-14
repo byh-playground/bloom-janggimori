@@ -22,6 +22,14 @@
         {
             "file": "pwa-build.mjs",
             "sha256": "36422356cf48f7378eea98c52aacc373fd3618ee5a747bd103c7d7ebb0c84188"
+        },
+        {
+            "file": "transport.js",
+            "sha256": "f9a50846ff8d4f2010ac6d5151632fd9a7676f8a2b6961e997815a6179e3f074"
+        },
+        {
+            "file": "multiplayer.js",
+            "sha256": "87308ae14250aeee509e170602f85734435262af8a310f71c84cda079d500534"
         }
     ]
 }
