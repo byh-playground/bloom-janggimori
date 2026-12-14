@@ -54,7 +54,8 @@ export function drawAttackMotion(world, u, pos, timeMs) {
     const p = proj(pos.x, pos.y),
         angle = poseAngle(a),
         swing = Math.sin(phase * Math.PI);
-    const attacking = a.kind === 'attack' || a.kind === 'raidStrike' || a.kind.startsWith('counter');
+    const attacking =
+        a.kind === 'attack' || a.kind === 'raidStrike' || a.kind.startsWith('counter');
     const move = a.kind === 'move' || a.kind === 'return';
     if (attacking) {
         const dx = Math.cos(angle),

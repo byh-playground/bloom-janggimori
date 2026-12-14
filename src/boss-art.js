@@ -17,19 +17,31 @@ export async function loadBossArt(world) {
     const parts = [];
     for (const type of Object.keys(BOSS_TYPES)) {
         const rig = data.rigs[type];
-        if (!rig || !Number.isFinite(rig.baseHeight) || rig.baseHeight <= 0 ||
-            !Array.isArray(rig.parts) || !rig.parts.length)
+        if (
+            !rig ||
+            !Number.isFinite(rig.baseHeight) ||
+            rig.baseHeight <= 0 ||
+            !Array.isArray(rig.parts) ||
+            !rig.parts.length
+        )
             throw new Error('Invalid boss rig ' + type);
         for (const part of rig.parts) {
-            if (!part.name.startsWith(type + '.') ||
+            if (
+                !part.name.startsWith(type + '.') ||
                 ![part.pivot, part.offset, part.scale].every(
-                    (pair) => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite),
-                ) || part.scale.some((value) => value <= 0))
+                    (pair) =>
+                        Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite),
+                ) ||
+                part.scale.some((value) => value <= 0)
+            )
                 throw new Error('Invalid boss part ' + part.name);
             parts.push(part);
         }
     }
-    world.registerAtlas(rasterSurface(data.width, data.height, (ctx) => ctx.drawImage(image, 0, 0)), parts);
+    world.registerAtlas(
+        rasterSurface(data.width, data.height, (ctx) => ctx.drawImage(image, 0, 0)),
+        parts,
+    );
     rigs = data.rigs;
 }
 export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death) {
@@ -42,7 +54,7 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death)
     const lean = pose.lean + (strike && pattern === 'charge' ? 0.16 * swing : 0);
     const stretch = pose.stretch * (strike && pattern === 'charge' ? 1 + 0.18 * swing : 1);
     const squash = pose.squash * (windup ? 1 - 0.1 * swing : 1);
-    const scale = 87 * depth / rig.baseHeight;
+    const scale = (87 * depth) / rig.baseHeight;
     const a = scale * pose.face * Math.cos(lean) * stretch * (1 + 0.25 * death);
     const b = scale * Math.sin(lean) * stretch * (1 + 0.25 * death);
     const c = -scale * pose.face * Math.sin(lean) * squash * (1 - 0.78 * death);
@@ -63,13 +75,18 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death)
         } else if (tag === 'tail') {
             rot = Math.sin(wall * 0.005 + u.id) * 0.055 + (move ? 0.13 * swing : 0);
         }
-        const pc = Math.cos(rot), ps = Math.sin(rot);
+        const pc = Math.cos(rot),
+            ps = Math.sin(rot);
         world.sprite(
             world.get('boss:' + part.name),
-            (a * pc + c * ps) * sx, (b * pc + d * ps) * sx,
-            (-a * ps + c * pc) * sy, (-b * ps + d * pc) * sy,
-            tx + a * x + c * y, ty + b * x + d * y,
-            opacity, 0.19 * pose.hit ** 3,
+            (a * pc + c * ps) * sx,
+            (b * pc + d * ps) * sx,
+            (-a * ps + c * pc) * sy,
+            (-b * ps + d * pc) * sy,
+            tx + a * x + c * y,
+            ty + b * x + d * y,
+            opacity,
+            0.19 * pose.hit ** 3,
         );
     }
 }

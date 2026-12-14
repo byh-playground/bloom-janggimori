@@ -200,7 +200,9 @@ function chooseMove(u, b, moves) {
         if (att.length) {
             // Minimum number of moves first. Equal routes favor a safe first step,
             // then the existing target priority (enemy general), then stable geometry.
-            const target = evaluate(n.x, n.y, (candidate, position) => chooseAttack(candidate, att, position));
+            const target = evaluate(n.x, n.y, (candidate, position) =>
+                chooseAttack(candidate, att, position),
+            );
             const rank = [
                 n.depth,
                 n.root.risk,
@@ -233,7 +235,14 @@ function attackRank(u, q, b) {
     const v = q.v;
     const danger = guardsAt(u, q.x, q.y, b).some((guard) => guard !== v);
     const lethal = attackDamage(u, v) >= v.hp + (v.shield || 0);
-    return [v.t === 'k' ? 0 : 1, danger ? 1 : 0, lethal ? 0 : 1, dist(u.x, u.y, v.x, v.y), v.hp, relKey(v.x, v.y, u.s)];
+    return [
+        v.t === 'k' ? 0 : 1,
+        danger ? 1 : 0,
+        lethal ? 0 : 1,
+        dist(u.x, u.y, v.x, v.y),
+        v.hp,
+        relKey(v.x, v.y, u.s),
+    ];
 }
 function chooseAttack(u, att, b = occFor(u)) {
     return att.slice().sort((a, c) => lex(attackRank(u, a, b), attackRank(u, c, b)))[0] || null;
@@ -255,7 +264,13 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
         hit = chooseAttack(u, att, b);
     // Evade through ordinary legal moves; never teleport or spend an uncharged gauge.
     if (danger.length && !safe(u.x, u.y)) {
-        const escape = mov.slice().sort((a, c) => dist(u.x, u.y, a.x, a.y) - dist(u.x, u.y, c.x, c.y) || relKey(a.x, a.y, u.s) - relKey(c.x, c.y, u.s))[0];
+        const escape = mov
+            .slice()
+            .sort(
+                (a, c) =>
+                    dist(u.x, u.y, a.x, a.y) - dist(u.x, u.y, c.x, c.y) ||
+                    relKey(a.x, a.y, u.s) - relKey(c.x, c.y, u.s),
+            )[0];
         return escape && ready(u, now) && elapsed < ROUND_MS - 180
             ? { kind: 'move', q: escape, reason: '보스 공격 회피' }
             : { kind: 'wait', reason: '위험 범위 · 회피 충전 대기' };
@@ -266,7 +281,8 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
         if (q) return { kind: 'move', q, reason: '장군 안전 확보' };
     }
     if (hit) {
-        if (danger.length && !safe(hit.x, hit.y)) return { kind: 'wait', reason: '보스 공격 범위 대기' };
+        if (danger.length && !safe(hit.x, hit.y))
+            return { kind: 'wait', reason: '보스 공격 범위 대기' };
         if (!ready(u, now))
             return {
                 kind: 'wait',
@@ -440,7 +456,16 @@ function beginAttack(u, q) {
     });
 }
 function fx(kind, x, y, text, s, arena) {
-    S.fx.push({ kind, x, y, text, s, arena: S.raid ? arena : null, timeMs: S.timeMs, lifeMs: kind === 'trail' ? 320 : 650 });
+    S.fx.push({
+        kind,
+        x,
+        y,
+        text,
+        s,
+        arena: S.raid ? arena : null,
+        timeMs: S.timeMs,
+        lifeMs: kind === 'trail' ? 320 : 650,
+    });
 }
 function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
     const dmg = attackDamage(u, v, kind === 'counter', multiplier);
@@ -448,7 +473,14 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
     v.shield -= absorbed;
     v.hp = Math.max(0, v.hp - (dmg - absorbed));
     v.artHitAtMs = S.timeMs;
-    fx(kind, x, y, (critical ? '치명타 ' : kind === 'counter' ? '반격 ' : '') + '−' + dmg, v.s, raidSide(u));
+    fx(
+        kind,
+        x,
+        y,
+        (critical ? '치명타 ' : kind === 'counter' ? '반격 ' : '') + '−' + dmg,
+        v.s,
+        raidSide(u),
+    );
     Object.assign(S.fx.at(-1), {
         sourceType: u.t,
         sourceId: u.id,
@@ -465,7 +497,9 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
     v.act = null;
     if (!S.raid) S.stats[u.s].kills++;
     if (v.raidFor == null && (!S.raid || v.t !== 'k')) S.stats[v.s].lost++;
-    event(`${u.s ? '한' : '초'} ${TYPES[u.t].name} → ${TYPES[v.t].name} ${kind === 'counter' ? '반격 처치' : '처치'}`);
+    event(
+        `${u.s ? '한' : '초'} ${TYPES[u.t].name} → ${TYPES[v.t].name} ${kind === 'counter' ? '반격 처치' : '처치'}`,
+    );
     fx('death', x, y, '', v.s, raidSide(u));
     Object.assign(S.fx.at(-1), {
         sourceType: u.t,
@@ -474,7 +508,8 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
         art: { t: v.t, s: v.s, star: v.star, id: v.id, artFace: v.artFace ?? 0 },
     });
     if (u.act) u.act.killed = true;
-    for (const ally of rewardElite(u)) fx('charge', ally.x, ally.y, '지휘 충전', ally.s, raidSide(u));
+    for (const ally of rewardElite(u))
+        fx('charge', ally.x, ally.y, '지휘 충전', ally.s, raidSide(u));
     if (S.raid && (v.raidFor != null || v.t === 'k')) finishRaid(raidSide(v), v.raidFor != null);
     else if (v.t === 'k') finish(u.s);
     return { killed: true, vacated: true };
@@ -484,7 +519,12 @@ function extraHits(u, a) {
     const b = occFor(u);
     const candidates = [];
     if (ability.splashPct) {
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+        ]) {
             const v = at(b, a.toX + dx, a.toY + dy);
             if (v && v.s !== u.s) candidates.push([v, ability.splashPct / 100]);
         }
@@ -524,7 +564,8 @@ function counterAt(u, a, target) {
     if (!startAction(guard, lunge)) return 'none';
     // The attacker is committed to its attack. No additional action can be taken.
     const outcome = damage(guard, u, a.toX, a.toY, 'counter');
-    const healed = target && onBoard(target) && healPercent(target, abilityFor(guard).guardHealPct || 0);
+    const healed =
+        target && onBoard(target) && healPercent(target, abilityFor(guard).guardHealPct || 0);
     if (healed) fx('heal', target.x, target.y, '+' + healed, target.s, raidSide(u));
     if (!battleActive(u)) return 'killed';
     if (outcome.vacated) {
@@ -614,8 +655,10 @@ function advanceBoss(boss) {
                 kind: 'raidStrike',
                 startMs: now,
                 endMs: now + def.strikeMs,
-                fromX: boss.x, fromY: boss.y,
-                toX: a.landingX, toY: a.landingY,
+                fromX: boss.x,
+                fromY: boss.y,
+                toX: a.landingX,
+                toY: a.landingY,
                 cells: a.cells,
             };
             if (boss.act.toX !== boss.x) boss.artFace = Math.sign(boss.act.toX - boss.x);
@@ -625,7 +668,12 @@ function advanceBoss(boss) {
             const b = occFor(boss);
             for (const [x, y] of a.cells) {
                 const target = at(b, x, y);
-                if (target && target.raidFor == null && target.s === boss.raidFor && onBoard(target))
+                if (
+                    target &&
+                    target.raidFor == null &&
+                    target.s === boss.raidFor &&
+                    onBoard(target)
+                )
                     damage(boss, target, x, y);
                 if (!battleActive(boss)) return;
             }
@@ -645,9 +693,18 @@ function advanceBoss(boss) {
     const plan = raidPlan(boss, players, b, W, H);
     if (!plan) return;
     if (plan.kind === 'move') {
-        const fromX = boss.x, fromY = boss.y;
+        const fromX = boss.x,
+            fromY = boss.y;
         const len = 300;
-        boss.act = { kind: 'move', startMs: now, endMs: now + len, fromX, fromY, toX: plan.x, toY: plan.y };
+        boss.act = {
+            kind: 'move',
+            startMs: now,
+            endMs: now + len,
+            fromX,
+            fromY,
+            toX: plan.x,
+            toY: plan.y,
+        };
         boss.x = plan.x;
         boss.y = plan.y;
         if (plan.x !== fromX) boss.artFace = Math.sign(plan.x - fromX);
@@ -657,13 +714,21 @@ function advanceBoss(boss) {
     }
     if (S.elapsedMs + def.windupMs + def.strikeMs > ROUND_MS) return;
     boss.act = {
-        kind: 'raidWindup', startMs: now, endMs: now + def.windupMs,
-        fromX: boss.x, fromY: boss.y, toX: boss.x, toY: boss.y,
-        landingX: plan.x, landingY: plan.y, cells: plan.cells,
+        kind: 'raidWindup',
+        startMs: now,
+        endMs: now + def.windupMs,
+        fromX: boss.x,
+        fromY: boss.y,
+        toX: boss.x,
+        toY: boss.y,
+        landingX: plan.x,
+        landingY: plan.y,
+        cells: plan.cells,
     };
 }
 function advanceArena(units) {
-    const b = occ(units), plans = planActions(b);
+    const b = occ(units),
+        plans = planActions(b);
     const players = b.filter((u) => u && u.raidFor == null);
     // Declare attacks first, then commit winning moves.
     for (const u of players) {

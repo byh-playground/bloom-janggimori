@@ -154,13 +154,22 @@ export function resetCharge(u) {
     u.readyAtMs = S.timeMs;
 }
 export function addCharge(u, percent) {
-    u.readyAtMs = Math.max(S.timeMs, u.readyAtMs - Math.round((u.chargeDurationMs * percent) / 100));
+    u.readyAtMs = Math.max(
+        S.timeMs,
+        u.readyAtMs - Math.round((u.chargeDurationMs * percent) / 100),
+    );
 }
 export function chance(percent) {
     return percent >= 100 || (percent > 0 && rng() * 100 < percent);
 }
 function newRoundUses() {
-    return { mergeReward: false, freeReroll: false, freeRecruit: false, rescue: false, elite: false };
+    return {
+        mergeReward: false,
+        freeReroll: false,
+        freeRecruit: false,
+        rescue: false,
+        elite: false,
+    };
 }
 export function hasAugment(side, effect) {
     return augmentBonus(S.augments[side], effect);
@@ -180,7 +189,8 @@ export function buyCost(side, type) {
 export function tryRescue(u) {
     const uses = S.augmentUses[u.s];
     if (
-        u.t === 'k' || u.raidFor != null ||
+        u.t === 'k' ||
+        u.raidFor != null ||
         u.star !== 1 ||
         uses.rescue ||
         !hasAugment(u.s, 'rescue') ||
@@ -205,7 +215,9 @@ export function rewardElite(u) {
     const percent = hasAugment(u.s, 'eliteChargePct');
     if (!percent || u.star < 2 || uses.elite) return [];
     uses.elite = true;
-    const allies = arenaUnits(raidSide(u)).filter((v) => v.raidFor == null && v.s === u.s && dist(u.x, u.y, v.x, v.y) === 1);
+    const allies = arenaUnits(raidSide(u)).filter(
+        (v) => v.raidFor == null && v.s === u.s && dist(u.x, u.y, v.x, v.y) === 1,
+    );
     for (const ally of allies) addCharge(ally, percent);
     return allies;
 }
@@ -227,9 +239,10 @@ function freezeRoundSynergies() {
     for (const u of allBoard()) {
         const newcomer = u.deployedRound === S.round;
         if (S.round === 1 || newcomer) chargeAction(u);
-        u.shield = newcomer && u.star === 1
-            ? Math.round((unitStat(u, 'hp') * hasAugment(u.s, 'spawnShieldPct')) / 100)
-            : 0;
+        u.shield =
+            newcomer && u.star === 1
+                ? Math.round((unitStat(u, 'hp') * hasAugment(u.s, 'spawnShieldPct')) / 100)
+                : 0;
         u.openingPending = newcomer && !!hasAugment(u.s, 'openingReset');
         u.regenCarry = 0;
         u.followCrit = false;
@@ -849,7 +862,11 @@ function startBattle() {
     S.fx = [];
     if (isRaidRound(S.round)) beginRaid();
     if (!get(selection) || !onBoard(get(selection))) selection = null;
-    say(S.raid ? '보스 레이드 · 위험 범위를 피하며 공격합니다.' : '전투 중 · 모든 기물이 자동으로 행동합니다.');
+    say(
+        S.raid
+            ? '보스 레이드 · 위험 범위를 피하며 공격합니다.'
+            : '전투 중 · 모든 기물이 자동으로 행동합니다.',
+    );
     event(`라운드 ${S.round} 전투 시작`);
     dirty = true;
 }
@@ -887,23 +904,32 @@ function endRound() {
 function beginRaid() {
     const spec = raidSpec(S.round);
     S.raid = [0, 1].map((side) => ({
-        bossId: null, done: false, won: false,
-        before: S.units.filter((u) => u.s === side && onBoard(u)).map((u) => ({
-            id: u.id, x: u.x, y: u.y, hp: u.hp,
-            remainingMs: Math.max(0, u.readyAtMs - S.timeMs),
-            chargeDurationMs: u.chargeDurationMs,
-            prev: u.prev, artFace: u.artFace ?? 0,
-        })),
+        bossId: null,
+        done: false,
+        won: false,
+        before: S.units
+            .filter((u) => u.s === side && onBoard(u))
+            .map((u) => ({
+                id: u.id,
+                x: u.x,
+                y: u.y,
+                hp: u.hp,
+                remainingMs: Math.max(0, u.readyAtMs - S.timeMs),
+                chargeDurationMs: u.chargeDurationMs,
+                prev: u.prev,
+                artFace: u.artFace ?? 0,
+            })),
     }));
     for (const side of [0, 1]) {
         const board = occ(arenaUnits(side));
         const choices = [];
         for (let y = 0; y < H; y++)
-            for (let x = 0; x < W; x++)
-                if (!at(board, x, y)) choices.push({ x, y });
+            for (let x = 0; x < W; x++) if (!at(board, x, y)) choices.push({ x, y });
         const spawnY = side === 0 ? 3 : 6;
-        const order = (q) => side === 0 ? key(q.x, q.y) : key(W - 1 - q.x, H - 1 - q.y);
-        choices.sort((a, b) => dist(a.x, a.y, 4, spawnY) - dist(b.x, b.y, 4, spawnY) || order(a) - order(b));
+        const order = (q) => (side === 0 ? key(q.x, q.y) : key(W - 1 - q.x, H - 1 - q.y));
+        choices.sort(
+            (a, b) => dist(a.x, a.y, 4, spawnY) - dist(b.x, b.y, 4, spawnY) || order(a) - order(b),
+        );
         const spawn = choices[0];
         if (!spawn) {
             S.raid[side].done = true;
@@ -1058,7 +1084,10 @@ export function validMatchState(snapshot) {
         state.matchSeed > 0xffffffff ||
         !pair(state.elementRolls, (n) => Number.isSafeInteger(n) && n >= 0) ||
         !pair(state.rerollUsed, (v) => typeof v === 'boolean') ||
-        !pair(state.augmentUses, (v) => v && Object.keys(newRoundUses()).every((key) => typeof v[key] === 'boolean')) ||
+        !pair(
+            state.augmentUses,
+            (v) => v && Object.keys(newRoundUses()).every((key) => typeof v[key] === 'boolean'),
+        ) ||
         !pair(
             state.augments,
             (ids) =>
@@ -1139,13 +1168,30 @@ export function validMatchState(snapshot) {
             !Number.isInteger(u.chargeDurationMs) ||
             u.chargeDurationMs < MIN_ACTION_COOLDOWN_MS ||
             u.chargeDurationMs > TYPES[u.t].cooldownMs ||
-            !(u.t === 'k' || Object.hasOwn(BOSS_TYPES, u.t) ? u.element === null : Object.hasOwn(ELEMENTS, u.element)) ||
+            !(u.t === 'k' || Object.hasOwn(BOSS_TYPES, u.t)
+                ? u.element === null
+                : Object.hasOwn(ELEMENTS, u.element)) ||
             typeof u.dead !== 'boolean' ||
-            !(u.raidFor === null ? !Object.hasOwn(BOSS_TYPES, u.t) && u.raidStats === null : [0, 1].includes(u.raidFor) && u.s === 1 - u.raidFor && Object.hasOwn(BOSS_TYPES, u.t) && u.raidStats && Number.isSafeInteger(u.raidStats.hp) && u.raidStats.hp > 0 && Number.isSafeInteger(u.raidStats.atk) && u.raidStats.atk > 0 && state.raid !== null) ||
-            !Number.isSafeInteger(u.shield) || u.shield < 0 ||
-            !Number.isSafeInteger(u.freeCopies) || u.freeCopies < 0 ||
-            !Number.isSafeInteger(u.regenCarry) || u.regenCarry < 0 || u.regenCarry >= 100000 ||
-            typeof u.openingPending !== 'boolean' || typeof u.followCrit !== 'boolean' ||
+            !(u.raidFor === null
+                ? !Object.hasOwn(BOSS_TYPES, u.t) && u.raidStats === null
+                : [0, 1].includes(u.raidFor) &&
+                  u.s === 1 - u.raidFor &&
+                  Object.hasOwn(BOSS_TYPES, u.t) &&
+                  u.raidStats &&
+                  Number.isSafeInteger(u.raidStats.hp) &&
+                  u.raidStats.hp > 0 &&
+                  Number.isSafeInteger(u.raidStats.atk) &&
+                  u.raidStats.atk > 0 &&
+                  state.raid !== null) ||
+            !Number.isSafeInteger(u.shield) ||
+            u.shield < 0 ||
+            !Number.isSafeInteger(u.freeCopies) ||
+            u.freeCopies < 0 ||
+            !Number.isSafeInteger(u.regenCarry) ||
+            u.regenCarry < 0 ||
+            u.regenCarry >= 100000 ||
+            typeof u.openingPending !== 'boolean' ||
+            typeof u.followCrit !== 'boolean' ||
             (!(u.x === null && u.y === null) &&
                 !([u.x, u.y].every(Number.isInteger) && inside(u.x, u.y)))
         )
@@ -1158,18 +1204,37 @@ export function validMatchState(snapshot) {
         }
     }
     if (state.raid !== null) {
-        if (state.phase !== 'battle' || !isRaidRound(state.round) || !pair(state.raid, (a) =>
-            a && typeof a.done === 'boolean' && typeof a.won === 'boolean' &&
-            (a.bossId === null || Number.isSafeInteger(a.bossId)) &&
-            Array.isArray(a.before) && a.before.every((v) =>
-                ids.has(v.id) && inside(v.x, v.y) && Number.isFinite(v.hp) && v.hp > 0 &&
-                Number.isFinite(v.remainingMs) && v.remainingMs >= 0 &&
-                Number.isSafeInteger(v.chargeDurationMs)
+        if (
+            state.phase !== 'battle' ||
+            !isRaidRound(state.round) ||
+            !pair(
+                state.raid,
+                (a) =>
+                    a &&
+                    typeof a.done === 'boolean' &&
+                    typeof a.won === 'boolean' &&
+                    (a.bossId === null || Number.isSafeInteger(a.bossId)) &&
+                    Array.isArray(a.before) &&
+                    a.before.every(
+                        (v) =>
+                            ids.has(v.id) &&
+                            inside(v.x, v.y) &&
+                            Number.isFinite(v.hp) &&
+                            v.hp > 0 &&
+                            Number.isFinite(v.remainingMs) &&
+                            v.remainingMs >= 0 &&
+                            Number.isSafeInteger(v.chargeDurationMs),
+                    ),
             )
-        )) return false;
+        )
+            return false;
         for (const side of [0, 1]) {
             const a = state.raid[side];
-            if (a.bossId !== null && !state.units.some((u) => u.id === a.bossId && u.raidFor === side)) return false;
+            if (
+                a.bossId !== null &&
+                !state.units.some((u) => u.id === a.bossId && u.raidFor === side)
+            )
+                return false;
         }
     } else if (state.units.some((u) => u.raidFor !== null)) return false;
     return [0, 1].every(

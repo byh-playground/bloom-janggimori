@@ -11,7 +11,13 @@ export const ELEMENTS = Object.freeze({
         effect: 'hastePct',
         values: [10, 20, 35],
     },
-    wood: { name: '목', glyph: '木', color: '#8ad69a', effect: 'regenPctPerSec', values: [4, 8, 15] },
+    wood: {
+        name: '목',
+        glyph: '木',
+        color: '#8ad69a',
+        effect: 'regenPctPerSec',
+        values: [4, 8, 15],
+    },
     earth: { name: '토', glyph: '土', color: '#e2bd76', effect: 'guardPct', values: [25, 35, 50] },
     metal: {
         name: '금',
@@ -38,7 +44,10 @@ const STAR_ABILITIES = Object.freeze({
     g: [{ guardHealPct: 10 }, { guardHealPct: 20 }],
     h: [{ hitResetPct: 30 }, { hitResetPct: 65 }],
     e: [{ splashPct: 50 }, { splashPct: 100 }],
-    c: [{ pierceCount: 1, piercePct: 50 }, { pierceCount: 2, piercePct: 50 }],
+    c: [
+        { pierceCount: 1, piercePct: 50 },
+        { pierceCount: 2, piercePct: 50 },
+    ],
     r: [
         { killReset: true, followCritPct: 50, critMultiplier: 2 },
         { killReset: true, followCritPct: 100, critMultiplier: 2 },
@@ -50,7 +59,8 @@ export function abilityFor(u) {
 }
 export function describeAbility(u) {
     const a = abilityFor(u);
-    if (a.moveAttackResetPct) return `돌격 · 이동 후 공격 가능 시 ${a.moveAttackResetPct}% 즉시 충전`;
+    if (a.moveAttackResetPct)
+        return `돌격 · 이동 후 공격 가능 시 ${a.moveAttackResetPct}% 즉시 충전`;
     if (a.guardHealPct) return `수호의 빛 · 반격 시 보호 대상 최대 HP ${a.guardHealPct}% 회복`;
     if (a.hitResetPct) return `연속 기습 · 적중 후 ${a.hitResetPct}% 즉시 충전`;
     if (a.splashPct) return `충격파 · 인접 4칸 공격력 ${a.splashPct}% 피해`;
@@ -82,7 +92,13 @@ export function offerAugments(seed, round, owned) {
 export function countSynergies(units, side) {
     const counts = Object.fromEntries(ELEMENT_IDS.map((id) => [id, 0]));
     for (const u of units) {
-        if (u.s === side && !u.dead && u.hp > 0 && u.x !== null && Object.hasOwn(counts, u.element)) {
+        if (
+            u.s === side &&
+            !u.dead &&
+            u.hp > 0 &&
+            u.x !== null &&
+            Object.hasOwn(counts, u.element)
+        ) {
             counts[u.element]++;
         }
     }

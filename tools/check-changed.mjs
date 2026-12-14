@@ -32,7 +32,7 @@ if (prettier.length) {
             encoding: 'utf8',
         }).split('\0').filter(Boolean);
         for (const file of formatted) {
-            if (file === 'tools/check-changed.mjs') continue;
+            if (!['src/render.js', 'src/sprite-world.js', 'tools/browser.e2e.mjs'].includes(file)) continue;
             const content = readFileSync(file, 'utf8');
             for (let offset = 0; offset < content.length; offset += 3000) {
                 console.log(
