@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 import { createServer } from 'node:net';
 import { verifyOnlineDuel } from './online.e2e.mjs';
+import { verifyArenaLayouts } from './arena-layout.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 const port = await new Promise((resolve, reject) => {
     const s = createServer();
@@ -108,6 +109,13 @@ try {
     );
     assert.equal(await page.locator('#shop .element-badge').count(), 5);
     assert.equal(await page.locator('#synergyBar .synergy-chip').count(), 5);
+    await verifyArenaLayouts(page);
+    await page.locator('#synergyBar').click();
+    await page.locator('#synergyDialog').waitFor({ state: 'visible' });
+    await page.locator('#synergyClose').click();
+    await page.locator('#infoBtn').click();
+    await page.locator('#detailPop').waitFor({ state: 'visible' });
+    await page.locator('#closeDetail').click();
     const secret = await page.evaluate(() => {
         const g = window.__game;
         const hidden = g.state.units.filter((u) => u.s === 1 && u.deployedRound === 1 && !u.dead);
@@ -143,6 +151,7 @@ try {
     });
     assert.ok((await page.locator('#selectedMove').textContent()).includes(selectedMovement));
     const beforeGuide = await page.evaluate(() => JSON.stringify(window.__game.state));
+    await page.locator('#gameMenu summary').click();
     await page.locator('#helpBtn').click();
     await page.locator('#closeHelp').click();
     assert.equal(await page.evaluate(() => JSON.stringify(window.__game.state)), beforeGuide);
@@ -160,9 +169,11 @@ try {
         ),
         2,
     );
+    await page.locator('#gameMenu summary').click();
     await page.locator('#skinBtn').click();
     await page.locator('#skinBtn').click();
     await page.locator('#skinBtn').click();
+    await page.locator('#gameMenu summary').click();
     assert.equal(await page.evaluate(() => window.__game.skin), 'cute');
     await page.locator('#speed').click();
     await page.locator('#speed').click();
@@ -180,6 +191,8 @@ try {
     assert.equal(deploying.chargeZero, true);
     assert.equal(deploying.visible, secret.hidden);
     assert.equal(await page.locator('#start').isDisabled(), true);
+    assert.equal(await page.locator('#shop').isVisible(), false);
+    assert.equal(await page.locator('#bench').isVisible(), false);
     await page.waitForFunction(() => window.__game.state.phase === 'battle');
     await page.waitForFunction(
         () => window.__game.state.phase !== 'battle',
@@ -657,6 +670,7 @@ try {
     await page.locator('#augmentDialog').waitFor({ state: 'visible' });
     await page.locator('#augmentChoices [data-augment]').first().click();
     await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
+    await page.locator('#gameMenu summary').click();
     await page.locator('#resetBtn').click();
     await page.waitForURL(url);
     await page.locator('#menuStart').click();

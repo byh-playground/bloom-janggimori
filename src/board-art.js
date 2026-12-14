@@ -1,6 +1,11 @@
 import { W, H, diagonals, localSide } from './game.js';
 const CW = 760,
     CH = 650;
+// Presentation only: authored textures and render targets keep their native dimensions.
+export let viewHeight = CH;
+export function setViewHeight(height) {
+    viewHeight = height;
+}
 function proj(x, y) {
     const f = y / 9,
         dx = 65 + 12 * f;
@@ -11,7 +16,10 @@ function proj(x, y) {
 export const viewX = (x) => (localSide === 0 ? x : W - 1 - x);
 export const viewY = (y) => (localSide === 0 ? y : H - 1 - y);
 export const viewTeam = (side) => (side === localSide ? 0 : 1);
-export const viewProj = (x, y) => proj(viewX(x), viewY(y));
+export const viewProj = (x, y) => {
+    const p = proj(viewX(x), viewY(y));
+    return { x: p.x, y: (p.y * viewHeight) / CH };
+};
 
 export { CW, CH, proj };
 

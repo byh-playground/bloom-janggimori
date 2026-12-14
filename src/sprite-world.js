@@ -1,14 +1,13 @@
 import { authorSurface } from './material-art.js';
 import { prepareVfx } from './vfx-art.js';
 import { Pbr2DRenderer, PostProcess2D } from '../vendor/rendering.js';
-import { CW, CH, paintBoardBase, paintClassicToken } from './board-art.js';
+import { CW, CH, viewHeight, paintBoardBase, paintClassicToken } from './board-art.js';
 
 const CAPACITY = 4096;
 const MATERIAL_CAPACITY = 128;
 const MAX_IMPACT_LIGHTS = 8;
 const ATLAS_SIZE = 2048;
 const PROJECTION = new Float32Array([2 / CW, 0, 0, 0, -2 / CH, 0, -1, 1, 1]);
-const IDENTITY = [1, 0, 0, 1, 0, 0];
 
 export function rasterSurface(width, height, paint) {
     const canvas = document.createElement('canvas');
@@ -135,7 +134,7 @@ export class SpriteWorld {
         this.last = { worldInstances: 0, sceneDraws: 0, resolveDraws: 0, instanceBytes: 0 };
         this.options = {
             target: this.post.target,
-            projection: PROJECTION,
+            projection: new Float32Array(PROJECTION),
             lights: this.lights,
             ambient: [0.66, 0.69, 0.73],
         };
@@ -303,6 +302,7 @@ export class SpriteWorld {
         prepareVfx(this, rasterSurface);
     }
     begin() {
+        this.options.projection[4] = -2 / viewHeight;
         this.instances.length = 0;
         this.lights.length = 2;
     }
@@ -353,7 +353,15 @@ export class SpriteWorld {
         this.instances.push(record);
     }
     board(cute, shop) {
-        this.sprite(this.get('board:' + Number(cute) + Number(shop)), ...IDENTITY);
+        this.sprite(
+            this.get('board:' + Number(cute) + Number(shop)),
+            1,
+            0,
+            0,
+            viewHeight / CH,
+            0,
+            0,
+        );
     }
     disc(x, y, rx, ry, color) {
         this.sprite(this.get('disc:' + color), rx / 30, 0, 0, ry / 30, x, y);
