@@ -1,65 +1,615 @@
-'use strict';
-const W=9,H=10, STEP=.05, ROUND_SECONDS=10, BENCH=9, MAX_STAR=3;
-const TYPES={
- p:{cd:1.5,name:'졸',glyph:'卒',cost:1,hp:95,atk:19,role:'전선 · 전방 및 좌우 한 칸'},
- g:{cd:1.2,name:'사',glyph:'士',cost:2,hp:160,atk:23,role:'호위 · 자기 궁성 방어'},
- h:{cd:1.0,name:'마',glyph:'馬',cost:2,hp:110,atk:31,role:'기동 · ㄱ자 이동, 빠른 행동'},
- e:{cd:1.5,name:'상',glyph:'象',cost:2,hp:130,atk:35,role:'우회 · 긴 대각 이동'},
- c:{cd:2.0,name:'포',glyph:'包',cost:3,hp:105,atk:48,role:'화력 · 기물 한 개를 넘어 돌진'},
- r:{cd:1.8,name:'차',glyph:'車',cost:3,hp:155,atk:42,role:'돌파 · 직선 및 궁성 대각선'},
- k:{cd:2.0,name:'장군',glyph:'將',cost:0,hp:320,atk:25,role:'생존 · 사망하면 패배'}
+import { tickTime } from '../vendor/deterministic.js';
+export const TICK_RATE = 20;
+export const TIME = tickTime({ tickRate: TICK_RATE });
+export const W = 9,
+    H = 10,
+    STEP_MS = TIME.stepMs,
+    ROUND_MS = 10000,
+    BENCH = 9,
+    MAX_STAR = 3;
+const TYPES = {
+    p: {
+        cooldownMs: 1500,
+        name: '졸',
+        glyph: '卒',
+        cost: 1,
+        hp: 95,
+        atk: 19,
+        role: '전선 · 전방 및 좌우 한 칸',
+    },
+    g: {
+        cooldownMs: 1200,
+        name: '사',
+        glyph: '士',
+        cost: 2,
+        hp: 160,
+        atk: 23,
+        role: '호위 · 자기 궁성 방어',
+    },
+    h: {
+        cooldownMs: 1000,
+        name: '마',
+        glyph: '馬',
+        cost: 2,
+        hp: 110,
+        atk: 31,
+        role: '기동 · ㄱ자 이동, 빠른 행동',
+    },
+    e: {
+        cooldownMs: 1500,
+        name: '상',
+        glyph: '象',
+        cost: 2,
+        hp: 130,
+        atk: 35,
+        role: '우회 · 긴 대각 이동',
+    },
+    c: {
+        cooldownMs: 2000,
+        name: '포',
+        glyph: '包',
+        cost: 3,
+        hp: 105,
+        atk: 48,
+        role: '화력 · 기물 한 개를 넘어 돌진',
+    },
+    r: {
+        cooldownMs: 1800,
+        name: '차',
+        glyph: '車',
+        cost: 3,
+        hp: 155,
+        atk: 42,
+        role: '돌파 · 직선 및 궁성 대각선',
+    },
+    k: {
+        cooldownMs: 2000,
+        name: '장군',
+        glyph: '將',
+        cost: 0,
+        hp: 320,
+        atk: 25,
+        role: '생존 · 사망하면 패배',
+    },
 };
-const actionCooldown=u=>TYPES[typeof u==='string'?u:u.t].cd;
-const formatCooldown=u=>actionCooldown(u).toFixed(1)+'초';
-const ODDS=[['p',.30],['g',.15],['h',.15],['e',.15],['c',.125],['r',.125]];
-const $=id=>document.getElementById(id), clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), dist=(x,y,a,b)=>Math.abs(x-a)+Math.abs(y-b), key=(x,y)=>y*W+x;
-const inside=(x,y)=>x>=0&&x<W&&y>=0&&y<H;
-const palace=(x,y,s)=>x>=3&&x<=5&&(s===0?y>=7&&y<=9:y>=0&&y<=2);
-const ownHalf=(y,s)=>s===0?y>=5:y<=4;
-const fwd=s=>s===0?-1:1;
-const stat=(t,star,k)=>Math.round(TYPES[t][k]*Math.pow(1.8,star-1));
-const diagonals=[[[3,0],[4,1],[5,2]],[[5,0],[4,1],[3,2]],[[3,7],[4,8],[5,9]],[[5,7],[4,8],[3,9]]];
-let S,uid=0, selection=null, mergePending=null, frameTime=0,acc=0, speed=1, seed=1, hover=null, msg='',dirty=true;
-function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
-function roll(){let r=rng();for(const [t,p] of ODDS){r-=p;if(r<0)return t;}return 'r';}
-function rollShop(){return Array.from({length:5},roll);}
-function unit(t,s,star=1,x=null,y=null){return {id:++uid,t,s,star,x,y,hp:stat(t,star,'hp'),readyAt:0,act:null,prev:null,dead:false};}
-function alive(u){return !u.dead&&u.hp>0;}
-function onBoard(u){return alive(u)&&u.x!==null;}
-function allBoard(){return S.units.filter(onBoard);}
-function ownUnits(s){return S.units.filter(u=>u.s===s&&alive(u));}
-function get(id){return S.units.find(u=>u.id===id&&alive(u));}
-function king(s){return S.units.find(u=>u.t==='k'&&u.s===s);}
-function occ(){let b=Array(W*H).fill(null);for(const u of S.units)if(onBoard(u))b[key(u.x,u.y)]=u;return b;}
-function at(b,x,y){return inside(x,y)?b[key(x,y)]:null;}
-function addLegal(out,u,b,x,y){if(!inside(x,y))return;let v=at(b,x,y);if(!v||v.s!==u.s)out.push({x,y,v});}
-function palLines(x,y){const out=[];for(const l of diagonals){let i=l.findIndex(p=>p[0]===x&&p[1]===y);if(i>=0){if(i>0)out.push(l.slice(0,i).reverse());if(i<2)out.push(l.slice(i+1));}}return out;}
-function legal(u,b){if(!onBoard(u))return [];const {x,y,t,s}=u,out=[];const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
- if(t==='r'||t==='c'){let lines=dirs.map(([dx,dy])=>{let l=[];for(let a=x+dx,z=y+dy;inside(a,z);a+=dx,z+=dy)l.push([a,z]);return l;}).concat(palLines(x,y));
-  for(const line of lines){let screen=false;for(const [a,z] of line){const v=at(b,a,z);if(t==='r'){if(!v||v.s!==s)out.push({x:a,y:z,v});if(v)break;}else if(!screen){if(v){if(v.t==='c')break;screen=true;}}else{if(!v)out.push({x:a,y:z,v:null});else{if(v.s!==s&&v.t!=='c')out.push({x:a,y:z,v});break;}}}}}
- else if(t==='h'||t==='e'){const n=t==='h'?1:2;for(const [dx,dy] of dirs){const a=x+dx,z=y+dy;if(!inside(a,z)||at(b,a,z))continue;for(const sign of [-1,1]){const vx=dx||sign,vy=dy||sign;let blocked=false;for(let i=1;i<n;i++)if(!inside(a+vx*i,z+vy*i)||at(b,a+vx*i,z+vy*i))blocked=true;if(!blocked)addLegal(out,u,b,a+vx*n,z+vy*n);}}}
- else if(t==='p'){for(const [dx,dy] of [[-1,0],[1,0],[0,fwd(s)]])addLegal(out,u,b,x+dx,y+dy);if(palace(x,y,1-s))for(const l of palLines(x,y)){const [a,z]=l[0];if(z-y===fwd(s))addLegal(out,u,b,a,z);}}
- else if(t==='g'||t==='k'){for(const [dx,dy] of dirs)if(palace(x+dx,y+dy,s))addLegal(out,u,b,x+dx,y+dy);for(const l of palLines(x,y)){const [a,z]=l[0];if(palace(a,z,s))addLegal(out,u,b,a,z);}}
- return out;
+const actionCooldownMs = (u) => TYPES[typeof u === 'string' ? u : u.t].cooldownMs;
+const formatCooldown = (u) => (actionCooldownMs(u) / 1000).toFixed(1) + '초';
+const ODDS = [
+    ['p', 0.3],
+    ['g', 0.15],
+    ['h', 0.15],
+    ['e', 0.15],
+    ['c', 0.125],
+    ['r', 0.125],
+];
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
+    dist = (x, y, a, b) => Math.abs(x - a) + Math.abs(y - b),
+    key = (x, y) => y * W + x;
+const inside = (x, y) => x >= 0 && x < W && y >= 0 && y < H;
+const palace = (x, y, s) => x >= 3 && x <= 5 && (s === 0 ? y >= 7 && y <= 9 : y >= 0 && y <= 2);
+const ownHalf = (y, s) => (s === 0 ? y >= 5 : y <= 4);
+const fwd = (s) => (s === 0 ? -1 : 1);
+const stat = (t, star, k) => Math.round(TYPES[t][k] * Math.pow(1.8, star - 1));
+const diagonals = [
+    [
+        [3, 0],
+        [4, 1],
+        [5, 2],
+    ],
+    [
+        [5, 0],
+        [4, 1],
+        [3, 2],
+    ],
+    [
+        [3, 7],
+        [4, 8],
+        [5, 9],
+    ],
+    [
+        [5, 7],
+        [4, 8],
+        [3, 9],
+    ],
+];
+let uid = 0,
+    seed = 1;
+export let S,
+    selection = null,
+    mergePending = null,
+    msg = '',
+    dirty = true;
+export function invalidate() {
+    dirty = true;
 }
-function income(s){return 5+Math.min(5,Math.floor(S.gold[s]/10));}
-function price(u){const c=TYPES[u.t].cost;return u.star===1?c:c*Math.pow(3,u.star-1)-(c===1?0:1);}
-function say(t){msg=t;dirty=true;}
-function event(t){S.logs.unshift(t);if(S.logs.length>8)S.logs.pop();dirty=true;}
-function canPlace(u,x,y,b=occ()){return alive(u)&&u.x===null&&inside(x,y)&&ownHalf(y,u.s)&&!at(b,x,y)&&(u.t!=='g'||palace(x,y,u.s));}
-function place(u,x,y){if(!canPlace(u,x,y))return false;u.x=x;u.y=y;u.prev=null;dirty=true;return true;}
-function groups(s){let m={};for(const u of ownUnits(s))if(u.t!=='k'&&u.star<MAX_STAR){let k=u.t+u.star;(m[k]??=[]).push(u);}return Object.values(m).filter(g=>g.length>=3);}
-function mergeGroup(g,anchor){const other=g.filter(u=>u.id!==anchor.id).sort((a,b)=>(a.x!==null)-(b.x!==null)||(a.hp/stat(a.t,a.star,'hp'))-(b.hp/stat(b.t,b.star,'hp'))||a.id-b.id).slice(0,2);if(other.length!==2)return;for(const u of other){u.dead=true;u.act=null;if(selection===u.id)selection=null;}anchor.star++;anchor.hp=stat(anchor.t,anchor.star,'hp');anchor.act=null;event(`${anchor.s?'한':'초'} ${TYPES[anchor.t].name} ${anchor.star}성 합성!`);if(anchor.s===0){selection=anchor.id;say(`${TYPES[anchor.t].name} ${anchor.star}성 · 체력 완전 회복`);}dirty=true;}
-function resolveMerges(s){if(s===0)mergePending=null;for(let count=0;count<50;count++){const g=groups(s)[0];if(!g)return;let board=g.filter(onBoard);if(s===0&&board.length>1){mergePending={ids:g.map(u=>u.id),eligible:board.map(u=>u.id),t:g[0].t,star:g[0].star};selection=null;say('합성: 장기판에서 남길 기물을 선택하세요.');return;}let anchor=board.sort((a,b)=>b.hp-a.hp)[0]||g[0];mergeGroup(g,anchor);} }
-function chooseMerge(id){if(!mergePending||!mergePending.eligible.includes(id))return false;const g=mergePending.ids.map(get).filter(Boolean),u=get(id);if(!u||g.length<3)return false;mergeGroup(g,u);mergePending=null;resolveMerges(0);return true;}
-function buy(s,i){if(S.phase!=='shop'||(s===0&&mergePending))return false;let t=S.shops[s][i];if(!t||S.gold[s]<TYPES[t].cost)return false;const bench=ownUnits(s).filter(u=>u.x===null);const matching=ownUnits(s).filter(u=>u.t===t&&u.star===1).length;if(bench.length>=BENCH&&matching<2)return false;S.gold[s]-=TYPES[t].cost;S.shops[s][i]=null;const u=unit(t,s);S.units.push(u);if(s===0){selection=u.id;say(`${TYPES[t].name} 구매 · 내 진영의 빈자리를 선택`);}resolveMerges(s);dirty=true;return true;}
-function sell(){if(S.phase!=='shop'||mergePending)return;const u=get(selection);if(!u||u.s!==0||u.t==='k')return;S.gold[0]+=price(u);u.dead=true;u.act=null;selection=null;say(`${TYPES[u.t].name} 판매 · +${price(u)} G`);dirty=true;}
-function reroll(s){if(S.phase!=='shop'||S.gold[s]<2||(s===0&&mergePending))return false;S.gold[s]-=2;S.shops[s]=rollShop();S.lock[s]=false;dirty=true;return true;}
-function deployAI(){const pending=ownUnits(1).filter(u=>u.x===null).sort((a,b)=>({g:0,p:1,r:2,h:3,e:3,c:4}[a.t]-({g:0,p:1,r:2,h:3,e:3,c:4}[b.t])));for(const u of pending){let b=occ(),best=null,bs=-Infinity;for(let y=0;y<5;y++)for(let x=0;x<W;x++){if(!canPlace(u,x,y,b))continue;let score=0;const enemies=S.units.filter(v=>onBoard(v)&&v.s===0);const own=S.units.filter(v=>onBoard(v)&&v.s===1);const minEnemy=Math.min(...enemies.map(v=>dist(x,y,v.x,v.y)));if(u.t==='g')score=8-dist(x,y,4,1)*1.6+(y===2?2:0);else if(u.t==='p')score=y*2-Math.abs(x-4)*.4;else if(u.t==='c')score=(4-y)*1.5+own.filter(v=>v.x===x&&v.y>y&&v.t!=='c').length*3;else if(u.t==='h'||u.t==='e')score=y*1.6+Math.abs(x-4)*.7;else score=y*1.7+(x===0||x===8?1:0);score-=minEnemy*.18;score+=rng()*.7;const old=[u.x,u.y];u.x=x;u.y=y;b[key(x,y)]=u;let lm=legal(u,b);score+=lm.filter(q=>q.v).length*2+Math.min(lm.filter(q=>!q.v).length,4)*.25;b[key(x,y)]=null;[u.x,u.y]=old;if(score>bs){bs=score;best=[x,y];}}if(best)place(u,...best);}}
-function aiShop(){for(let pass=0;pass<3;pass++){const slots=S.shops[1].map((t,i)=>({t,i})).filter(q=>q.t);slots.sort((a,b)=>aiBuyScore(b.t)-aiBuyScore(a.t));for(const q of slots){if(S.gold[1]<TYPES[q.t].cost)continue;const count=ownUnits(1).filter(u=>u.t===q.t&&u.star===1).length;if(S.round>2&&S.gold[1]<=10&&ownUnits(1).length>6&&count<2&&rng()<.55)continue;buy(1,q.i);deployAI();}if(S.gold[1]<3||pass===2||ownUnits(1).length>=9||rng()>.55)break;reroll(1);}deployAI();}
-function aiBuyScore(t){const own=ownUnits(1),count=own.filter(u=>u.t===t&&u.star===1).length;return count*2.5+(t==='p'&&own.length<3?3:0)+(t==='r'?1:0)+(t==='c'&&own.length<3?-4:0)+(t==='g'&&own.some(u=>u.t==='g')?-1:0)+rng()*.2;}
-function reset(useSeed){previewCache={key:null,value:null};uid=0;seed=(useSeed??(Date.now()>>>0))||1;S={phase:'shop',round:1,t:0,elapsed:0,gold:[10,10],shops:[rollShop(),rollShop()],lock:[false,false],units:[],fx:[],logs:[],winner:null,stats:[{kills:0,lost:0},{kills:0,lost:0}],tick:0};S.units.push(unit('k',0,1,4,8),unit('k',1,1,4,1));selection=null;mergePending=null;acc=0;speed=1;msg='';aiShop();say('첫 상점에서 병력을 구매하고 배치하세요.');$('endOverlay').classList.remove('show');dirty=true;renderUI();}
-function startBattle(){if(S.phase!=='shop'||mergePending)return;S.phase='battle';S.elapsed=0;S.fx=[];if(!get(selection)||!onBoard(get(selection)))selection=null;acc=0;say('전투 중 · 모든 기물이 자동으로 행동합니다.');event(`라운드 ${S.round} 전투 시작`);dirty=true;}
-function endRound(){for(const u of allBoard())u.act=null;S.fx=[];S.phase='shop';S.round++;for(let s=0;s<2;s++){S.gold[s]+=income(s);if(!S.lock[s])S.shops[s]=rollShop();S.lock[s]=false;}aiShop();say('전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.');event(`라운드 ${S.round} · 병력 보충`);dirty=true;}
-function finish(w){S.winner=w;S.phase='end';for(const u of allBoard())u.act=null;S.fx=[];const win=w===0;$('resultTitle').textContent=win?'승리!':w===1?'패배':'무승부';$('resultText').textContent=`라운드 ${S.round} · 적 기물 ${S.stats[0].kills}개 처치 · 아군 ${S.stats[0].lost}개 손실`; $('endOverlay').classList.add('show');say('전투 종료');dirty=true;}
-function attacksFrom(u,b){return legal(u,b).filter(q=>q.v);}
+export function consumeDirty() {
+    dirty = false;
+}
+export function select(id) {
+    selection = id;
+    invalidate();
+}
+export function toggleLock(s) {
+    if (S.phase !== 'shop' || (s === 0 && mergePending)) return false;
+    S.lock[s] = !S.lock[s];
+    invalidate();
+    return true;
+}
+function rng() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+}
+function roll() {
+    let r = rng();
+    for (const [t, p] of ODDS) {
+        r -= p;
+        if (r < 0) return t;
+    }
+    return 'r';
+}
+function rollShop() {
+    return Array.from({ length: 5 }, roll);
+}
+function unit(t, s, star = 1, x = null, y = null) {
+    return {
+        id: ++uid,
+        t,
+        s,
+        star,
+        x,
+        y,
+        hp: stat(t, star, 'hp'),
+        readyAtMs: 0,
+        act: null,
+        prev: null,
+        dead: false,
+    };
+}
+function alive(u) {
+    return !u.dead && u.hp > 0;
+}
+function onBoard(u) {
+    return alive(u) && u.x !== null;
+}
+function allBoard() {
+    return S.units.filter(onBoard);
+}
+function ownUnits(s) {
+    return S.units.filter((u) => u.s === s && alive(u));
+}
+function get(id) {
+    return S.units.find((u) => u.id === id && alive(u));
+}
+function king(s) {
+    return S.units.find((u) => u.t === 'k' && u.s === s);
+}
+function occ() {
+    let b = Array(W * H).fill(null);
+    for (const u of S.units) if (onBoard(u)) b[key(u.x, u.y)] = u;
+    return b;
+}
+function at(b, x, y) {
+    return inside(x, y) ? b[key(x, y)] : null;
+}
+function addLegal(out, u, b, x, y) {
+    if (!inside(x, y)) return;
+    let v = at(b, x, y);
+    if (!v || v.s !== u.s) out.push({ x, y, v });
+}
+function palLines(x, y) {
+    const out = [];
+    for (const l of diagonals) {
+        let i = l.findIndex((p) => p[0] === x && p[1] === y);
+        if (i >= 0) {
+            if (i > 0) out.push(l.slice(0, i).reverse());
+            if (i < 2) out.push(l.slice(i + 1));
+        }
+    }
+    return out;
+}
+function legal(u, b) {
+    if (!onBoard(u)) return [];
+    const { x, y, t, s } = u,
+        out = [];
+    const dirs = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+    ];
+    if (t === 'r' || t === 'c') {
+        let lines = dirs
+            .map(([dx, dy]) => {
+                let l = [];
+                for (let a = x + dx, z = y + dy; inside(a, z); a += dx, z += dy) l.push([a, z]);
+                return l;
+            })
+            .concat(palLines(x, y));
+        for (const line of lines) {
+            let screen = false;
+            for (const [a, z] of line) {
+                const v = at(b, a, z);
+                if (t === 'r') {
+                    if (!v || v.s !== s) out.push({ x: a, y: z, v });
+                    if (v) break;
+                } else if (!screen) {
+                    if (v) {
+                        if (v.t === 'c') break;
+                        screen = true;
+                    }
+                } else {
+                    if (!v) out.push({ x: a, y: z, v: null });
+                    else {
+                        if (v.s !== s && v.t !== 'c') out.push({ x: a, y: z, v });
+                        break;
+                    }
+                }
+            }
+        }
+    } else if (t === 'h' || t === 'e') {
+        const n = t === 'h' ? 1 : 2;
+        for (const [dx, dy] of dirs) {
+            const a = x + dx,
+                z = y + dy;
+            if (!inside(a, z) || at(b, a, z)) continue;
+            for (const sign of [-1, 1]) {
+                const vx = dx || sign,
+                    vy = dy || sign;
+                let blocked = false;
+                for (let i = 1; i < n; i++)
+                    if (!inside(a + vx * i, z + vy * i) || at(b, a + vx * i, z + vy * i))
+                        blocked = true;
+                if (!blocked) addLegal(out, u, b, a + vx * n, z + vy * n);
+            }
+        }
+    } else if (t === 'p') {
+        for (const [dx, dy] of [
+            [-1, 0],
+            [1, 0],
+            [0, fwd(s)],
+        ])
+            addLegal(out, u, b, x + dx, y + dy);
+        if (palace(x, y, 1 - s))
+            for (const l of palLines(x, y)) {
+                const [a, z] = l[0];
+                if (z - y === fwd(s)) addLegal(out, u, b, a, z);
+            }
+    } else if (t === 'g' || t === 'k') {
+        for (const [dx, dy] of dirs)
+            if (palace(x + dx, y + dy, s)) addLegal(out, u, b, x + dx, y + dy);
+        for (const l of palLines(x, y)) {
+            const [a, z] = l[0];
+            if (palace(a, z, s)) addLegal(out, u, b, a, z);
+        }
+    }
+    return out;
+}
+function income(s) {
+    return 5 + Math.min(5, Math.floor(S.gold[s] / 10));
+}
+function price(u) {
+    const c = TYPES[u.t].cost;
+    return u.star === 1 ? c : c * Math.pow(3, u.star - 1) - (c === 1 ? 0 : 1);
+}
+function say(t) {
+    msg = t;
+    dirty = true;
+}
+function event(t) {
+    S.logs.unshift(t);
+    if (S.logs.length > 8) S.logs.pop();
+    dirty = true;
+}
+function canPlace(u, x, y, b = occ()) {
+    return (
+        alive(u) &&
+        u.x === null &&
+        inside(x, y) &&
+        ownHalf(y, u.s) &&
+        !at(b, x, y) &&
+        (u.t !== 'g' || palace(x, y, u.s))
+    );
+}
+function place(u, x, y) {
+    if (!canPlace(u, x, y)) return false;
+    u.x = x;
+    u.y = y;
+    u.prev = null;
+    dirty = true;
+    return true;
+}
+function groups(s) {
+    let m = {};
+    for (const u of ownUnits(s))
+        if (u.t !== 'k' && u.star < MAX_STAR) {
+            let k = u.t + u.star;
+            (m[k] ??= []).push(u);
+        }
+    return Object.values(m).filter((g) => g.length >= 3);
+}
+function mergeGroup(g, anchor) {
+    const other = g
+        .filter((u) => u.id !== anchor.id)
+        .sort(
+            (a, b) =>
+                (a.x !== null) - (b.x !== null) ||
+                a.hp / stat(a.t, a.star, 'hp') - b.hp / stat(b.t, b.star, 'hp') ||
+                a.id - b.id,
+        )
+        .slice(0, 2);
+    if (other.length !== 2) return;
+    for (const u of other) {
+        u.dead = true;
+        u.act = null;
+        if (selection === u.id) selection = null;
+    }
+    anchor.star++;
+    anchor.hp = stat(anchor.t, anchor.star, 'hp');
+    anchor.act = null;
+    event(`${anchor.s ? '한' : '초'} ${TYPES[anchor.t].name} ${anchor.star}성 합성!`);
+    if (anchor.s === 0) {
+        selection = anchor.id;
+        say(`${TYPES[anchor.t].name} ${anchor.star}성 · 체력 완전 회복`);
+    }
+    dirty = true;
+}
+function resolveMerges(s) {
+    if (s === 0) mergePending = null;
+    for (let count = 0; count < 50; count++) {
+        const g = groups(s)[0];
+        if (!g) return;
+        let board = g.filter(onBoard);
+        if (s === 0 && board.length > 1) {
+            mergePending = {
+                ids: g.map((u) => u.id),
+                eligible: board.map((u) => u.id),
+                t: g[0].t,
+                star: g[0].star,
+            };
+            selection = null;
+            say('합성: 장기판에서 남길 기물을 선택하세요.');
+            return;
+        }
+        let anchor = board.sort((a, b) => b.hp - a.hp)[0] || g[0];
+        mergeGroup(g, anchor);
+    }
+}
+function chooseMerge(id) {
+    if (!mergePending || !mergePending.eligible.includes(id)) return false;
+    const g = mergePending.ids.map(get).filter(Boolean),
+        u = get(id);
+    if (!u || g.length < 3) return false;
+    mergeGroup(g, u);
+    mergePending = null;
+    resolveMerges(0);
+    return true;
+}
+function buy(s, i) {
+    if (S.phase !== 'shop' || (s === 0 && mergePending)) return false;
+    let t = S.shops[s][i];
+    if (!t || S.gold[s] < TYPES[t].cost) return false;
+    const bench = ownUnits(s).filter((u) => u.x === null);
+    const matching = ownUnits(s).filter((u) => u.t === t && u.star === 1).length;
+    if (bench.length >= BENCH && matching < 2) return false;
+    S.gold[s] -= TYPES[t].cost;
+    S.shops[s][i] = null;
+    const u = unit(t, s);
+    S.units.push(u);
+    if (s === 0) {
+        selection = u.id;
+        say(`${TYPES[t].name} 구매 · 내 진영의 빈자리를 선택`);
+    }
+    resolveMerges(s);
+    dirty = true;
+    return true;
+}
+function sell() {
+    if (S.phase !== 'shop' || mergePending) return;
+    const u = get(selection);
+    if (!u || u.s !== 0 || u.t === 'k') return;
+    S.gold[0] += price(u);
+    u.dead = true;
+    u.act = null;
+    selection = null;
+    say(`${TYPES[u.t].name} 판매 · +${price(u)} G`);
+    dirty = true;
+}
+function reroll(s) {
+    if (S.phase !== 'shop' || S.gold[s] < 2 || (s === 0 && mergePending)) return false;
+    S.gold[s] -= 2;
+    S.shops[s] = rollShop();
+    S.lock[s] = false;
+    dirty = true;
+    return true;
+}
+function deployAI() {
+    const pending = ownUnits(1)
+        .filter((u) => u.x === null)
+        .sort(
+            (a, b) =>
+                ({ g: 0, p: 1, r: 2, h: 3, e: 3, c: 4 })[a.t] -
+                { g: 0, p: 1, r: 2, h: 3, e: 3, c: 4 }[b.t],
+        );
+    for (const u of pending) {
+        let b = occ(),
+            best = null,
+            bs = -Infinity;
+        for (let y = 0; y < 5; y++)
+            for (let x = 0; x < W; x++) {
+                if (!canPlace(u, x, y, b)) continue;
+                let score = 0;
+                const enemies = S.units.filter((v) => onBoard(v) && v.s === 0);
+                const own = S.units.filter((v) => onBoard(v) && v.s === 1);
+                const minEnemy = Math.min(...enemies.map((v) => dist(x, y, v.x, v.y)));
+                if (u.t === 'g') score = 8 - dist(x, y, 4, 1) * 1.6 + (y === 2 ? 2 : 0);
+                else if (u.t === 'p') score = y * 2 - Math.abs(x - 4) * 0.4;
+                else if (u.t === 'c')
+                    score =
+                        (4 - y) * 1.5 +
+                        own.filter((v) => v.x === x && v.y > y && v.t !== 'c').length * 3;
+                else if (u.t === 'h' || u.t === 'e') score = y * 1.6 + Math.abs(x - 4) * 0.7;
+                else score = y * 1.7 + (x === 0 || x === 8 ? 1 : 0);
+                score -= minEnemy * 0.18;
+                score += rng() * 0.7;
+                const candidate = { ...u, x, y };
+                b[key(x, y)] = candidate;
+                let lm = legal(candidate, b);
+                score +=
+                    lm.filter((q) => q.v).length * 2 +
+                    Math.min(lm.filter((q) => !q.v).length, 4) * 0.25;
+                b[key(x, y)] = null;
+                if (score > bs) {
+                    bs = score;
+                    best = [x, y];
+                }
+            }
+        if (best) place(u, ...best);
+    }
+}
+function aiShop() {
+    for (let pass = 0; pass < 3; pass++) {
+        const slots = S.shops[1].map((t, i) => ({ t, i })).filter((q) => q.t);
+        slots.sort((a, b) => aiBuyScore(b.t) - aiBuyScore(a.t));
+        for (const q of slots) {
+            if (S.gold[1] < TYPES[q.t].cost) continue;
+            const count = ownUnits(1).filter((u) => u.t === q.t && u.star === 1).length;
+            if (
+                S.round > 2 &&
+                S.gold[1] <= 10 &&
+                ownUnits(1).length > 6 &&
+                count < 2 &&
+                rng() < 0.55
+            )
+                continue;
+            buy(1, q.i);
+            deployAI();
+        }
+        if (S.gold[1] < 3 || pass === 2 || ownUnits(1).length >= 9 || rng() > 0.55) break;
+        reroll(1);
+    }
+    deployAI();
+}
+function aiBuyScore(t) {
+    const own = ownUnits(1),
+        count = own.filter((u) => u.t === t && u.star === 1).length;
+    return (
+        count * 2.5 +
+        (t === 'p' && own.length < 3 ? 3 : 0) +
+        (t === 'r' ? 1 : 0) +
+        (t === 'c' && own.length < 3 ? -4 : 0) +
+        (t === 'g' && own.some((u) => u.t === 'g') ? -1 : 0) +
+        rng() * 0.2
+    );
+}
+function reset(useSeed = 1) {
+    uid = 0;
+    seed = useSeed >>> 0 || 1;
+    S = {
+        phase: 'shop',
+        round: 1,
+        roundStartTick: 0,
+        get timeMs() {
+            return TIME.tickToMs(this.tick);
+        },
+        get elapsedMs() {
+            return Math.min(ROUND_MS, TIME.tickToMs(this.tick - this.roundStartTick));
+        },
+        gold: [10, 10],
+        shops: [rollShop(), rollShop()],
+        lock: [false, false],
+        units: [],
+        fx: [],
+        logs: [],
+        winner: null,
+        stats: [
+            { kills: 0, lost: 0 },
+            { kills: 0, lost: 0 },
+        ],
+        tick: 0,
+    };
+    S.units.push(unit('k', 0, 1, 4, 8), unit('k', 1, 1, 4, 1));
+    selection = null;
+    mergePending = null;
+    msg = '';
+    aiShop();
+    say('첫 상점에서 병력을 구매하고 배치하세요.');
+    dirty = true;
+}
+function startBattle() {
+    if (S.phase !== 'shop' || mergePending) return;
+    S.phase = 'battle';
+    S.roundStartTick = S.tick;
+    S.fx = [];
+    if (!get(selection) || !onBoard(get(selection))) selection = null;
+    say('전투 중 · 모든 기물이 자동으로 행동합니다.');
+    event(`라운드 ${S.round} 전투 시작`);
+    dirty = true;
+}
+function endRound() {
+    for (const u of allBoard()) u.act = null;
+    S.fx = [];
+    S.phase = 'shop';
+    S.round++;
+    for (let s = 0; s < 2; s++) {
+        S.gold[s] += income(s);
+        if (!S.lock[s]) S.shops[s] = rollShop();
+        S.lock[s] = false;
+    }
+    aiShop();
+    say('전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.');
+    event(`라운드 ${S.round} · 병력 보충`);
+    dirty = true;
+}
+function finish(w) {
+    S.winner = w;
+    S.phase = 'end';
+    for (const u of allBoard()) u.act = null;
+    S.fx = [];
+    say('전투 종료');
+    dirty = true;
+}
+function attacksFrom(u, b) {
+    return legal(u, b).filter((q) => q.v);
+}
+
+export {
+    TYPES,
+    actionCooldownMs,
+    formatCooldown,
+    clamp,
+    dist,
+    key,
+    inside,
+    palace,
+    ownHalf,
+    stat,
+    diagonals,
+    unit,
+    alive,
+    onBoard,
+    allBoard,
+    ownUnits,
+    get,
+    king,
+    occ,
+    at,
+    legal,
+    income,
+    price,
+    say,
+    event,
+    canPlace,
+    place,
+    groups,
+    resolveMerges,
+    chooseMerge,
+    buy,
+    sell,
+    reroll,
+    aiShop,
+    reset,
+    startBattle,
+    endRound,
+    finish,
+    attacksFrom,
+};

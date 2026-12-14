@@ -1,0 +1,15 @@
+{
+    "version": "0.67.77",
+    "commit": "c6fd70c7ac0505f60be46ad5db4c053b49f7059e",
+    "source": "https://github.com/byh-playground/bloom-gamekit",
+    "modules": [
+        {
+            "file": "deterministic.js",
+            "sha256": "5aab3f06475c81a3e97cb76c59da199e0f25a6bb074786e41df42f8fe439f924"
+        },
+        {
+            "file": "simloop.js",
+            "sha256": "23cfcb095301015c6237a753bedebb24fbba159dcda258b11ec3f0b88258e285"
+        }
+    ]
+}
