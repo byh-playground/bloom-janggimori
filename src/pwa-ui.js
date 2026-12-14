@@ -19,7 +19,8 @@ export function initPwa() {
         serviceWorker: './sw.js',
         onError(error) {
             console.warn('PWA registration failed:', error);
-            if (!installed()) setNotice('앱 설치를 사용할 수 없어요. 브라우저에서 계속 플레이할 수 있어요.');
+            if (!installed())
+                setNotice('앱 설치를 사용할 수 없어요. 브라우저에서 계속 플레이할 수 있어요.');
         },
         onInstallable() {
             sync();

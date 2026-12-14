@@ -24,7 +24,8 @@ try {
         chromium,
         name: '장기모리',
         shortName: '장기모리',
-        description: '한 수의 배치, 열 초의 전투. 장기 기물을 모아 상대 장군을 쓰러뜨리는 실시간 전략 오토배틀러.',
+        description:
+            '한 수의 배치, 열 초의 전투. 장기 기물을 모아 상대 장군을 쓰러뜨리는 실시간 전략 오토배틀러.',
         lang: 'ko',
         icon,
         share,
