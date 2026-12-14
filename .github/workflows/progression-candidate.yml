@@ -3,7 +3,7 @@ on:
   push:
     branches: [feat/five-elements-augments]
 permissions:
-  contents: read
+  contents: write
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -11,7 +11,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node tools/progression-balance-candidate.mjs
+      - run: npm ci
+      - name: Format candidate
+        run: npx prettier --write src/game.js docs/architecture.md tools/browser.e2e.mjs
+      - name: Store formatted candidate blobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for path in src/game.js docs/architecture.md tools/browser.e2e.mjs; do
+            sha=$(base64 -w0 "$path" | jq -Rs '{content:.,encoding:"base64"}' | gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq '.sha')
+            test "$sha" = "$(git hash-object "$path")"
+            echo "PROG_BLOB $path $sha"
+          done
+      - name: Code quality
+        env:
+          BASE_SHA: ee2d2b8e684755bce4271761e2bcbf2a92feb66e
+        run: npm run check:changed
+      - run: npx playwright install --with-deps chromium
+      - run: npm test

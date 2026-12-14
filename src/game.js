@@ -618,15 +618,10 @@ function aiShop() {
     }
     deployAI();
 }
-function aiBuyScore({ t, element }) {
+function aiBuyScore({ t }) {
     const own = ownUnits(1),
         count = own.filter((u) => u.t === t && u.star === 1).length;
-    const distinct = new Set(
-        own.filter((u) => onBoard(u) && u.element === element).map((u) => u.t),
-    );
-    const synergy = distinct.size && !distinct.has(t) ? 1.5 : 0;
     return (
-        synergy +
         count * 2.5 +
         (t === 'p' && own.length < 3 ? 3 : 0) +
         (t === 'r' ? 1 : 0) +

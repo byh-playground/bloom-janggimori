@@ -86,5 +86,7 @@
 ## v0.3.0 오행·증강
 
 - 기준 main ee2d2b8e684755bce4271761e2bcbf2a92feb66e. `src/progression.js`는 게임 고유 효과와 단계의 데이터 원본이고, `game.js`가 상점 offer, 선택 및 라운드 고정 counts, 행동 충전의 상태를 소유한다. GameKit deterministic statelessRandom/codec, 기존 10 TPS simloop와 peer-lockstep 재사용. GameKit에 장기모리와 같은 특성 도메인 모듈이 없으므로 제품 계층에 둔다(AI-021/DEV-001/013/035).
-- 속성·증강 제안에는 타입 상점의 기존 난수열과 분리된 결정론 이벤트 난수를 사용한다. AI 구매는 기존 점수와 미완성 오행의 새 병과를 고려하며, 정렬 comparator 안에서 난수를 호출하지 않도록 1회 점수를 계산한다. 새 wire 호환 버전 `janggimori-duel-3`. 선택, 무료 리롤 사용 여부, 속성, 시너지 고정값 및 기존 충전의 duration/deadline이 snapshot/hash에 포함된다.
+- 속성·증강 제안에는 타입 상점의 기존 난수열과 분리된 결정론 이벤트 난수를 사용한다. AI 구매는 초기 버전에서 기존 병과·합성 점수를 유지하며, 정렬 comparator 안에서 난수를 호출하지 않도록 1회 점수를 계산한다. 오행 수집 가중치는 0/0.25/1.5/3 비교에서 0만 기존 5개 시드 전부 16라운드 이내 종료하여 보류했다. AI도 오행 효과와 증강은 동일한 모델을 사용한다. 새 wire 호환 버전 `janggimori-duel-3`. 선택, 무료 리롤 사용 여부, 속성, 시너지 고정값 및 기존 충전의 duration/deadline이 snapshot/hash에 포함된다.
 - UI는 기존 post-resolve SVG label pool, DOM 버튼과 native dialog로 표시한다. 새 텍스처·재질·렌더 패스 없음. 상점/대기석/전장의 속성 표시는 같은 레지스트리에서 가져온다.
+
+- 후보 eb75651의 브라우저 검사에서 오행/증강/충전 계약은 통과했으나 시드 33이 16라운드 종료 예산을 넘었다. [별도 Node 비교](https://github.com/byh-playground/bloom-janggimori/actions/runs/49280192276)는 가중치 0만 기존 종료 예산을 만족(종료 라운드 6/4/6/14/16). 플레이어 수치·승리 규칙·검수 예산은 변경하지 않았다.

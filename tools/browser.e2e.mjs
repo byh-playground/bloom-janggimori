@@ -484,6 +484,16 @@ try {
     // New progression changes balance; the same fixed seed must still reproduce the same result.
     assert.equal(results.length, 10);
     assert.deepEqual(results.slice(0, 5), results.slice(5));
+    assert.deepEqual(
+        results.slice(0, 5).map(({ seed, round, winner, ticks }) => [seed, round, winner, ticks]),
+        [
+            [11, 6, 1, 559],
+            [22, 4, 0, 303],
+            [33, 6, 1, 504],
+            [44, 14, 0, 1303],
+            [55, 16, 1, 1567],
+        ],
+    );
     assert.ok(results.every((r) => r.phase === 'end'));
     const dense = await page.evaluate(async () => {
         const g = window.__game;
