@@ -85,7 +85,8 @@ try {
     });
     const initialCharge = await page.evaluate(() => {
         const g = window.__game;
-        return g.state.units.filter((u) => !u.dead && u.x !== null).map((u) => ({
+        const units = g.state.units.filter((u) => !u.dead && u.x !== null);
+        return units.map((u) => ({
             type: u.t,
             side: u.s,
             ...g.cdState(u),
@@ -136,13 +137,11 @@ try {
         return {
             tick: g.state.tick,
             visible: g.visibleBoard().filter((u) => u.s === 1 && u.deployedRound === 1).length,
+            chargeZero: g.visibleBoard().every((u) => g.cdState(u).progress === 0),
         };
     });
     assert.equal(deploying.tick, 0);
-    assert.equal(
-        await page.evaluate(() => window.__game.visibleBoard().every((u) => !window.__game.cdState(u).ready)),
-        true,
-    );
+    assert.equal(deploying.chargeZero, true);
     assert.equal(deploying.visible, secret.hidden);
     assert.equal(await page.locator('#start').isDisabled(), true);
     await page.waitForFunction(() => window.__game.state.phase === 'battle');
@@ -236,7 +235,7 @@ try {
             g.reset(seed);
             let ticks = 0,
                 s = g.state;
-            while (s.phase !== 'end' && s.round <= 30) {
+            while (s.phase !== 'end' && s.round <= 16) {
                 if (s.phase === 'shop') {
                     for (let i = 0; i < 5; i++) {
                         if (s.shops[0][i] && s.gold[0] >= g.types[s.shops[0][i]].cost) {
@@ -267,15 +266,24 @@ try {
                 const alive = s.units.filter((u) => !u.dead && u.hp > 0 && u.x !== null);
                 if (new Set(alive.map((u) => u.x + ',' + u.y)).size !== alive.length)
                     throw Error('duplicate coordinate');
-                if (ticks > 6100) throw Error('tick budget');
+                if (ticks > 3300) throw Error('tick budget');
             }
             results.push({ seed, phase: s.phase, round: s.round, winner: s.winner, ticks });
         }
         return results;
     });
     console.log('Deterministic match outcomes', JSON.stringify(results));
-    // The first-charge rule intentionally changes the old match outcomes.
-    // Record the new fixed-seed baseline after running the new acceptance scenarios.
+    // First-charge rule: baseline observed on candidate 92b5bc3 after acceptance checks.
+    assert.deepEqual(
+        results.map(({ seed, round, winner, ticks }) => [seed, round, winner, ticks]),
+        [
+            [11, 6, 1, 1042],
+            [22, 7, 0, 1326],
+            [33, 10, 1, 1926],
+            [44, 5, 1, 986],
+            [55, 15, 0, 2857],
+        ],
+    );
     assert.ok(results.every((r) => r.phase === 'end'));
     const dense = await page.evaluate(async () => {
         const g = window.__game;
