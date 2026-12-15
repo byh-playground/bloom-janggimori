@@ -664,8 +664,8 @@ try {
     const shockwave = await page.evaluate(() => {
         const g = window.__game;
         function strike(side, stars, mergeFirst = false) {
-            // Round 5 seed 1 offers Shockwave to the player. The AI takes Fusion.
-            g.reset(1, false, 5);
+            // Both rook and elephant augments are offered. The AI takes Command.
+            g.reset(8, false, 5);
             const s = g.state;
             const elephant = g.unit('e', side, 1, 2, side ? 3 : 6, 'fire');
             const target = g.unit('e', 1 - side, 1, 4, side ? 6 : 3, 'water');
@@ -699,6 +699,84 @@ try {
         [2, 625, 80, 0],
         [3, 1563, 160, 0],
     ]);
+
+    const locomotive = await page.evaluate(() => {
+        const g = window.__game;
+        function charge(star, selected, rearSide = 1) {
+            g.reset(8, false, 5);
+            const s = g.state;
+            const rook = g.unit('r', 0, star, 1, 5, 'fire');
+            const front = g.unit('e', 1, 1, 4, 5, 'wood');
+            const rear = g.unit('p', rearSide, 1, 5, 5, 'metal');
+            s.units = [g.king(0), g.king(1), rook, front, rear];
+            const choice = selected ? 'locomotive' : 'shockwave';
+            document.querySelector('#augmentChoices [data-augment="' + choice + '"]').click();
+            g.startBattle();
+            for (const u of s.units) u.readyAtMs = u === rook ? 100 : 40000;
+            g.step();
+            if (rook.act?.kind !== 'windup') throw Error('Expected a rook attack');
+            // Isolate one charge so a follow-up cannot masquerade as collision damage.
+            rook.readyAtMs = 40000;
+            let launched = false;
+            while (s.phase === 'battle' && s.timeMs < 2500) {
+                g.step();
+                launched ||= front.act?.kind === 'airborne';
+                const cells = g.visibleBoard().map((u) => [u.x, u.y].join());
+                if (new Set(cells).size !== cells.length) throw Error('Rook charge stacked pieces');
+            }
+            return [rook.x, rook.y, front.hp, launched, rear.hp];
+        }
+        return [
+            charge(1, true),
+            charge(2, false),
+            charge(2, true),
+            charge(3, true),
+            charge(3, true, 0),
+        ];
+    });
+    assert.deepEqual(locomotive, [
+        [1, 5, 210, false, 100],
+        [1, 5, 170, false, 100],
+        [4, 5, 170, true, 100],
+        [4, 5, 90, true, 20],
+        [4, 5, 90, true, 100],
+    ]);
+
+    const trainCombo = await page.evaluate(async () => {
+        const g = window.__game;
+        const { bossFor } = await import('/src/game.js');
+        function fixture(round, x, y, star) {
+            g.reset(11, false, round);
+            const s = g.state;
+            s.augmentOffers = [[], []];
+            s.augments = [['breakthrough', 'locomotive'], []];
+            const rook = g.unit('r', 0, star, x, y, 'fire');
+            s.units = [g.king(0), g.king(1), ...s.units.filter((v) => v.raidFor != null), rook];
+            return { s, rook };
+        }
+        const { s, rook } = fixture(7, 1, 5, 3);
+        s.units.push(g.unit('p', 1, 1, 4, 5, 'wood'), g.unit('e', 1, 1, 5, 5, 'metal'));
+        g.startBattle();
+        for (const v of s.units) v.readyAtMs = v === rook ? 100 : 40000;
+        while (s.timeMs < 1000) g.step();
+        const followUp = [rook.x, rook.act?.critical, rook.act?.locomotive];
+        const raids = [1, 2, 3].map((round) => {
+            const { s, rook } = fixture(round, 4, 4, 2);
+            const boss = bossFor(0);
+            g.startBattle();
+            for (const v of s.units) v.readyAtMs = v === rook || v === boss ? 100 : 40000;
+            g.step();
+            const due = boss.act?.impactMs;
+            if (!due) throw Error('Expected boss windup');
+            while (s.timeMs < 700) g.step();
+            if (boss.act?.kind !== 'airborne' || rook.y !== 3 || rook.x !== 4)
+                throw Error('Rook did not displace boss');
+            while (s.timeMs < due) g.step();
+            return s.fx.some((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
+        });
+        return { followUp, raids };
+    });
+    assert.deepEqual(trainCombo, { followUp: [4, true, true], raids: [false, false, false] });
 
     const raid = await page.evaluate(async () => {
         const g = window.__game;

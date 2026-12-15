@@ -55,7 +55,7 @@ export function strikeImpulse(spec, attack, target) {
 
 // Keep the nearest reachable intersection reserved. A full pocket always
 // has its own origin. Resolve ties in the player's board orientation.
-function nearest(u, x, y, board) {
+function nearest(u, x, y, board, vacate = false) {
     const home = TYPES[u.t].palaceBound;
     let best = null,
         score = Infinity;
@@ -65,7 +65,7 @@ function nearest(u, x, y, board) {
                 cy = u.s ? H - 1 - row : row;
             if (home && !palace(cx, cy, u.s)) continue;
             const other = at(board, cx, cy);
-            if (other && other !== u) continue;
+            if (other && (vacate || other !== u)) continue;
             const cost = (cx - x) ** 2 + (cy - y) ** 2;
             if (cost < score) {
                 best = { x: cx, y: cy };
@@ -109,12 +109,31 @@ function beginMotion(u, now, vx, vy, vz) {
 }
 
 export function applyImpulse(u, j, now) {
-    if (u.raidFor != null || u.dead || u.x === null || inMotion(u) || u.act?.kind === 'recover')
-        return;
+    if (u.dead || u.x === null || inMotion(u) || u.act?.kind === 'recover') return;
     const { mass } = TYPES[u.t];
     if (Math.hypot(j.x, j.y, j.z) / mass < (committed(u) ? COMMITTED_THRESHOLD : LIFT_THRESHOLD))
         return;
-    beginMotion(u, now, j.x / mass, j.y / mass, j.z / mass);
+    return beginMotion(u, now, j.x / mass, j.y / mass, j.z / mass);
+}
+
+// Reserve a free square while the displaced body travels from its old point.
+export function ramDestination(attacker, target, board) {
+    const dx = Math.sign(target.x - attacker.x);
+    const dy = Math.sign(target.y - attacker.y);
+    return nearest(target, target.x + dx, target.y + dy, board, true);
+}
+export function ram(attacker, target, board, now, force) {
+    const free = ramDestination(attacker, target, board);
+    if (!free) return false;
+    const impulse = strikeImpulse(
+        force,
+        { dx: target.x - attacker.x, dy: target.y - attacker.y },
+        target,
+    );
+    const flight = applyImpulse(target, impulse, now);
+    if (!flight) return false;
+    reserve(target, free, board);
+    return true;
 }
 
 function height(a, t) {
@@ -137,12 +156,16 @@ function fill(b, i, u, t) {
     b.group[i] = 0;
     b.softCap[i] = 1;
     b.z[i] = a ? height(a, t) : 0;
-    b.flags[i] = ACTIVE | PAIRS | VERTICAL | SEPARATE | (a ? DYNAMIC : 0);
+    // The rook is settling on the launch point. Do not solve the initial overlap twice.
+    b.flags[i] =
+        u.act?.kind === 'settle' && u.act.locomotive
+            ? 0
+            : ACTIVE | PAIRS | VERTICAL | SEPARATE | (a ? DYNAMIC : 0);
 }
 
 // A boss or a protected action absorbs contact without being displaced.
 // All free bodies exchange their normal momentum, including glancing hits.
-function solve(units) {
+function solve(units, record) {
     while (solver.next(contact)) {
         const { j } = contact;
         // Palace defenders stop at the rim even where it meets the outer wall.
@@ -151,6 +174,7 @@ function solve(units) {
             continue;
         }
         const other = units[j];
+        if (record && j >= 0 && solver.closing(contact) > 0) record(units[contact.i], other);
         if (
             j >= 0 &&
             !contact.stuck &&
@@ -209,7 +233,7 @@ function save(b, i, u, now, step, dt) {
 
 // Resolve only the current logical tick, independently for each arena.
 // Keep the polyline for frame interpolation and the fixed-point remainders for replay.
-export function advanceImpacts(units, now, nextMs) {
+export function advanceImpacts(units, now, nextMs, record) {
     if (!units.some(inMotion)) return;
     const n = Math.ceil((nextMs - now) / SUBSTEP_MS);
     const dt = (nextMs - now) / n / 1000;
@@ -223,7 +247,7 @@ export function advanceImpacts(units, now, nextMs) {
         const b = solver.begin(units.length, dt);
         const t = now + (step + 0.5) * dt * 1000;
         for (let i = 0; i < units.length; i++) fill(b, i, units[i], t);
-        solve(units);
+        solve(units, record);
         for (let i = 0; i < units.length; i++) save(b, i, units[i], now, step, dt);
     }
     // A second contact or a wall changes the stopping time. Retain the new

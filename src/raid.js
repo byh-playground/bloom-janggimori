@@ -5,6 +5,7 @@ export function raidRewardGold(maxHp, hp) {
     return Math.floor((Math.max(0, maxHp - Math.max(0, hp)) * RAID_REWARD_GOLD) / maxHp);
 }
 const ACTION_COOLDOWN_MS = 1500;
+const BOSS_MASS = 1.5;
 const WINDUP_MS = 1000;
 const SWEEP = Object.freeze({
     pattern: 'sweep',
@@ -23,6 +24,7 @@ export const BOSS_TYPES = Object.freeze({
         hp: 350,
         atk: 35,
         cooldownMs: ACTION_COOLDOWN_MS,
+        mass: BOSS_MASS,
         windupMs: WINDUP_MS,
         strikeMs: 300,
         pattern: 'slam',
@@ -37,6 +39,7 @@ export const BOSS_TYPES = Object.freeze({
         hp: 550,
         atk: 50,
         cooldownMs: ACTION_COOLDOWN_MS,
+        mass: BOSS_MASS,
         windupMs: WINDUP_MS,
         strikeMs: 400,
         range: 5,
@@ -55,6 +58,7 @@ export const BOSS_TYPES = Object.freeze({
         hp: 750,
         atk: 65,
         cooldownMs: ACTION_COOLDOWN_MS,
+        mass: BOSS_MASS,
         windupMs: WINDUP_MS,
         strikeMs: 500,
         pattern: 'pounce',

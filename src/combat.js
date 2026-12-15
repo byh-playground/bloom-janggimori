@@ -40,7 +40,14 @@ import {
     invalidate,
     emitPresentation,
 } from './game.js';
-import { advanceImpacts, applyImpulse, land, strikeImpulse } from './impact.js';
+import {
+    advanceImpacts,
+    applyImpulse,
+    land,
+    ram,
+    ramDestination,
+    strikeImpulse,
+} from './impact.js';
 import { raidPlan, raidAttack } from './raid.js';
 // Battle decisions use board geometry only; purchases / unit IDs do not grant priority.
 const EPS = 1e-4;
@@ -276,8 +283,9 @@ function canLeaveBefore(v, b, impactMs) {
                 hitMs < impactMs &&
                 target &&
                 target.s !== v.s &&
-                attackDamage(v, target, false, a.critical ? abilityFor(v).critMultiplier : 1) >=
-                    target.hp + (target.shield || 0)
+                ((a.locomotive && ramDestination(v, target, b)) ||
+                    attackDamage(v, target, false, a.critical ? abilityFor(v).critMultiplier : 1) >=
+                        target.hp + (target.shield || 0))
             )
                 return true;
             freeMs = boundaryMs(hitMs + returnMs(travelMs(v, a.toX, a.toY)));
@@ -368,6 +376,13 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, exposed) {
         const beforeEnd = fitsRound(timing, now, elapsed);
         if (beforeEnd && (!relocating || impactMs <= strikeMs)) {
             const lethal = impactMs <= strikeMs && attackDamage(u, boss) >= boss.hp + boss.shield;
+            if (
+                !lethal &&
+                impactMs <= strikeMs &&
+                abilityFor(u).locomotive &&
+                ramDestination(u, boss, b)
+            )
+                return { kind: 'attack', q: hit, reason: '보스 공격 차단' };
             const releasedMs = boundaryMs(impactMs + returnMs(flightMs));
             const nextMs = u.openingPending
                 ? releasedMs
@@ -585,7 +600,11 @@ function beginAttack(u, q) {
     const ability = abilityFor(u);
     const critical = u.followCrit && chance(ability.followCritPct);
     u.followCrit = false;
-    return startWindup(u, q.x, q.y, timing, { critical: !!critical, target: q.v.id });
+    return startWindup(u, q.x, q.y, timing, {
+        critical: !!critical,
+        target: q.v.id,
+        locomotive: !!ability.locomotive,
+    });
 }
 function fx(kind, x, y, text, s, arena, critical = false) {
     S.fx.push({
@@ -601,7 +620,7 @@ function fx(kind, x, y, text, s, arena, critical = false) {
     // Consumers drain after this committed operation, once the FX metadata is complete.
     emitPresentation({ kind: 'effect', effect: S.fx.at(-1), critical });
 }
-function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
+function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false, collisionFrom = null) {
     const dmg = attackDamage(u, v, kind === 'counter', multiplier);
     const absorbed = Math.min(v.shield, dmg);
     v.shield -= absorbed;
@@ -620,8 +639,10 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
         sourceType: u.t,
         sourceId: u.id,
         sourceStar: u.star,
-        fromX: u.x,
-        fromY: u.y,
+        fromX: collisionFrom?.x ?? u.x,
+        fromY: collisionFrom?.y ?? u.y,
+        chain: !!collisionFrom,
+        locomotive: !!u.act?.locomotive,
     });
     const raidGold = awardRaidDamage(v);
     if (raidGold) {
@@ -647,7 +668,11 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
         sourceStar: u.star,
         art: { t: v.t, s: v.s, star: v.star, id: v.id, artFace: v.artFace ?? 0 },
     });
-    if (u.act) u.act.killed = true;
+    if (u.act && (!collisionFrom || u.act.locomotive)) u.act.killed = true;
+    if (collisionFrom && idle(u) && onBoard(u) && abilityFor(u).killReset) {
+        resetCharge(u);
+        u.followCrit = true;
+    }
     for (const ally of rewardElite(u))
         fx('charge', ally.x, ally.y, '지휘 충전', ally.s, raidSide(u));
     if (S.raid && (v.raidFor != null || v.t === 'k')) finishRaid(raidSide(v), v.raidFor != null);
@@ -729,13 +754,13 @@ function impact(u) {
     const b = occFor(u),
         landing = legal(u, b).find((q) => q.x === a.toX && q.y === a.toY),
         target = landing?.v;
-    let killed = false;
+    let vacated = false;
     // No hit-time movement or reaction dodge. The attack is committed to a board point.
     if (landing) {
         if (target) {
             const multiplier = a.critical ? abilityFor(u).critMultiplier : 1;
             const outcome = damage(u, target, a.toX, a.toY, 'hit', multiplier, a.critical);
-            killed = outcome.vacated;
+            vacated = outcome.vacated;
             a.landedHit = true;
             if (!battleActive(u)) return;
             extraHits(u, a);
@@ -748,12 +773,17 @@ function impact(u) {
             return;
         }
     } else fx('miss', a.toX, a.toY, '빗나감', u.s, raidSide(u));
-    if (killed) {
+    const displaced =
+        target && !vacated && a.locomotive && ram(u, target, b, S.timeMs, abilityFor(u).locomotive);
+    if (displaced && abilityFor(u).chainPct && !S.raid)
+        S.ramChains.push({ sourceId: u.id, touched: [target.id] });
+    if (vacated || displaced) {
         u.prev = { x: u.x, y: u.y };
         u.x = a.toX;
         u.y = a.toY;
         transitionAction(u, a, {
             kind: 'settle',
+            locomotive: !!displaced,
             openingReset: !!a.openingReset,
             landedHit: !!a.landedHit,
             killed: !!a.killed,
@@ -859,6 +889,47 @@ function advanceBoss(boss) {
         dy: plan.dy ?? 0,
     });
 }
+// Follow actual solver contacts in order. Keep each hit's visited set in
+// the match snapshot, including allies which can relay momentum without taking HP damage.
+function advanceCollisions(units) {
+    const nextMs = TIME.tickToMs(S.tick + 1);
+    if (!S.ramChains.length) {
+        advanceImpacts(units, S.timeMs, nextMs);
+        return;
+    }
+    const contacts = [];
+    advanceImpacts(units, S.timeMs, nextMs, (a, b) => contacts.push([a, b]));
+    for (const chain of S.ramChains) {
+        const rook = S.units.find((u) => u.id === chain.sourceId);
+        for (const [a, b] of contacts) {
+            const fromA = chain.touched.includes(a.id);
+            if (fromA === chain.touched.includes(b.id)) continue;
+            const from = fromA ? a : b,
+                target = fromA ? b : a;
+            if (target === rook) continue;
+            chain.touched.push(target.id);
+            if (!onBoard(target) || target.s === rook.s) continue;
+            damage(
+                rook,
+                target,
+                target.x,
+                target.y,
+                'hit',
+                abilityFor(rook).chainPct / 100,
+                false,
+                from,
+            );
+            if (S.phase !== 'battle') return;
+        }
+    }
+    S.ramChains = S.ramChains.filter((chain) =>
+        units.some(
+            (u) =>
+                (u.act?.kind === 'airborne' || u.act?.kind === 'shove') &&
+                chain.touched.includes(u.id),
+        ),
+    );
+}
 function advanceArena(units) {
     const b = occ(units),
         plans = planActions(b);
@@ -873,6 +944,7 @@ function advanceArena(units) {
         const p = plans.get(u.id);
         if (p.kind === 'move') move(u, p.q);
     }
+    advanceCollisions(units);
 }
 function step() {
     if (S.phase !== 'battle') return;
@@ -909,9 +981,7 @@ function step() {
     if (S.raid) {
         for (const side of [0, 1]) {
             if (S.raid[side].done) continue;
-            const units = arenaUnits(side);
-            advanceArena(units);
-            advanceImpacts(units, S.timeMs, TIME.tickToMs(S.tick + 1));
+            advanceArena(arenaUnits(side));
         }
     } else advanceArena(allBoard());
     S.fx = S.fx.filter((e) => S.timeMs - e.timeMs < e.lifeMs);

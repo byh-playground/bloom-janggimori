@@ -217,15 +217,19 @@ function newRoundUses() {
     };
 }
 const NO_ABILITY = Object.freeze({});
-export function unitAugment(u) {
-    if (u.raidFor != null) return;
-    for (const id of S.augments[u.s]) {
-        const augment = AUGMENTS[id];
-        if (augment.unit === u.t) return augment;
-    }
+export function unitAugments(u) {
+    return S.augments[u.s].map((id) => AUGMENTS[id]).filter((a) => a.unit === u.t);
 }
-export function abilityFor(u) {
-    return unitAugment(u)?.tiers[u.star] ?? NO_ABILITY;
+export function abilityFor(u, owned = S.augments[u.s]) {
+    if (u.star < 2 || u.raidFor != null) return NO_ABILITY;
+    let result = NO_ABILITY;
+    for (const id of owned) {
+        const a = AUGMENTS[id];
+        if (a.unit !== u.t) continue;
+        const tier = a.tiers[u.star];
+        result = result === NO_ABILITY ? tier : { ...result, ...tier };
+    }
+    return result;
 }
 export function hasAugment(side, effect) {
     return augmentBonus(S.augments[side], effect);
@@ -719,9 +723,9 @@ function mergeGroup(g, anchor) {
     event(`${anchor.s ? '한' : '초'} ${TYPES[anchor.t].name} ${anchor.star}성 합성!`);
     if (anchor.s === localSide) {
         selection = anchor.id;
-        const bonus = unitAugment(anchor);
-        const result = bonus
-            ? bonus.name + (anchor.star === 2 ? ' 활성화' : ' 강화')
+        const bonus = unitAugments(anchor);
+        const result = bonus.length
+            ? bonus.map((a) => a.name).join(' · ') + (anchor.star === 2 ? ' 활성화' : ' 강화')
             : '체력 완전 회복';
         say(TYPES[anchor.t].name + ' ' + anchor.star + '성 · ' + result);
     }
@@ -927,6 +931,7 @@ function reset(useSeed = 1, { online = false, round = 1 } = {}) {
         lock: [false, false],
         units: [],
         fx: [],
+        ramChains: [],
         logs: [],
         winner: null,
         stats: [
@@ -982,6 +987,7 @@ function startBattle() {
     emitPresentation({ kind: 'phase', phase: S.phase });
     S.roundStartTick = S.tick;
     S.fx = [];
+    S.ramChains = [];
     if (S.raid) beginRaid();
     if (!get(selection) || !onBoard(get(selection))) selection = null;
     say(
@@ -1002,6 +1008,7 @@ function endRound() {
         u.followCrit = false;
     }
     S.fx = [];
+    S.ramChains = [];
     S.phase = 'shop';
     emitPresentation({ kind: 'phase', phase: S.phase });
     S.ready = [false, false];
@@ -1134,6 +1141,7 @@ function finish(w) {
     emitPresentation({ kind: 'phase', phase: S.phase, winner: w });
     for (const u of allBoard()) u.act = null;
     S.fx = [];
+    S.ramChains = [];
     say('전투 종료');
     dirty = true;
 }
@@ -1215,7 +1223,6 @@ function validImpactState(u, state) {
     if (
         !onBoard(u) ||
         state.phase !== 'battle' ||
-        u.raidFor != null ||
         !point(u.x, u.y) ||
         !point(a.fromX, a.fromY) ||
         !point(a.toX, a.toY) ||
@@ -1418,6 +1425,23 @@ export function validMatchState(snapshot) {
             cells.add(cell);
         }
     }
+    if (
+        !Array.isArray(state.ramChains) ||
+        state.ramChains.some((chain) => {
+            const source = state.units.find((u) => u.id === chain?.sourceId);
+            return (
+                state.phase !== 'battle' ||
+                state.raid !== null ||
+                !source ||
+                !abilityFor(source, state.augments[source.s]).chainPct ||
+                !Array.isArray(chain.touched) ||
+                !chain.touched.length ||
+                new Set(chain.touched).size !== chain.touched.length ||
+                !chain.touched.every((id) => typeById.has(id))
+            );
+        })
+    )
+        return false;
     if ((state.raid !== null) !== isRaidRound(state.round)) return false;
     if (state.raid !== null) {
         const spec = raidSpec(state.round);
