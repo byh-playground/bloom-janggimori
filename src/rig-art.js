@@ -1,4 +1,4 @@
-import { rasterSvg } from './sprite-world.js';
+import { rasterSurface, rasterSvg } from './sprite-world.js';
 // SVG paths are authored only in assets/parts. This module owns assembly and presentation poses.
 const ART_PALETTES = [
     { team: '#4f86d2', shade: '#3562a6', light: '#84adea', flag: '#78a8e6' },
@@ -110,7 +110,16 @@ const RANKED_RIGS = Object.fromEntries(
             base,
             ...['circlet', 'wingedCirclet'].map((name) =>
                 base.flatMap((part) =>
-                    part.name === 'helmet' ? [part, { ...part, name }] : [part],
+                    part.name === 'helmet'
+                        ? [
+                              part,
+                              {
+                                  ...part,
+                                  name,
+                                  s: name === 'wingedCirclet' ? part.s * 1.13 : part.s,
+                              },
+                          ]
+                        : [part],
                 ),
             ),
         ],
@@ -186,6 +195,45 @@ function symbolSVG(type, side) {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-36 -36 72 72"><circle r="33" fill="#f4dfb4" stroke="${artColor('shade', side)}" stroke-width="4"/><g transform="translate(${x} ${y}) scale(${scale})">${artPartSVG(name, side)}</g></svg>`;
 }
 
+// One shared, pre-dilated alpha sheet. Each outline follows the exact pose of its source part.
+function prepareGoldRims(world, sources) {
+    const columns = 6;
+    const radius = 5;
+    const cell = SIZE + 2 * (radius + 1);
+    const frames = [];
+    const sheet = rasterSurface(
+        columns * cell,
+        Math.ceil(sources.length / columns) * cell,
+        (ctx) => {
+            for (const [i, canvas] of sources.entries()) {
+                const x = (i % columns) * cell;
+                const y = Math.floor(i / columns) * cell;
+                frames.push([x, y, cell, cell]);
+                for (let j = 0; j < 8; j++) {
+                    const angle = (j * Math.PI) / 4;
+                    ctx.drawImage(
+                        canvas,
+                        x + radius + 1 + radius * Math.cos(angle),
+                        y + radius + 1 + radius * Math.sin(angle),
+                    );
+                }
+            }
+            ctx.globalCompositeOperation = 'source-in';
+            ctx.fillStyle = '#ffbd2c';
+            ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        },
+    );
+    const rim = world.register('gold-rims', sheet, 0, 0, false, { emissiveColor: [1, 0.55, 0.04] });
+    for (const [i, name] of PART_NAMES.entries())
+        world.alias('rim:' + name, {
+            material: rim.material,
+            frame: frames[i],
+            width: cell,
+            height: cell,
+            x: -cell / 2,
+            y: -cell / 2,
+        });
+}
 async function loadRigArt(world) {
     // Same authored SVG source supplies the shop portrait and the albedo sprite.
     // Browser rasterization occurs once, before starting the game.
@@ -201,6 +249,7 @@ async function loadRigArt(world) {
         }),
     );
     // Deterministic atlas registration order, independent of network timing.
+    const silhouettes = [];
     for (const name of PART_NAMES) {
         const first = artPartSVG(name, 0);
         for (const side of [0, 1]) {
@@ -211,11 +260,14 @@ async function loadRigArt(world) {
                 continue;
             }
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="-64 -64 128 128">${source}</svg>`;
-            world.register(key, await rasterSvg(svg, SIZE), PIVOT, PIVOT, true, {
+            const canvas = await rasterSvg(svg, SIZE);
+            if (!side) silhouettes.push(canvas);
+            world.register(key, canvas, PIVOT, PIVOT, true, {
                 surface: 'part',
             });
         }
     }
+    prepareGoldRims(world, silhouettes);
     for (const type of Object.keys(ART_RIGS))
         for (const side of [0, 1]) {
             const key = type + side;

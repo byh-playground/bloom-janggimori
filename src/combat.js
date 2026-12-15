@@ -665,6 +665,7 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false, coll
         sourceType: u.t,
         sourceId: u.id,
         sourceStar: u.star,
+        critical,
         fromX: collisionFrom?.x ?? u.x,
         fromY: collisionFrom?.y ?? u.y,
         chain: !!collisionFrom,
