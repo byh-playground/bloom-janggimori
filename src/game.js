@@ -471,7 +471,7 @@ export function consumeDirty() {
 }
 export function select(id) {
     if (id !== null && selection !== id) emitPresentation({ kind: 'selection', side: localSide });
-    selection = id;
+    selection = id ?? nextPlacement();
     invalidate();
 }
 function editable(s) {
@@ -587,6 +587,10 @@ function visibleBoard() {
 }
 function ownUnits(s) {
     return S.units.filter((u) => u.s === s && u.raidFor == null && !u.summoned && alive(u));
+}
+function nextPlacement(whenEmpty = null) {
+    if (S.phase !== 'shop' || mergePending) return null;
+    return ownUnits(localSide).find((u) => u.x === null)?.id ?? whenEmpty;
 }
 function get(id) {
     return S.units.find((u) => u.id === id && alive(u));
@@ -845,6 +849,15 @@ function place(u, x, y) {
     u.deployedRound = S.round;
     chargeAction(u, true);
     u.prev = null;
+    if (u.s === localSide) {
+        const next = nextPlacement(u.id);
+        selection = next;
+        say(
+            next === u.id
+                ? `${TYPES[u.t].name} 배치 완료 · 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`
+                : `${TYPES[u.t].name} 배치 완료 · 다음 ${TYPES[get(next).t].name} 배치`,
+        );
+    }
     emitPresentation({ kind: 'place', side: u.s, x });
     dirty = true;
     return true;
@@ -912,7 +925,10 @@ function resolveMerges(s) {
     setPending(s, null);
     for (let count = 0; count < 50; count++) {
         const g = groups(s)[0];
-        if (!g) return;
+        if (!g) {
+            if (s === localSide) selection = nextPlacement(selection);
+            return;
+        }
         let board = g.filter(onBoard);
         if ((S.online || s === 0) && board.length > 1) {
             setPending(s, {
@@ -955,8 +971,7 @@ function buy(s, i) {
     u.freeCopies = cost ? 0 : 1;
     S.units.push(u);
     if (s === localSide) {
-        selection = u.id;
-        say(`${TYPES[t].name} 구매 · 내 진영의 빈자리를 선택`);
+        say(`${TYPES[t].name} 구매 · 대기석 앞부터 배치`);
     }
     emitPresentation({ kind: 'buy', side: s });
     resolveMerges(s);
@@ -971,7 +986,7 @@ function sell(id = selection, s = localSide) {
     u.dead = true;
     u.act = null;
     if (s === localSide) {
-        selection = null;
+        selection = nextPlacement();
         say(`${TYPES[u.t].name} 판매 · +${price(u)} G`);
     }
     dirty = true;
@@ -1210,6 +1225,7 @@ function endRound() {
     prepareRaid();
     prepareAugments();
     if (!S.online) aiShop();
+    selection = nextPlacement(selection);
     say(
         wasRaid
             ? '레이드 종료 · 남은 체력을 유지한 채 원래 위치로 돌아갑니다.'
@@ -1378,12 +1394,7 @@ export function applyShopCommand(side, command) {
     if (kind === 'place') {
         if (![id, x, y].every(Number.isInteger)) return false;
         const u = get(id);
-        const applied = !!u && u.s === side && place(u, x, y);
-        if (applied && side === localSide) {
-            select(id);
-            say(`${TYPES[u.t].name} 배치 완료 · 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`);
-        }
-        return applied;
+        return !!u && u.s === side && place(u, x, y);
     }
     return false;
 }
@@ -1869,7 +1880,7 @@ export function restoreMatchState(snapshot) {
         },
     });
     mergePending = S.pending[localSide];
-    if (!isVisible(get(selection))) selection = null;
+    if (!isVisible(get(selection))) selection = nextPlacement();
     msg = '';
     invalidate();
 }

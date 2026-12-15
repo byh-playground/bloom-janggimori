@@ -161,12 +161,7 @@ function placeFromUI(u, q) {
         emitPresentation({ kind: 'denied', side: localSide });
         return false;
     }
-    if (!command('place', { id: u.id, x: q.x, y: q.y })) return false;
-    if (!S.online) {
-        say(`${TYPES[u.t].name} 배치 완료 · 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`);
-        select(u.id);
-    }
-    return true;
+    return command('place', { id: u.id, x: q.x, y: q.y });
 }
 export function startRound() {
     if (S.online) {
