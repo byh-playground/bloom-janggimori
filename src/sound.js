@@ -64,7 +64,8 @@ function duck(id) {
 
 function play(id, strength = 1, x = null, variant = 0) {
     if (!id || !ready || disposed || document.hidden) return;
-    const detune = variant ? ((variant % 7) - 3) * 12 : 0;
+    const pitchStep = variant % 7 - 3;
+    const detune = variant ? pitchStep * 12 : 0;
     const voice = player.start(id, strength, { pan: panAt(x), detune });
     if (voice) duck(id);
 }
@@ -129,8 +130,9 @@ function present(event) {
     // The opponent's hidden shop, placements, merges and PvE rewards stay silent.
     if (event.side !== localSide) return;
     if (event.kind === 'merge') play(event.star === 3 ? 'merge3' : 'merge2', 1, event.x);
-    else if (event.kind === 'gold') play('gold', Math.min(1, 0.65 + event.amount * 0.07), event.x);
-    else {
+    else if (event.kind === 'gold') {
+        play('gold', Math.min(1, 0.65 + event.amount * 0.07), event.x);
+    } else {
         const cue = {
             selection: 'select',
             buy: 'buy',
@@ -267,7 +269,9 @@ export function initSound() {
         refreshControls();
         await preloadBuffers();
     })().catch((error) => {
-        if (!disposed) report('소리를 준비하지 못했습니다. 게임은 계속할 수 있어요.', error);
+        if (!disposed) {
+            report('소리를 준비하지 못했습니다. 게임은 계속할 수 있어요.', error);
+        }
     });
     return loading;
 }
