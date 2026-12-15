@@ -1170,6 +1170,34 @@ try {
     const surround = luminance(dense.samples[3]);
     assert.ok(dense.samples.slice(0, 3).filter((p) => luminance(p) > surround + 25).length >= 2);
     console.log('PBR dense scene:', JSON.stringify(dense));
+    const targetChoices = await page.evaluate(() => {
+        const g = window.__game;
+        function firstAttack(kingReadyMs, pawnReadyMs) {
+            g.reset(11, false, 7);
+            const s = g.state;
+            const rook = g.unit('r', 0, 1, 4, 3);
+            const king = g.king(1);
+            const pawn = g.unit('p', 1, 1, 2, 3);
+            s.units = [g.king(0), king, rook, pawn];
+            g.startBattle();
+            // Both targets are two squares away. The 100ms start lands on the 700ms tick.
+            rook.readyAtMs = 100;
+            king.readyAtMs = kingReadyMs;
+            pawn.readyAtMs = pawnReadyMs;
+            g.step();
+            if (rook.act?.kind !== 'windup') throw Error('Expected a committed rook attack');
+            const target = rook.act.target === king.id ? 'king' : 'pawn';
+            const hp = king.hp + pawn.hp;
+            while (s.timeMs < 700) g.step();
+            return [target, hp - king.hp - pawn.hp];
+        }
+        return [firstAttack(600, 700), firstAttack(700, 700), firstAttack(600, 600)];
+    });
+    assert.deepEqual(targetChoices, [
+        ['pawn', 40],
+        ['king', 40],
+        ['king', 0],
+    ]);
     const impacts = await page.evaluate(async () => {
         const g = window.__game;
         const { drawBoard } = await import('/src/render.js');

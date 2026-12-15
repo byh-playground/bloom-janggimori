@@ -223,13 +223,10 @@ function chooseMove(u, b, moves) {
         if (att.length) {
             // Minimum number of moves first. Equal routes favor a safe first step,
             // then the existing target priority (enemy general), then stable geometry.
-            const target = evaluate(n.x, n.y, (candidate, position) =>
-                chooseAttack(candidate, att, position),
-            );
             const rank = [
                 n.depth,
                 n.root.risk,
-                target.v.t === 'k' ? 0 : 1,
+                att.some((q) => q.v.t === 'k') ? 0 : 1,
                 n.root.back,
                 n.root.d,
                 n.root.k,
@@ -254,11 +251,45 @@ function chooseMove(u, b, moves) {
     // No reachable attack square on this snapshot: retreat only if safer.
     return roots.find((a) => a.risk < base)?.q || null;
 }
-function attackRank(u, q, b) {
+// Impacts resolve before new moves on the same tick. Estimate from the
+// current position and committed actions only, without rolling future abilities.
+function canLeaveBefore(v, b, impactMs) {
+    const a = v.act;
+    let freeMs = 0;
+    if (a) {
+        if (a.kind === 'windup' || a.kind === 'attack') {
+            const hitMs = boundaryMs(a.impactMs);
+            const target = at(b, a.toX, a.toY);
+            if (
+                hitMs < impactMs &&
+                target &&
+                target.s !== v.s &&
+                attackDamage(v, target, false, a.critical ? abilityFor(v).critMultiplier : 1) >=
+                    target.hp + (target.shield || 0)
+            )
+                return true;
+            freeMs = boundaryMs(hitMs + returnMs(travelMs(v, a.toX, a.toY)));
+        } else freeMs = boundaryMs(a.endMs);
+    }
+    const readyMs =
+        a?.openingReset || (a?.killed && abilityFor(v).killReset)
+            ? freeMs
+            : boundaryMs(v.readyAtMs);
+    return Math.max(freeMs, readyMs) < impactMs && legal(v, b).some((q) => !q.v);
+}
+function attackRank(u, q, b, now) {
     const v = q.v;
-    const danger = guardsAt(u, q.x, q.y, b).some((guard) => guard !== v);
-    const lethal = attackDamage(u, v) >= v.hp + (v.shield || 0);
+    const impactMs = boundaryMs(attackTiming(u, q.x, q.y, now).impactMs);
+    const mobile = canLeaveBefore(v, b, impactMs);
+    const danger = guardsAt(u, q.x, q.y, b, now).some((guard) => guard !== v);
+    const ability = abilityFor(u);
+    const guaranteedCrit = u.followCrit && ability.followCritPct === 100;
+    const lethal =
+        attackDamage(u, v, false, guaranteedCrit ? ability.critMultiplier : 1) >=
+        v.hp + (v.shield || 0);
     return [
+        v.t === 'k' && lethal && !mobile ? 0 : 1,
+        mobile ? 1 : 0,
         v.t === 'k' ? 0 : 1,
         danger ? 1 : 0,
         lethal ? 0 : 1,
@@ -267,8 +298,19 @@ function attackRank(u, q, b) {
         relKey(v.x, v.y, u.s),
     ];
 }
-function chooseAttack(u, att, b = occFor(u)) {
-    return att.slice().sort((a, c) => lex(attackRank(u, a, b), attackRank(u, c, b)))[0] || null;
+function chooseAttack(u, att, b, now) {
+    if (att.length < 2) return att[0] ?? null;
+    const startMs = Math.max(now, boundaryMs(u.readyAtMs));
+    let best = null,
+        bestRank = null;
+    for (const q of att) {
+        const rank = attackRank(u, q, b, startMs);
+        if (!bestRank || lex(rank, bestRank) < 0) {
+            best = q;
+            bestRank = rank;
+        }
+    }
+    return best;
 }
 // Resolve each transition on its own simulation boundary, as in step().
 export function boundaryMs(ms) {
@@ -355,7 +397,7 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
         danger = raidDanger(u),
         safe = (x, y) => !danger.some(([dx, dy]) => dx === x && dy === y),
         mov = opt.filter((q) => !q.v && safe(q.x, q.y)),
-        hit = chooseAttack(u, att, b);
+        hit = chooseAttack(u, att, b, now);
     if (danger.length) {
         if (!ready(u, now))
             return { kind: 'wait', reason: '행동 충전 중', remainingMs: u.readyAtMs - now };
