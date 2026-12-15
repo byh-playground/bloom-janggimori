@@ -41,8 +41,12 @@ export function renderTutorial() {
     } else if (S.phase === 'deploy') {
         label = '4/5 양쪽의 비밀 배치가 공개되고 기물이 합류합니다.';
     } else if (S.phase === 'battle') {
-        target = 'cdHud';
-        label = '4/5 게이지가 차면 행동해요. 붉은 공격 예고를 피해 보스를 공격해요.';
+        if (S.raid?.[0].done) {
+            label = '4/5 내 레이드 종료! 상대 전투가 끝나면 병력이 돌아와요.';
+        } else {
+            target = 'cdHud';
+            label = '4/5 보스 공격을 피하고 체력을 20%씩 깎아 골드를 얻어요.';
+        }
     } else if (own.some((u) => u.x !== null)) {
         target = 'start';
         label = '3/5 안전하게 배치했다면 보스 레이드 시작!';

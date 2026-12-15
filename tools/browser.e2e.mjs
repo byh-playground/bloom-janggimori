@@ -212,10 +212,12 @@ try {
         };
     });
     assert.deepEqual(visibleRaid, { boss: ['bt'], otherArmy: false });
+    assert.match(await page.locator('#enemyTeam').textContent(), /0\/5G/);
+    assert.ok(Number.parseFloat(await page.locator('#clock').textContent()) > 10);
     await page.waitForFunction(
         () => window.__game.state.phase !== 'battle',
         {},
-        { timeout: 15000 },
+        { timeout: 25000 },
     );
     assert.ok(await page.evaluate(() => window.__game.state.tick > 0));
     await page.locator('#tutorialExit').click();
@@ -496,70 +498,152 @@ try {
     const raid = await page.evaluate(async () => {
         const g = window.__game;
         const model = await import('/src/game.js');
-        g.reset(11);
-        const s = g.state;
-        s.augments = [[], []];
-        s.augmentOffers = [[], []];
-        const rook = g.unit('r', 0, 1, 4, 5, 'fire');
-        const remote = g.unit('r', 1, 1, 4, 4, 'earth');
-        s.units = [g.king(0), g.king(1), rook, remote];
-        rook.hp = 140;
-        const remoteHp = remote.hp;
-        const gold = s.gold[0];
-        const income = model.income(0);
-        g.startBattle();
-        const boss = model.bossFor(0);
-        const otherBoss = model.bossFor(1);
-        const schedule = Array.from({ length: 12 }, (_, i) => model.raidSpec(i + 1)?.type ?? null);
-        // Two distinct arenas may legally use the same board coordinate.
+        const { raidRewardGold } = await import('/src/raid.js');
+        function fixture() {
+            g.reset(11);
+            const s = g.state;
+            s.augments = [[], []];
+            s.augmentOffers = [[], []];
+            const rook = g.unit('r', 0, 1, 4, 5, 'fire');
+            const remote = g.unit('r', 1, 1, 4, 4, 'earth');
+            s.units = [g.king(0), g.king(1), rook, remote];
+            rook.hp = 140;
+            g.startBattle();
+            const boss = model.bossFor(0);
+            const otherBoss = model.bossFor(1);
+            for (const u of s.units) if (u !== rook) u.readyAtMs = 40000;
+            return { s, rook, remote, boss, otherBoss, gold: [...s.gold] };
+        }
+        const full = fixture();
+        const { s, rook, remote, boss, otherBoss, gold } = full;
         remote.y = rook.y;
         const isolated =
             model.occFor(rook)[model.key(rook.x, rook.y)] === rook &&
             model.occFor(remote)[model.key(remote.x, remote.y)] === remote &&
             !g.visibleBoard().includes(remote);
-        // Force a single legal lethal attack, but let the real combat/round loop resolve it.
-        boss.hp = 1;
-        for (const u of s.units) if (u !== rook) u.readyAtMs = 20000;
-        while (s.phase === 'battle' && s.tick < 100) g.step();
-        return {
-            schedule,
+        const steps = [];
+        let hp = boss.hp;
+        while (!s.raid[0].done && s.tick < 150) {
+            g.step();
+            if (boss.hp !== hp) {
+                hp = boss.hp;
+                steps.push([hp, s.raid[0].rewardGold, s.gold[0] - gold[0]]);
+            }
+        }
+        if (!s.raid[0].done) throw Error('Local boss was not defeated');
+        const finishedAt = s.tick;
+        const waiting = s.phase === 'battle' && !s.raid[1].done;
+        const frozen = JSON.stringify(rook);
+        while (s.phase === 'battle' && s.tick < 301) {
+            if (JSON.stringify(rook) !== frozen) throw Error('Finished arena changed');
+            g.step();
+        }
+        const fullResult = {
             isolated,
-            killed: boss.dead,
+            steps,
+            finishedAt,
+            waiting,
             otherBossHp: otherBoss.hp,
             phase: s.phase,
             round: s.round,
             ticks: s.tick,
-            gold: s.gold[0] - gold,
-            expectedGold: income + 4,
+            gold: s.gold[0] - gold[0],
             restored: [rook.x, rook.y, rook.hp, remote.x, remote.y, remote.hp],
-            expectedRestored: [4, 5, 140, 4, 4, remoteHp],
             bossesRemoved: s.units.every((u) => u.raidFor === null) && s.raid === null,
         };
+
+        const partial = fixture();
+        const p = partial.s;
+        while (partial.boss.hp > 230 && p.tick < 150) g.step();
+        if (partial.boss.hp !== 230) throw Error('Partial reward fixture failed');
+        partial.rook.readyAtMs = 40000;
+        partial.rook.act = null;
+        const beforeTimeout = {
+            earned: p.raid[0].rewardGold,
+            gold: p.gold[0] - partial.gold[0],
+        };
+        while (p.phase === 'battle' && p.tick < 301) g.step();
+        const timeout = {
+            ...beforeTimeout,
+            ticks: p.tick,
+            round: p.round,
+            finalGold: p.gold[0] - partial.gold[0],
+        };
+
+        const failure = fixture();
+        const f = failure.s;
+        while (failure.boss.hp > 270 && f.tick < 150) g.step();
+        if (failure.boss.hp !== 270) throw Error('Failure reward fixture failed');
+        failure.rook.readyAtMs = 40000;
+        failure.rook.act = null;
+        const general = g.king(0);
+        general.hp = 1;
+        general.y = 4; // Isolated fixture: stand in the actual boss slam.
+        failure.boss.readyAtMs = f.timeMs;
+        while (!f.raid[0].done && f.tick < 150) g.step();
+        if (!f.raid[0].done) throw Error('General death fixture failed');
+        const failed = {
+            dead: general.dead,
+            won: f.raid[0].won,
+            earned: f.raid[0].rewardGold,
+            earnedGold: f.gold[0] - failure.gold[0],
+            stillBattle: f.phase === 'battle',
+        };
+        // Let the other arena end by a real attack, before the shared cap.
+        failure.otherBoss.hp = 1;
+        failure.remote.readyAtMs = f.timeMs;
+        while (f.phase === 'battle' && f.tick < 301) g.step();
+        const early = {
+            ...failed,
+            ticks: f.tick,
+            round: f.round,
+            phase: f.phase,
+            general: [general.x, general.y, general.hp, general.dead],
+            gold: f.gold[0] - failure.gold[0],
+        };
+        const boundaries = [350, 550, 750, 613].map((maxHp) =>
+            Array.from({ length: 5 }, (_, i) => {
+                const damage = Math.ceil((maxHp * (i + 1)) / 5);
+                return [
+                    raidRewardGold(maxHp, maxHp - damage + 1),
+                    raidRewardGold(maxHp, maxHp - damage),
+                ];
+            }),
+        );
+        const schedule = Array.from({ length: 12 }, (_, i) => model.raidSpec(i + 1)?.type ?? null);
+        return { schedule, full: fullResult, timeout, early, boundaries };
     });
-    console.log('Independent PvE raid:', JSON.stringify(raid));
+    console.log('Raid time, milestone gold, isolation and restore:', JSON.stringify(raid));
     assert.deepEqual(raid.schedule, [
-        'bt',
-        'bb',
-        'bg',
-        null,
-        null,
-        'bt',
-        null,
-        null,
-        'bb',
-        null,
-        null,
-        'bg',
+        'bt', 'bb', 'bg', null, null, 'bt', null, null, 'bb', null, null, 'bg',
     ]);
-    assert.equal(raid.isolated, true);
-    assert.equal(raid.killed, true);
-    assert.equal(raid.otherBossHp, 350);
-    assert.equal(raid.phase, 'shop');
-    assert.equal(raid.round, 2);
-    assert.equal(raid.ticks, 100);
-    assert.equal(raid.gold, raid.expectedGold);
-    assert.deepEqual(raid.restored, raid.expectedRestored);
-    assert.equal(raid.bossesRemoved, true);
+    assert.equal(raid.full.isolated, true);
+    assert.deepEqual(raid.full.steps, [
+        [310, 0, 0], [270, 1, 1], [230, 1, 1], [190, 2, 2], [150, 2, 2],
+        [110, 3, 3], [70, 4, 4], [30, 4, 4], [0, 5, 5],
+    ]);
+    assert.ok(raid.full.finishedAt < 150 && raid.full.waiting);
+    assert.equal(raid.full.otherBossHp, 350);
+    assert.equal(raid.full.phase, 'shop');
+    assert.equal(raid.full.round, 2);
+    assert.equal(raid.full.ticks, 300);
+    assert.equal(raid.full.gold, 11);
+    assert.deepEqual(raid.full.restored, [4, 5, 140, 4, 4, 175]);
+    assert.equal(raid.full.bossesRemoved, true);
+    assert.deepEqual(raid.timeout, { earned: 1, gold: 1, ticks: 300, round: 2, finalGold: 7 });
+    assert.equal(raid.early.dead, true);
+    assert.equal(raid.early.won, false);
+    assert.equal(raid.early.earned, 1);
+    assert.equal(raid.early.earnedGold, 1);
+    assert.equal(raid.early.stillBattle, true);
+    assert.ok(raid.early.ticks < 300);
+    assert.equal(raid.early.round, 2);
+    assert.equal(raid.early.phase, 'shop');
+    assert.deepEqual(raid.early.general, [4, 8, 500, false]);
+    assert.equal(raid.early.gold, 7);
+    assert.deepEqual(raid.boundaries, Array.from({ length: 4 }, () => [
+        [0, 1], [1, 2], [2, 3], [3, 4], [4, 5],
+    ]));
 
     // A real telegraph resolves once, regardless of whether its marked cells are occupied.
     const strikeCases = await page.evaluate(async () => {
@@ -683,7 +767,7 @@ try {
                     return arena + ':' + u.x + ',' + u.y;
                 });
                 if (new Set(cells).size !== alive.length) throw Error('duplicate coordinate');
-                if (s.timeMs > 165000) throw Error('battle time budget');
+                if (s.timeMs > 300000) throw Error('battle time budget');
             }
             results.push({ seed, phase: s.phase, round: s.round, winner: s.winner, ticks });
         }

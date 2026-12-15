@@ -11,8 +11,15 @@ import {
     unitBonus,
     STAR_MULTIPLIERS,
 } from './progression.js';
-import { BOSS_TYPES, isRaidRound, raidSpec } from './raid.js';
-export { isRaidRound, raidSpec };
+import {
+    BOSS_TYPES,
+    isRaidRound,
+    raidSpec,
+    RAID_ROUND_MS,
+    RAID_REWARD_GOLD,
+    raidRewardGold,
+} from './raid.js';
+export { isRaidRound, raidSpec, RAID_ROUND_MS, RAID_REWARD_GOLD };
 export const TICK_RATE = 10;
 export const DEPLOYMENT = { flightMs: 480, staggerMs: 100, settleMs: 120 };
 export const deploymentDurationMs =
@@ -24,6 +31,7 @@ export const W = 9,
     ROUND_MS = 10000,
     BENCH = 9,
     MAX_STAR = 3;
+export const roundDurationMs = (round) => (isRaidRound(round) ? RAID_ROUND_MS : ROUND_MS);
 const palaceMovement = '궁성의 선을 따라 한 칸. 궁성 밖으로 이동 불가.';
 const TYPES = {
     ...BOSS_TYPES,
@@ -795,7 +803,10 @@ function reset(useSeed = 1, { online = false } = {}) {
             return TIME.tickToMs(this.tick);
         },
         get elapsedMs() {
-            return Math.min(ROUND_MS, TIME.tickToMs(this.tick - this.roundStartTick));
+            return Math.min(
+                    roundDurationMs(this.round),
+                    TIME.tickToMs(this.tick - this.roundStartTick),
+                );
         },
         gold: [10, 10],
         shops: [[], []],
@@ -907,6 +918,7 @@ function beginRaid() {
         bossId: null,
         done: false,
         won: false,
+        rewardGold: 0,
         before: S.units
             .filter((u) => u.s === side && onBoard(u))
             .map((u) => ({
@@ -944,19 +956,33 @@ function beginRaid() {
         chargeAction(boss);
     }
 }
-export function finishRaid(side, won) {
+// Credit each newly crossed HP milestone immediately, once per arena.
+export function awardRaidDamage(boss) {
+    const side = boss.raidFor;
+    const arena = S.raid?.[side];
+    if (!arena || arena.done || arena.bossId !== boss.id) return 0;
+    const earned = raidRewardGold(unitStat(boss, 'hp'), boss.hp);
+    const added = Math.max(0, earned - arena.rewardGold);
+    if (added) {
+        arena.rewardGold += added;
+        S.gold[side] += added;
+        invalidate();
+    }
+    return added;
+}
+export function finishRaid(side, won, reason = won ? '보스 처치' : '장군 사망') {
     const arena = S.raid?.[side];
     if (!arena || arena.done) return;
     arena.done = true;
     arena.won = won;
     for (const u of arenaUnits(side)) u.act = null;
-    event(`PvE · ${side === 0 ? '초' : '한'} ${won ? '보스 처치 +4G' : '파밍 실패'}`);
+    event(`PvE · ${side === 0 ? '초' : '한'} ${reason} · 보상 ${arena.rewardGold}G`);
     invalidate();
 }
 function endRaid() {
     for (const side of [0, 1]) {
         const arena = S.raid[side];
-        if (arena.won) S.gold[side] += 4;
+        if (!arena.done) finishRaid(side, false, '시간 초과');
         for (const before of arena.before) {
             const u = S.units.find((v) => v.id === before.id);
             if (!u || (u.t !== 'k' && (!alive(u) || u.x === null))) continue;
@@ -1213,6 +1239,11 @@ export function validMatchState(snapshot) {
                     a &&
                     typeof a.done === 'boolean' &&
                     typeof a.won === 'boolean' &&
+                    (!a.won || a.done) &&
+                    Number.isSafeInteger(a.rewardGold) &&
+                    a.rewardGold >= 0 &&
+                    a.rewardGold <= RAID_REWARD_GOLD &&
+                    (!a.won || a.rewardGold === RAID_REWARD_GOLD) &&
                     (a.bossId === null || Number.isSafeInteger(a.bossId)) &&
                     Array.isArray(a.before) &&
                     a.before.every(
@@ -1230,11 +1261,12 @@ export function validMatchState(snapshot) {
             return false;
         for (const side of [0, 1]) {
             const a = state.raid[side];
-            if (
-                a.bossId !== null &&
-                !state.units.some((u) => u.id === a.bossId && u.raidFor === side)
-            )
-                return false;
+            if (a.bossId === null) {
+                if (!a.done || a.rewardGold !== 0) return false;
+                continue;
+            }
+            const boss = state.units.find((u) => u.id === a.bossId && u.raidFor === side);
+            if (!boss || a.rewardGold < raidRewardGold(boss.raidStats.hp, boss.hp)) return false;
         }
     } else if (state.units.some((u) => u.raidFor !== null)) return false;
     return [0, 1].every(
@@ -1257,7 +1289,10 @@ export function restoreMatchState(snapshot) {
         elapsedMs: {
             enumerable: true,
             get() {
-                return Math.min(ROUND_MS, TIME.tickToMs(this.tick - this.roundStartTick));
+                return Math.min(
+                    roundDurationMs(this.round),
+                    TIME.tickToMs(this.tick - this.roundStartTick),
+                );
             },
         },
     });

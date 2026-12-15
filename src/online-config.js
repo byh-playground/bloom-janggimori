@@ -1,5 +1,5 @@
 // Same queue and RTC compatibility namespace as the shared BLOOM matcher.
-export const NETWORK_VERSION = 'janggimori-duel-4';
+export const NETWORK_VERSION = 'janggimori-duel-5';
 export const MATCHMAKING_URL = 'wss://bloom-matchmaking.byh-playground.workers.dev/matchmaking';
 export const GAME_CODE = 'janggimori';
 export const FRIEND_NAMESPACE = GAME_CODE + ':friend';

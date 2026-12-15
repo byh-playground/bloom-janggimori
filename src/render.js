@@ -614,8 +614,15 @@ function drawBoard() {
         const f = clamp((time - e.timeMs) / e.lifeMs, 0, 1),
             p = proj(e.x, e.y);
         if (e.text) {
-            const c = e.kind === 'counter' ? '#ffbd61' : e.kind === 'hit' ? '#ffe3a2' : '#d3f2ff';
-            drawLabel(e.text, p.x, p.y - 37 - f * 22, 16, c, {
+            const gold = e.kind === 'raidGold';
+            const c = gold
+                ? '#ffdb72'
+                : e.kind === 'counter'
+                  ? '#ffbd61'
+                  : e.kind === 'hit'
+                    ? '#ffe3a2'
+                    : '#d3f2ff';
+            drawLabel(e.text, p.x, p.y - (gold ? 60 : 37) - f * 22, gold ? 19 : 16, c, {
                 weight: 800,
                 stroke: '#25312b',
                 strokeWidth: 3,

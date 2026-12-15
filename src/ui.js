@@ -4,7 +4,8 @@ import {
     setLocalSide,
     W,
     H,
-    ROUND_MS,
+    roundDurationMs,
+    RAID_REWARD_GOLD,
     BENCH,
     TYPES,
     stat,
@@ -290,17 +291,21 @@ function renderUI() {
     $('gold').textContent = `${S.gold[localSide]} G`;
     $('income').textContent = `+${income(localSide)} G`;
     const raid = raidSpec(S.round);
+    const arena = S.raid?.[localSide];
+    const durationMs = roundDurationMs(S.round);
     $('roundLabel').textContent = `ROUND ${S.round}${raid ? ' · PvE' : ''}`;
     $('clock').textContent =
         S.phase === 'battle'
-            ? (Math.max(0, ROUND_MS - S.elapsedMs) / 1000).toFixed(1) + '초'
+            ? arena?.done
+                ? '대기'
+                : (Math.max(0, durationMs - S.elapsedMs) / 1000).toFixed(1) + '초'
             : S.phase === 'end'
               ? '종료'
               : S.phase === 'deploy'
                 ? '등장'
                 : '비밀 배치';
     $('timerBar').style.width =
-        (S.phase === 'battle' ? 100 * (1 - S.elapsedMs / ROUND_MS) : S.phase === 'end' ? 0 : 100) +
+        (S.phase === 'battle' ? 100 * (1 - S.elapsedMs / durationMs) : S.phase === 'end' ? 0 : 100) +
         '%';
     for (let s = 0; s < 2; s++) {
         const k = s === 1 && raid ? bossFor(localSide) : king(s === 0 ? localSide : 1 - localSide);
@@ -310,7 +315,14 @@ function renderUI() {
         $('hpbar' + s).style.width = (100 * hp) / max + '%';
     }
     $('myTeam').textContent = S.online ? '나' : '초 · 나';
-    $('enemyTeam').textContent = raid ? TYPES[raid.type].name : S.online ? '상대' : '한 · AI';
+    $('enemyTeam').textContent = raid
+        ? `${TYPES[raid.type].name} · ${arena?.rewardGold ?? 0}/${RAID_REWARD_GOLD}G`
+        : S.online
+          ? '상대'
+          : '한 · AI';
+    $('enemyTeam').title = raid
+        ? `보스 체력 ${100 / RAID_REWARD_GOLD}% 감소마다 1G 획득`
+        : '';
     const pending = ownUnits(localSide).filter((u) => u.x === null);
     $('shopStatus').textContent = shop ? '구매 → 대기석 → 배치' : '전투 중';
     const shopSig = JSON.stringify([
@@ -386,7 +398,9 @@ function renderUI() {
         !phaseShop || !!mergePending || !!S.augmentOffers[localSide].length || !canInput();
     $('start').textContent =
         S.phase === 'battle'
-            ? '자동 전투 중…'
+            ? arena?.done
+                ? '상대 전투 대기…'
+                : '자동 전투 중…'
             : S.phase === 'end'
               ? '전투 종료'
               : S.phase === 'deploy'
@@ -395,14 +409,18 @@ function renderUI() {
                   ? S.ready[localSide]
                       ? '준비 취소'
                       : '배치 완료'
-                  : `${S.round}라운드 · 10초 전투 시작`;
+                  : raid
+                    ? `${S.round}라운드 · 레이드 시작`
+                    : `${S.round}라운드 · ${durationMs / 1000}초 전투 시작`;
     $('speed').textContent = `${viewState.speed}×`;
     $('speed').hidden = S.online;
     $('onlineReady').hidden = !S.online || !phaseShop;
     $('onlineReady').textContent =
         `나 ${S.ready[localSide] ? '준비 완료' : '배치 중'} · 상대 ${S.ready[1 - localSide] ? '준비 완료' : '배치 중'}`;
     $('again').textContent = S.online ? '다시 대전' : '다시 시작';
-    $('boardHint').textContent = msg || '장군을 지켜라';
+    $('boardHint').textContent = arena?.done
+        ? `${arena.won ? '보스 처치' : '장군 사망'} · ${arena.rewardGold}G 획득 · 상대 전투 대기`
+        : msg || '장군을 지켜라';
     document.body.classList.toggle('battle-mode', S.phase !== 'shop');
     $('bench').inert = S.phase === 'deploy' || (S.phase === 'shop' && !shop);
     $('speed').disabled = S.phase === 'deploy';
