@@ -35,6 +35,7 @@ import {
     finish,
     clamp,
     invalidate,
+    emitPresentation,
 } from './game.js';
 import { abilityFor } from './progression.js';
 import { BOSS_TYPES, raidPlan } from './raid.js';
@@ -64,7 +65,18 @@ function startAction(u, act) {
     u.act = act;
     const dx = act.toX - act.fromX;
     if (dx && act.kind !== 'return') u.artFace = Math.sign(dx);
+    emitAction(u, act);
     return true;
+}
+function emitAction(u, act) {
+    if (act.kind !== 'move' && act.kind !== 'attack' && act.kind !== 'raidWindup') return;
+    emitPresentation({
+        kind: 'action',
+        action: act.kind,
+        arena: S.raid ? raidSide(u) : null,
+        x: act.toX,
+        variant: u.id + S.tick,
+    });
 }
 function transitionAction(u, previous, next) {
     if (u.act !== previous) return false;
@@ -462,7 +474,7 @@ function beginAttack(u, q) {
         target: q.v.id,
     });
 }
-function fx(kind, x, y, text, s, arena) {
+function fx(kind, x, y, text, s, arena, critical = false) {
     S.fx.push({
         kind,
         x,
@@ -473,6 +485,8 @@ function fx(kind, x, y, text, s, arena) {
         timeMs: S.timeMs,
         lifeMs: kind === 'trail' ? 320 : kind === 'raidGold' ? 900 : 650,
     });
+    // Consumers drain after this committed operation, once the FX metadata is complete.
+    emitPresentation({ kind: 'effect', effect: S.fx.at(-1), critical });
 }
 function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
     const dmg = attackDamage(u, v, kind === 'counter', multiplier);
@@ -487,6 +501,7 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
         (critical ? '치명타 ' : kind === 'counter' ? '반격 ' : '') + '−' + dmg,
         v.s,
         raidSide(u),
+        critical,
     );
     Object.assign(S.fx.at(-1), {
         sourceType: u.t,
@@ -733,6 +748,7 @@ function advanceBoss(boss) {
         if (plan.x !== fromX) boss.artFace = Math.sign(plan.x - fromX);
         boss.chargeDurationMs = def.moveCooldownMs;
         boss.readyAtMs = now + def.moveCooldownMs;
+        emitAction(boss, boss.act);
         return;
     }
     if (S.elapsedMs + def.windupMs + def.strikeMs > roundDurationMs(S.round)) return;
@@ -748,6 +764,7 @@ function advanceBoss(boss) {
         landingY: plan.y,
         cells: plan.cells,
     };
+    emitAction(boss, boss.act);
 }
 function advanceArena(units) {
     const b = occ(units),

@@ -5,6 +5,7 @@ import { drawBoard, initRenderer } from './render.js';
 import { initUI, renderUI, updateDeployment } from './ui.js';
 import { initShowcase, updateShowcase } from './showcase.js';
 import { viewState } from './view-state.js';
+import { flushSound } from './sound.js';
 
 // GameKit owns wall-clock scheduling. This local session only advances the game model.
 const session = {
@@ -19,6 +20,7 @@ const session = {
     releaseInput() {},
     advance() {
         step();
+        flushSound();
         return { status: 'advanced', tick: S.tick };
     },
 };
@@ -31,6 +33,7 @@ const loop = createLoop({
         const nowMs = performance.now();
         if (showcase) updateShowcase(nowMs);
         updateDeployment(nowMs);
+        flushSound();
         viewState.frameTimeMs = frameTimeMs ?? 0;
         viewState.offsetMs =
             S.phase === 'battle' ? Math.min(1, alpha * viewState.speed) * TIME.stepMs : 0;

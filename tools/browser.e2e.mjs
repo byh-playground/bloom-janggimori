@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'node:net';
 import { verifyOnlineDuel } from './online.e2e.mjs';
 import { verifyArenaLayouts } from './arena-layout.e2e.mjs';
+import { verifyAudio } from './audio.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 const port = await new Promise((resolve, reject) => {
     const s = createServer();
@@ -86,6 +87,7 @@ try {
     assert.equal(await page.locator('#augmentChoices [data-augment]').count(), 3);
     await page.locator('#augmentChoices [data-augment]').first().click();
     await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
+    await verifyAudio(page);
     const ready = await page.evaluate(() => window.__game.renderStats());
     assert.equal(ready.backend, 'webgl2-pbr-sprites');
     assert.equal(ready.sceneDraws, 1);

@@ -30,6 +30,14 @@
         {
             "file": "multiplayer.js",
             "sha256": "87308ae14250aeee509e170602f85734435262af8a310f71c84cda079d500534"
+        },
+        {
+            "file": "audio.js",
+            "sha256": "26fc20f2e7536efadb11f43fb03edd68d638781668576eab28da84403f2b12e6"
+        },
+        {
+            "file": "save.js",
+            "sha256": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed"
         }
     ]
 }

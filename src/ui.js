@@ -1,5 +1,6 @@
 import {
     S,
+    emitPresentation,
     localSide,
     setLocalSide,
     W,
@@ -96,6 +97,7 @@ import { renderTutorial, initTutorial } from './tutorial.js';
 import { renderMovementGuide } from './movement-guide.js';
 import { unitViewScale, viewY, viewTeam } from './board-art.js';
 import { resetGoldFeedback, renderGoldFeedback } from './gold-feedback.js';
+import { audioStats } from './sound.js';
 let resetClock;
 function resetGame(seed = Date.now() >>> 0, online = false, round = 1) {
     reset(seed, { online, round });
@@ -122,6 +124,11 @@ function canEditInputs() {
     );
 }
 function command(kind, args = {}) {
+    const accepted = executeCommand(kind, args);
+    if (!accepted) emitPresentation({ kind: 'denied', side: localSide });
+    return accepted;
+}
+function executeCommand(kind, args) {
     if (S.online) return viewState.online.submit({ kind, round: S.round, ...args });
     if (kind === 'augment') return chooseAugment(localSide, args.id);
     if (kind === 'buy') return buy(localSide, args.index);
@@ -133,7 +140,10 @@ function command(kind, args = {}) {
     return false;
 }
 function placeFromUI(u, q) {
-    if (!u || !q || !canEditInputs() || !canPlace(u, q.x, q.y, visibleOcc())) return false;
+    if (!u || !q || !canEditInputs() || !canPlace(u, q.x, q.y, visibleOcc())) {
+        emitPresentation({ kind: 'denied', side: localSide });
+        return false;
+    }
     if (!command('place', { id: u.id, x: q.x, y: q.y })) return false;
     if (!S.online) {
         say(`${TYPES[u.t].name} 배치 완료 · 게이지가 찰 때까지 행동 불가`);
@@ -605,6 +615,7 @@ $('help').addEventListener('close', () => {
 $('synergyDialog').addEventListener('close', () => renderUI());
 // Expose a small deterministic harness for regression testing. No network or persistence.
 window.__game = {
+    audioStats,
     reset: resetGame,
     legal,
     occ,
