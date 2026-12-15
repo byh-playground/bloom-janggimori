@@ -1,3 +1,4 @@
+import { actionPhase } from './action-display.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import { viewProj as proj, unitViewScale } from './board-art.js';
 import { BOSS_TYPES } from './raid.js';
@@ -51,7 +52,7 @@ export function drawRaidWarning(world, boss, timeMs) {
     const a = boss.act;
     const pattern = BOSS_TYPES[boss.t].pattern;
     const st = STYLES[boss.t];
-    const phase = sat((timeMs - a.startMs) / Math.max(1, a.endMs - a.startMs));
+    const phase = actionPhase(a, timeMs);
     const urgent = a.kind === 'raidStrike' ? 1 : phase;
     const throb = 0.5 + 0.5 * Math.sin(urgent * Math.PI * 6);
     for (const [x, y] of a.cells) {
@@ -111,7 +112,7 @@ function drawRaidMotion(world, u, pos, timeMs) {
     const a = u.act;
     const pattern = BOSS_TYPES[u.t].pattern;
     const st = STYLES[u.t];
-    const t = sat((timeMs - a.startMs) / Math.max(1, a.endMs - a.startMs));
+    const t = actionPhase(a, timeMs);
     const pulse = Math.sin(t * Math.PI);
     const p = proj(pos.x, pos.y);
     const angle = poseAngle(a);
@@ -213,7 +214,7 @@ export function drawAttackMotion(world, u, pos, timeMs) {
         return;
     }
     const style = STYLES[u.t],
-        phase = sat((timeMs - a.startMs) / Math.max(1, a.endMs - a.startMs));
+        phase = actionPhase(a, timeMs);
     const p = proj(pos.x, pos.y),
         angle = poseAngle(a),
         swing = Math.sin(phase * Math.PI);

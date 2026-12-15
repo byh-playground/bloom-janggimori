@@ -1,3 +1,4 @@
+import { actionDisplay, actionPhase, secondsLeft } from './action-display.js';
 import {
     drawAttackMotion,
     collectImpactLights,
@@ -67,7 +68,7 @@ function visual(u, t) {
     }
     if (!u.act) return { x: u.x, y: u.y, z: 0 };
     const a = u.act,
-        p = clamp((t - a.startMs) / Math.max(1, a.endMs - a.startMs), 0, 1);
+        p = actionPhase(a, t);
     const bossMotion = isBoss(u) ? bossVisualMotion(u, a, p) : null;
     if (bossMotion) return bossMotion;
     let v =
@@ -192,7 +193,7 @@ function artPose(u, time, wall) {
         bob = 0;
     if (a) {
         kind = a.kind;
-        phase = clamp((time - a.startMs) / Math.max(1, a.endMs - a.startMs), 0, 1);
+        phase = actionPhase(a, time);
         const dx = a.toX - a.fromX;
         if (dx && kind !== 'return') face = Math.sign(dx);
         const swing = Math.sin(phase * Math.PI);
@@ -368,14 +369,14 @@ function drawElement(u, x, y, scale) {
         strokeWidth: 3,
     });
 }
-function drawCuteStatus(u, pos) {
+function drawCuteStatus(u, pos, time) {
     const p = proj(pos.x, pos.y),
         sc = unitViewScale(pos.y),
         bw = (isBoss(u) ? 68 : 37) * sc,
         bh = 3.8 * sc,
         sx = p.x - bw / 2,
         sy = p.y + 0.1 * sc;
-    const v = cdState(u);
+    const v = actionDisplay(u, time);
     drawElement(u, sx - 8 * sc, sy + 3 * sc, sc);
     rr(sx - 1, sy - 1, bw + 2, bh + 2, 2, '#302a28');
     rr(
@@ -388,9 +389,14 @@ function drawCuteStatus(u, pos) {
     );
     rr(sx - 1, sy + bh + 1, bw + 2, 4.7 * sc + 2, 2, '#26312f');
     rr(sx, sy + bh + 2, bw, 4.7 * sc, 1.4, '#5a6157');
-    if (v.progress > 0)
-        rr(sx, sy + bh + 2, bw * v.progress, 4.7 * sc, 1.4, v.available ? '#78e4b6' : '#f5c15f');
-    if (u.act) rr(sx - 1, sy + bh + 1, bw + 2, 4.7 * sc + 2, 2, null, '#ffe09c');
+    if (v.progress > 0) rr(sx, sy + bh + 2, bw * v.progress, 4.7 * sc, 1.4, v.color);
+    if (u.act) rr(sx - 1, sy + bh + 1, bw + 2, 4.7 * sc + 2, 2, null, v.color);
+    if (v.cast)
+        drawLabel('타격 ' + secondsLeft(v.remainingMs), p.x, sy - 13 * sc, 15 * sc, '#fff0ce', {
+            weight: 900,
+            stroke: '#561c16',
+            strokeWidth: 4,
+        });
     // Show one, two or three stars as a separate UI layer, not a different texture.
     if (u.t !== 'k' && !isBoss(u)) {
         const stars = '★'.repeat(u.star);
@@ -586,12 +592,12 @@ function drawBoard() {
     drawImpactEffects(world, effects, time, 'air');
     world.render();
     if (skinMode === 'cute') {
-        for (const { u, p } of arr) if (!p.arriving) drawCuteStatus(u, p);
+        for (const { u, p } of arr) if (!p.arriving) drawCuteStatus(u, p, time);
     } else {
         for (const { u, p } of arr)
             if (!p.arriving) {
-                if (isBoss(u)) drawCuteStatus(u, p);
-                else drawClassicStatus(u, p);
+                if (isBoss(u)) drawCuteStatus(u, p, time);
+                else drawClassicStatus(u, p, time);
             }
     }
     if (preview) {
@@ -671,7 +677,7 @@ function drawPiece(u, pos) {
             'Georgia, "Noto Serif CJK KR", serif',
         );
 }
-function drawClassicStatus(u, pos) {
+function drawClassicStatus(u, pos, time) {
     const p = proj(pos.x, pos.y),
         sc = unitViewScale(pos.y);
     const r = (u.t === 'k' ? 24 : 22) * sc * (1 + 0.065 * (u.star - 1)),
@@ -692,19 +698,17 @@ function drawClassicStatus(u, pos) {
     );
     drawElement(u, p.x - bw / 2 - 7 * sc, yy + 2 * sc, sc);
     if (u.star > 1) text('★'.repeat(u.star), p.x, yy - 5 * sc, 9.5 * sc, '#fff0a6', 900);
-    // One shared gauge: gold while charging, mint when ready, dark while empty.
-    const v = cdState(u),
+    const v = actionDisplay(u, time),
         dw = r * 1.6,
         dh = 6.5 * sc,
         sy = cy + h + depth + 1.7 * sc,
         sx = p.x - dw / 2;
     rr(sx - 1.9 * sc, sy - 1.5 * sc, dw + 3.8 * sc, dh + 3 * sc, 2.4 * sc, '#152226');
     rr(sx, sy, dw, dh, 1.3 * sc, '#465354');
-    if (v.progress > 0)
-        rr(sx, sy, dw * v.progress, dh, 1.3 * sc, v.available ? '#5de1a9' : '#f5b24d');
+    if (v.progress > 0) rr(sx, sy, dw * v.progress, dh, 1.3 * sc, v.color);
     if (v.available)
         rr(sx + dw - 2.5 * sc, sy + 1.2 * sc, 1.4 * sc, dh - 2.4 * sc, 0.7 * sc, '#f9f8e9');
-    if (u.act) rr(sx - 0.5, sy - 0.5, dw + 1, dh + 1, 1.6 * sc, null, '#f5b24d');
+    if (u.act) rr(sx - 0.5, sy - 0.5, dw + 1, dh + 1, 1.6 * sc, null, v.color);
 }
 
 export {

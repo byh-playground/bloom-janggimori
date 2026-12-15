@@ -1392,9 +1392,6 @@ canvas {
 .cd-chip.is-ready {
     --c: #5de1a9;
 }
-.cd-chip.is-active {
-    --c: #f5b24d;
-}
 .cd-chip .cd-label {
     display: flex;
     align-items: baseline;

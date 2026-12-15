@@ -823,6 +823,7 @@ try {
 
     // A real telegraph resolves once, regardless of whether its marked cells are occupied.
     const strikeCases = await page.evaluate(async () => {
+        const { actionDisplay } = await import('/src/action-display.js');
         const g = window.__game;
         const model = await import('/src/game.js');
         const { drawBoard } = await import('/src/render.js');
@@ -845,6 +846,10 @@ try {
             while (boss.act?.kind !== 'raidWindup' && s.tick < 60) g.step();
             if (boss.act?.kind !== 'raidWindup') throw Error('No boss telegraph');
             const cells = boss.act.cells;
+            const cast = actionDisplay(boss);
+            if (!cast.cast || cast.progress !== 0 || cast.remainingMs !== 1700)
+                throw Error('Turtle cast must start empty with 1.7s to impact');
+            const deadline = s.timeMs + cast.remainingMs;
             if (!cells.some(([x, y]) => x === rook.x && y === rook.y))
                 throw Error('Rook was not targeted');
             if (escape) {
@@ -861,6 +866,12 @@ try {
             )
                 g.step();
             const impact = s.fx.find((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
+            if (
+                impact?.timeMs !== deadline ||
+                actionDisplay(boss).progress !== 0 ||
+                actionDisplay(boss).remainingMs !== 1500
+            )
+                throw Error('Turtle gauge must reset on impact');
             const hits = s.fx.filter((e) => e.kind === 'hit' && e.sourceId === boss.id);
             viewState.offsetMs = 0;
             drawBoard();
