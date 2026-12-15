@@ -31,8 +31,17 @@
 #augmentRecap strong {
     color: var(--gold);
 }
+#roundRecap span,
+#augmentRecap span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 #roundRecap b,
 #augmentRecap b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: #8eefd0;
 }
 #fieldReport {
@@ -214,6 +223,10 @@
     content: '›';
     font-size: 20px;
     color: #a7c7b7;
+}
+.report-row[open] {
+    background: #214238;
+    box-shadow: inset 3px 0 var(--gold);
 }
 .report-row[open] summary::after {
     transform: rotate(90deg);

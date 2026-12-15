@@ -57,7 +57,7 @@ import {
     rerollCost,
     buyCost,
 } from './game.js';
-import { ELEMENTS, SYNERGY_THRESHOLDS } from './progression.js';
+import { countSynergies, ELEMENTS, SYNERGY_THRESHOLDS, synergyLevel } from './progression.js';
 import { renderRoundReport } from './round-report-ui.js';
 import { elementBadge, initProgressionUI, renderProgressionUI } from './progression-ui.js';
 import {
@@ -99,7 +99,7 @@ import {
 import { $, viewState, deploymentDurationMs } from './view-state.js';
 import { renderTutorial, initTutorial } from './tutorial.js';
 import { renderMovementGuide } from './movement-guide.js';
-import { BASE_ROW_PX, ROW_PX, unitViewScale, viewY, viewTeam } from './board-art.js';
+import { BASE_ROW_PX, ROW_PX, unitViewScale, viewCell, viewY, viewTeam } from './board-art.js';
 import { resetGoldFeedback, renderGoldFeedback } from './gold-feedback.js';
 import { audioStats } from './sound.js';
 let resetClock;
@@ -270,16 +270,23 @@ function renderCooldownHUD(u) {
     $('cdUnit').textContent = u
         ? `${ELEMENTS[u.element]?.glyph ?? ''}${TYPES[u.t].name}${u.star > 1 ? ' ' + u.star + '★' : ''}`
         : '행동';
+    const fresh =
+        S.phase === 'shop' &&
+        u?.s === localSide &&
+        u.raidFor == null &&
+        (u.x === null || S.round === 1 || u.deployedRound === S.round);
     const v = u && actionDisplay(u);
     chip.classList.toggle('is-ready', !!v?.available);
     chip.classList.toggle('is-active', !!u?.act);
     chip.style.setProperty('--c', v?.color ?? '');
-    label.textContent = v
-        ? u.act || v.remainingMs === undefined
-            ? v.label
-            : v.label + ' · ' + secondsLeft(u.chargeDurationMs)
-        : '행동 게이지';
-    value.textContent = u ? cdText(u, v) : '기물 선택 시 충전량 표시';
+    label.textContent = fresh
+        ? '기본 주기 · ' + secondsLeft(TYPES[u.t].cooldownMs)
+        : v
+          ? u.act || v.remainingMs === undefined
+              ? v.label
+              : v.label + ' · ' + secondsLeft(u.chargeDurationMs)
+          : '행동 게이지';
+    value.textContent = fresh ? '전투 시 충전' : u ? cdText(u, v) : '기물 선택 시 충전량 표시';
     bar.style.width = 100 * (v?.progress ?? 0) + '%';
     chip.title = u
         ? label.textContent + ' · ' + value.textContent
@@ -303,6 +310,40 @@ function glyph(u, enemy = false) {
     const src = (skinMode === 'symbol' ? SYMBOL_ICONS : ART_ICONS)[t + s];
     return `<span class="art-token${skinMode === 'symbol' ? ' symbol' : ''}" style="--unit-scale:${skinMode === 'cute' ? ART_SCALE[u.star || 1] : 1}" aria-hidden="true"><img draggable="false" alt="" src="${src}"></span>`;
 }
+// No unit allocation: a shop preview must not consume an id or advance combat RNG.
+function hasPlacement(t, board) {
+    const probe = { t, s: localSide, hp: TYPES[t].hp, x: null };
+    for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) if (canPlace(probe, x, y, board)) return true;
+    return false;
+}
+
+function mergeSummary(roster, counts) {
+    const candidates = mergePending.eligible.map(get);
+    const affected = [...new Set(candidates.map((u) => u.element))].filter(
+        (id) => synergyLevel(counts[id]) > 0,
+    );
+    const title = TYPES[mergePending.t].name + ' ' + (mergePending.star + 1) + '성 합성';
+    if (!affected.length) return title + ' · 남길 위치 선택 · 오행 변화 없음';
+    return candidates
+        .map((anchor) => {
+            const remaining = roster.filter(
+                (u) => u === anchor || !mergePending.ids.includes(u.id),
+            );
+            const next = countSynergies(remaining, localSide);
+            const changes = affected.map((id) => {
+                const before = SYNERGY_THRESHOLDS[synergyLevel(counts[id]) - 1];
+                const after = SYNERGY_THRESHOLDS[synergyLevel(next[id]) - 1];
+                const name = ELEMENTS[id].name;
+                const kept = before === after;
+                const effect = kept ? ' 유지' : after ? '→' + after : ' 해제';
+                return `<span class="${kept ? 'keep' : 'loss'}">${name}${before}${effect}</span>`;
+            });
+            return `<span class="merge-choice"><b>${viewCell(anchor)}</b> ${changes.join(' · ')}</span>`;
+        })
+        .join('');
+}
+
 function renderUI() {
     consumeDirty();
     renderProgressionUI();
@@ -362,7 +403,10 @@ function renderUI() {
     for (const u of roster) if (u.star === 1) starters[u.t] = (starters[u.t] ?? 0) + 1;
     const owned = S.augments[localSide];
     $('shopStatus').textContent = shop ? '구매 → 대기석 → 배치' : '전투 중';
+    const counts = phaseShop ? synergyCounts(localSide) : null;
     const shopSig = JSON.stringify([
+        counts,
+        phaseShop && roster.map((u) => [u.id, u.x, u.y]),
         S.shops[localSide],
         S.gold[localSide],
         S.augmentUses[localSide],
@@ -374,6 +418,7 @@ function renderUI() {
     ]);
     if ($('shop').dataset.sig !== shopSig) {
         $('shop').dataset.sig = shopSig;
+        const board = shop ? visibleOcc() : null;
         $('shop').innerHTML = S.shops[localSide]
             .map((offer, i) => {
                 if (!offer) return '<button class="offer sold" disabled>판매됨</button>';
@@ -387,10 +432,21 @@ function renderUI() {
                     mergePending ||
                     S.gold[localSide] < cost ||
                     (pending.length >= BENCH && !merge);
+                // Buying the third copy consumes it. The survivor's own element is retained.
+                const threshold =
+                    !disabled &&
+                    !merge &&
+                    SYNERGY_THRESHOLDS.includes(counts[element] + 1) &&
+                    hasPlacement(t, board)
+                        ? counts[element] + 1
+                        : 0;
                 const bonuses = unitAugments({ s: localSide, t }).map((a) => a.name);
                 const augmented = bonuses.length > 0;
                 const title = [
                     ELEMENTS[element].name + ' 속성 ' + type.name + ' / ' + ART_NAMES[t],
+                    ...(threshold
+                        ? ['배치 시 ' + ELEMENTS[element].name + ' ' + threshold + '기 시너지']
+                        : []),
                     type.role,
                     type.movement,
                     '체력 ' + type.hp,
@@ -407,9 +463,10 @@ function renderUI() {
                     : '';
                 const classes = ['offer'];
                 if (merge) classes.push('ready');
+                if (threshold) classes.push('synergy-up');
                 if (augmented) classes.push('augmented');
                 return `<button class="${classes.join(' ')}" data-cost="${cost}" data-i="${i}" ${disabled ? 'disabled' : ''} title="${title}">
-                    ${copies}${elementBadge(element)}${glyph(t)}
+                    ${copies}${elementBadge(element)}${threshold ? '<span class="next-tier" aria-label="배치 시 시너지 ' + threshold + '기">↑' + threshold + '</span>' : ''}${glyph(t)}
                     <span class="offer-caption">
                         <span class="offername">${type.name}</span>
                         <span class="coinlabel">${cost}G</span>
@@ -432,9 +489,7 @@ function renderUI() {
     $('lock').setAttribute('aria-pressed', String(S.lock[localSide]));
     $('benchCount').textContent = `${pending.length} / ${BENCH}`;
     $('mergeMsg').classList.toggle('show', !!mergePending);
-    $('mergeMsg').textContent = mergePending
-        ? `${TYPES[mergePending.t].name} ${mergePending.star + 1}성 합성 · 전장에서 남길 위치와 속성 선택`
-        : ' ';
+    $('mergeMsg').innerHTML = mergePending ? mergeSummary(roster, counts) : '';
     const n = Math.max(BENCH, pending.length),
         benchSig = JSON.stringify([
             pending.map((u) => [u.id, u.star, u.element]),

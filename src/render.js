@@ -9,7 +9,7 @@ import {
     drawRaidWarning,
     drawJudgmentWarning,
 } from './combat-vfx.js';
-import { ELEMENTS } from './progression.js';
+import { ELEMENTS, countSynergies } from './progression.js';
 import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
 import { SpriteWorld } from './sprite-world.js';
 import { isBoss, loadBossArt, drawBossArt, bossVisualMotion } from './boss-art.js';
@@ -21,6 +21,7 @@ import {
     BOARD_HEIGHT,
     unitViewScale,
     viewProj as proj,
+    viewCell,
     viewX,
     viewY,
     viewTeam,
@@ -46,7 +47,7 @@ import {
     H,
     localSide,
     STEP_MS,
-    initialReadyAtMs,
+    nextChargeMs,
     TYPES,
     clamp,
     unitStat,
@@ -64,7 +65,7 @@ import {
     legal,
     invalidate,
 } from './game.js';
-import { guardsAt, planActions, cdState, decide } from './combat.js';
+import { guardsAt, planActions, boundaryMs, decide } from './combat.js';
 import { $, viewState, DEPLOYMENT } from './view-state.js';
 const displaced = (kind) => kind === 'airborne' || kind === 'shove';
 const stepLength = (a) => Math.min(1, Math.hypot(a.toX - a.fromX, a.toY - a.fromY));
@@ -518,6 +519,30 @@ function drawCutePiece(u, pos, time, wall, recovery = 0) {
     drawRig(u, pos, time, wall, 1, 0, recovery);
 }
 function drawSelection(u, p, r, h) {
+    const spot = viewState.spotlight;
+    if (
+        spot &&
+        spot.startMs !== null &&
+        spot.id === u.id &&
+        S.phase === 'shop' &&
+        !selection &&
+        !mergePending
+    ) {
+        const age = (viewState.frameTimeMs - spot.startMs) / 1800;
+        if (age >= 0 && age < 1) {
+            const pulse = (age * 2) % 1;
+            world.disc(p.x, p.y, r + 10, h + 5, '#ffec924b', 1 - age);
+            world.ring(
+                p.x,
+                p.y,
+                r + 5 + pulse * 17,
+                h + 4 + pulse * 9,
+                '#fff0a0',
+                false,
+                1 - pulse,
+            );
+        }
+    }
     if (mergePending?.eligible.includes(u.id)) {
         // On busy boards the two solid side brackets survive overlap with the base shadow.
         world.ring(p.x, p.y, r + 6, h + 3, '#fff0a0');
@@ -585,6 +610,23 @@ function drawCuteStatus(u, pos, time) {
     drawRank(u, p.x, sy, sc);
 }
 
+// Only our own opening roll is knowable. Keep surviving gauges and never sample
+// a private opponent lineup. The copy lives only on the public forecast board.
+function forecastActor(u, board) {
+    if (u.s === localSide && (S.round === 1 || u.deployedRound === S.round)) {
+        const counts = countSynergies(board.filter(Boolean), u.s);
+        const durationMs = nextChargeMs(u, counts);
+        return { ...u, readyAtMs: S.timeMs + durationMs, chargeDurationMs: durationMs };
+    }
+    return u;
+}
+function forecastDelay(u) {
+    return Math.max(0, boundaryMs(u.readyAtMs) - S.timeMs);
+}
+function readinessText(delayMs) {
+    return delayMs ? secondsLeft(delayMs) + ' 후' : '즉시';
+}
+
 let fieldCache;
 function deploymentOptions(u, b) {
     if (S.phase !== 'shop' || S.ready[localSide]) return null;
@@ -603,10 +645,17 @@ function deploymentOptions(u, b) {
     if (fieldCache?.sig === sig) return fieldCache.options;
     const options = [];
     function add(candidate, board) {
-        board[key(candidate.x, candidate.y)] = candidate;
+        const k = key(candidate.x, candidate.y);
+        board[k] = candidate;
+        candidate = forecastActor(candidate, board);
+        board[k] = candidate;
         const plan = decide(candidate, board, S.timeMs + STEP_MS, STEP_MS);
         // Charging units still have a prospective target on the public board.
-        const action = plan.q ? (plan.q.v ? '공격' : '이동') : plan.protecting ? '보호' : '대기';
+        const action = plan.q
+            ? readinessText(forecastDelay(candidate)) + (plan.q.v ? ' 공격' : ' 이동')
+            : plan.protecting
+              ? '보호'
+              : '대기';
         options.push({ candidate, plan, action });
     }
     if (mergePending) {
@@ -622,8 +671,7 @@ function deploymentOptions(u, b) {
     } else {
         for (let y = 0; y < H; y++) {
             for (let x = 0; x < W; x++) {
-                if (canPlace(u, x, y, b))
-                    add({ ...u, x, y, readyAtMs: initialReadyAtMs(u) }, b.slice());
+                if (canPlace(u, x, y, b)) add({ ...u, x, y, deployedRound: S.round }, b.slice());
             }
         }
     }
@@ -646,15 +694,19 @@ function drawForecast({ candidate, plan }) {
         dy = (t.y - a.y) / length;
     const attack = !!plan.q.v;
     const color = attack ? '#126846' : '#775a29';
-    const end = { x: a.x + dx * 19, y: a.y + dy * 19 };
+    const pending = attack && forecastDelay(candidate) > 0;
+    const span = pending ? 27 : 19;
+    const end = { x: a.x + dx * span, y: a.y + dy * span };
     world.disc(a.x, a.y, 11, 9, attack ? '#287c4ba0' : '#ffec924b');
-    world.line(a, end, attack ? color : '#ffbd61', 5);
+    if (pending) world.disc(a.x, a.y, 6, 5, '#d0f2b6cc');
+    world.line(a, end, attack ? color : '#ffbd61', 5, pending ? [5, 5] : null);
     world.arrow(end.x, end.y, dx, dy, color);
 }
-function drawForecastKey() {
+function drawForecastKey(candidate) {
+    const delayMs = forecastDelay(candidate);
     const parts = [
-        ['공개 기물 기준', '#ffffff', 172],
-        ['● 공격', '#78efb2'],
+        ['첫 행동 ' + readinessText(delayMs), '#ffffff', 190],
+        [delayMs ? '┄ 공격 예상' : '● 즉시 공격', '#78efb2', 135],
         ['▶ 이동', '#ffda73'],
         ['▪ 대기', '#ffffff'],
         ['┄ 보호', '#90d4ff'],
@@ -691,14 +743,30 @@ function previewFor(u, spot = null) {
         u.id,
         ghost ? spot : null,
         S.augments[u.s],
-        b.filter(Boolean).map((v) => [v.id, v.t, v.s, v.star, v.x, v.y, v.hp, v.readyAtMs]),
+        b
+            .filter(Boolean)
+            .map((v) => [
+                v.id,
+                v.t,
+                v.s,
+                v.star,
+                v.element,
+                v.x,
+                v.y,
+                v.hp,
+                v.readyAtMs,
+                v.deployedRound,
+            ]),
     ]);
     if (previewCache.key === sig) return previewCache.value;
     if (ghost) {
-        u = { ...u, x: spot.x, y: spot.y, readyAtMs: initialReadyAtMs(u) };
+        u = { ...u, x: spot.x, y: spot.y, deployedRound: S.round };
         b[key(u.x, u.y)] = u;
     }
     {
+        u = forecastActor(u, b);
+        b[key(u.x, u.y)] = u;
+        const delayMs = forecastDelay(u);
         const now = S.timeMs + STEP_MS,
             plans = planActions(b, now, STEP_MS, S.tick + 1, u.id),
             p = plans.get(u.id);
@@ -709,13 +777,11 @@ function previewFor(u, spot = null) {
                   .filter((v) => p.kind !== 'attack' || plans.get(v.id)?.kind !== 'attack')
                   .map((v) => ({ x: v.x, y: v.y }))
             : [];
+        const target = p.q?.v ? TYPES[p.q.v.t].name + ' 공격' : '이동';
         const label =
-            (p.kind === 'attack'
-                ? `${TYPES[p.q.v.t].name} 공격`
-                : p.kind === 'move'
-                  ? '이동'
-                  : p.reason +
-                    (p.remainingMs ? ` ${Math.ceil(p.remainingMs / 100 - 1e-8) / 10}초` : '')) +
+            (p.q
+                ? readinessText(delayMs) + ' ' + target + ' 예상'
+                : (delayMs ? '충전 ' + secondsLeft(delayMs) + ' · ' : '') + p.reason) +
             (p.q?.via ? ' · 징검다리' : '') +
             (risk.length ? ' · 반격 위험' : '');
         const result = {
@@ -726,7 +792,8 @@ function previewFor(u, spot = null) {
             legal: legal(u, b),
             cover,
             risk,
-            label: cdState(u).ready ? label : `충전 후 예상 · ${label}`,
+            delayMs,
+            label,
         };
         previewCache = { key: sig, value: result };
         return result;
@@ -735,7 +802,7 @@ function previewFor(u, spot = null) {
 function drawIntent(p) {
     if (!p) return;
     const a = proj(p.x, p.y);
-    const color = p.kind === 'attack' ? '#a8332c' : p.kind === 'move' ? '#126846' : '#775a29';
+    const color = p.q?.v ? (p.delayMs ? '#126846' : '#a8332c') : '#775a29';
     for (const q of p.legal) {
         const z = proj(q.x, q.y);
         world.disc(z.x, z.y, 6, 4, q.v ? '#b44b3ecc' : '#287c4ba0');
@@ -767,7 +834,7 @@ function drawIntent(p) {
                 uy = dy / len,
                 f = { x: start.x + ux * 20, y: start.y + uy * 20 },
                 t = { x: z.x - ux * 17, y: z.y - uy * 17 };
-            const dash = p.kind === 'wait' ? [4, 5] : [9, 5];
+            const dash = p.delayMs ? [7, 7] : null;
             world.line(f, t, '#fff0cf', 6, dash);
             world.line(f, t, color, 3.3, dash);
             world.arrow(t.x, t.y, ux, uy, color);
@@ -988,8 +1055,7 @@ function drawBoard() {
     } else if (options?.length) {
         if (mergePending) {
             const summaries = options.map(({ candidate, action }) => {
-                const cell =
-                    String.fromCharCode(65 + viewX(candidate.x)) + (H - viewY(candidate.y));
+                const cell = viewCell(candidate);
                 const point = proj(candidate.x, candidate.y);
                 const x = clamp(point.x - 25, cameraInset + 22, CW - cameraInset - 22);
                 const y = point.y - 35;
@@ -999,7 +1065,7 @@ function drawBoard() {
             });
             drawForecastLabel('합성 예상   ' + summaries.join('    |    '));
         } else {
-            drawForecastKey();
+            drawForecastKey(options[0].candidate);
         }
     }
     drawCombatCaptions(effects, time);
