@@ -537,6 +537,35 @@ function bolt(world, start, end, seed, segments, alpha) {
         prev = point;
     }
 }
+// The ground rings stay on the committed intersections even after the attacker moves.
+// Inward sparks signal time remaining without drawing the strike before impact.
+export function drawJudgmentWarning(world, pending, timeMs) {
+    for (const e of pending) {
+        const t = sat((timeMs - e.startMs) / (e.endMs - e.startMs));
+        const glow = 0.6 + 0.4 * t;
+        for (const [x, y] of e.cells) {
+            const p = proj(x, y);
+            const sc = unitViewScale(y);
+            fx(world, 'ring', 'azure', p.x, p.y, 58 * sc, 35 * sc, 0, glow, glow);
+            for (let i = 0; i < 4; i++) {
+                const a = ((i + 0.5) * Math.PI) / 2;
+                const r = (32 - 18 * t) * sc;
+                fx(
+                    world,
+                    'spark',
+                    'azure',
+                    p.x + Math.cos(a) * r,
+                    p.y + Math.sin(a) * r * 0.7,
+                    (13 + 6 * t) * sc,
+                    7 * sc,
+                    a + Math.PI,
+                    glow,
+                    glow * 1.4,
+                );
+            }
+        }
+    }
+}
 function drawJudgment(world, e, p, age, ground) {
     const alpha = 1 - sat(age / 340);
     if (!alpha) return;

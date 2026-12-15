@@ -795,7 +795,7 @@ try {
         function advance(s, until) {
             while (s.phase === 'battle' && s.timeMs < until) g.step();
         }
-        function judgment(star) {
+        function judgment(star, escape = false) {
             reset(['guardian', 'judgment']);
             const guard = g.unit('g', 0, star, 3, 7, 'fire');
             const ally = g.unit('p', 0, 1, 4, 7, 'wood');
@@ -806,6 +806,50 @@ try {
                 adjacent = rear.hp;
             guard.readyAtMs = rook.readyAtMs = 100;
             advance(s, 700);
+            if (
+                rook.hp !== hp ||
+                ally.hp !== 20 ||
+                s.judgments.length ||
+                guard.act?.contactMs !== 900
+            )
+                throw Error('Counter damage and healing must wait for the guard to make contact');
+            advance(s, 900);
+            const mark = s.judgments[0];
+            const counter = star === 2 ? 60 : 120;
+            if (
+                mark?.startMs !== 900 ||
+                mark.endMs !== 1400 ||
+                mark.x !== 4 ||
+                mark.y !== 5 ||
+                mark.cells.length !== (star === 2 ? 1 : 5) ||
+                hp - rook.hp !== counter ||
+                ally.hp !== (star === 2 ? 30 : 40) ||
+                !s.fx.some((e) => e.kind === 'counter' && e.timeMs === 900)
+            )
+                throw Error('Counter, healing and fixed warning must coincide');
+            if (escape) {
+                rook.readyAtMs = s.timeMs;
+                if (!g.move(rook, { x: 2, y: 5 }))
+                    throw Error('Failed to dodge the announced square');
+            }
+            advance(s, 1300);
+            if (
+                hp - rook.hp !== counter ||
+                rear.hp !== adjacent ||
+                s.fx.some((e) => e.kind === 'judgment')
+            )
+                throw Error('Judgment hit before the end of its warning');
+            advance(s, 1400);
+            const bolt = s.fx.filter((e) => e.kind === 'judgment');
+            if (
+                s.judgments.length ||
+                bolt.length !== 1 ||
+                bolt[0].x !== 4 ||
+                bolt[0].y !== 5 ||
+                JSON.stringify(mark.cells) !== JSON.stringify(bolt[0].cells) ||
+                (rook.act?.kind === 'airborne') === escape
+            )
+                throw Error('Judgment must land once on the marked cells');
             return [ally.hp, hp - rook.hp, adjacent - rear.hp];
         }
         function steppingStone() {
@@ -901,7 +945,7 @@ try {
         }
         return {
             pawns: reinforcements(),
-            guard: [judgment(2), judgment(3)],
+            guard: [judgment(2), judgment(3), judgment(3, true)],
             horse: steppingStone(),
             cannon: [fragments(2), fragments(3)],
         };
@@ -911,6 +955,7 @@ try {
         guard: [
             [30, 120, 0],
             [40, 300, 180],
+            [40, 120, 180],
         ],
         horse: [true, 200, 2, 6, 3, 4],
         cannon: [

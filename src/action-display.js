@@ -3,7 +3,14 @@ import { actionLabel, boundaryMs, cdState } from './combat.js';
 
 // Use the same simulation boundary for the pose, trail and gauge.
 export function actionPhase(a, timeMs) {
-    return clamp((timeMs - a.startMs) / (boundaryMs(a.endMs) - a.startMs), 0, 1);
+    const endMs = boundaryMs(a.endMs);
+    // The lunge reaches its apex on the authoritative contact tick.
+    if (a.kind === 'counter' && a.contactMs !== undefined) {
+        if (timeMs <= a.contactMs)
+            return 0.5 * clamp((timeMs - a.startMs) / (a.contactMs - a.startMs), 0, 1);
+        return 0.5 + 0.5 * clamp((timeMs - a.contactMs) / (endMs - a.contactMs), 0, 1);
+    }
+    return clamp((timeMs - a.startMs) / (endMs - a.startMs), 0, 1);
 }
 
 export function actionDisplay(u, timeMs = S.timeMs) {

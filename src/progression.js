@@ -28,6 +28,7 @@ export const ELEMENTS = Object.freeze({
     },
 });
 export const ELEMENT_IDS = Object.freeze(Object.keys(ELEMENTS));
+export const JUDGMENT_DELAY_MS = 500;
 export const AUGMENT_ROUNDS = Object.freeze([1, 5, 9]);
 const RAM = Object.freeze({ direction: 'forward', push: 8, lift: 5 });
 export const AUGMENTS = Object.freeze({
@@ -120,13 +121,16 @@ export const AUGMENTS = Object.freeze({
     judgment: {
         unit: 'g',
         name: '천상의 심판',
-        condition: '보호 반격 후 공격자에게 낙뢰와 에어본',
+        condition: '반격 ' + JUDGMENT_DELAY_MS / 1000 + '초 후 예고한 칸에 낙뢰와 에어본',
         tiers: {
             2: { judgmentPct: 100, cross: false, shock: { push: 0, lift: 9 } },
             3: { judgmentPct: 150, cross: true, shock: { push: 0, lift: 9 } },
         },
         describe: (a) =>
-            (a.cross ? '대상과 십자 4칸' : '대상') + ' · 공격력의 ' + a.judgmentPct + '% 추가 피해',
+            (a.cross ? '중심과 십자 4칸' : '중심 1칸') +
+            ' · 공격력의 ' +
+            a.judgmentPct +
+            '% 추가 피해',
     },
     fragmentation: {
         unit: 'c',
