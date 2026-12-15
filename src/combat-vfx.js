@@ -262,6 +262,9 @@ export function drawAttackMotion(world, u, pos, timeMs) {
                 0.35 * swing,
             );
         }
+    } else if (a.kind === 'shove') {
+        const distance = Math.hypot(pos.x - a.fromX, pos.y - a.fromY);
+        shape(world, 'dust', p.x, p.y + 3, 44, 16, 0, 0.4 * swing * sat(distance * 2));
     } else if (
         move &&
         (style.kind === 'charge' || style.kind === 'shock' || style.kind === 'burst')

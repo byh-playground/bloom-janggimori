@@ -60,6 +60,8 @@ import {
 } from './game.js';
 import { guardsAt, planActions, cdState } from './combat.js';
 import { $, viewState, DEPLOYMENT } from './view-state.js';
+const displaced = (kind) => kind === 'airborne' || kind === 'shove';
+const stepLength = (a) => Math.min(1, Math.hypot(a.toX - a.fromX, a.toY - a.fromY));
 function recoveryStep(a, time) {
     if (a.fromX === a.toX && a.fromY === a.toY) return 0;
     return clamp((time - a.walkStartMs) / (a.endMs - a.walkStartMs), 0, 1);
@@ -90,16 +92,16 @@ function visual(u, t) {
         return {
             x: a.fromX + dx * ease,
             y: a.fromY + dy * ease,
-            z: 3 * Math.min(1, Math.hypot(dx, dy)) * 4 * step * (1 - step),
+            z: 3 * stepLength(a) * 4 * step * (1 - step),
         };
     }
     const p = actionPhase(a, t);
-    if (a.kind === 'airborne') {
+    if (displaced(a.kind)) {
         const flight = sampleFlight(a, t);
         let offsetZ = 0;
         // An interrupted lunge or move can be between intersections at impact.
         // Fade only that visual offset, so the reserved landing stays exact.
-        if (a.interrupted && a.interrupted.kind !== 'windup' && a.interrupted.kind !== 'airborne') {
+        if (a.interrupted && a.interrupted.kind !== 'windup' && !displaced(a.interrupted.kind)) {
             const previous = visual(
                 { ...u, x: a.fromX, y: a.fromY, act: a.interrupted },
                 a.startMs,
@@ -108,6 +110,10 @@ function visual(u, t) {
             flight.x += (previous.x - a.fromX) * weight;
             flight.y += (previous.y - a.fromY) * weight;
             offsetZ = previous.z * weight;
+        }
+        if (a.kind === 'shove') {
+            flight.z = 0;
+            return flight;
         }
         // Reserve space for the tallest rig above its feet near the far rim.
         // Scale only the displayed lift, leaving the physical trajectory intact.
@@ -237,17 +243,20 @@ function artPose(u, time, wall) {
         kind = a.kind;
         phase = kind === 'recover' ? recoveryStep(a, time) : actionPhase(a, time);
         const dx = a.toX - a.fromX;
-        if (dx && kind !== 'return' && kind !== 'airborne') face = Math.sign(dx);
+        if (dx && kind !== 'return' && kind !== 'recover' && !displaced(kind)) face = Math.sign(dx);
         const swing = Math.sin(phase * Math.PI);
         if (kind === 'recover') {
-            lean = 0.08 * swing;
+            lean = 0.08 * clamp(dx, -1, 1) * face * swing;
         } else if (kind === 'move' || kind === 'return') {
             lean = 0.14 * swing * (kind === 'return' ? -1 : 1);
             bob = -Math.abs(Math.sin(phase * Math.PI * 2)) * 2.2;
             stretch = 1 + 0.035 * swing;
             squash = 1 - 0.035 * swing;
+        } else if (kind === 'shove') {
+            lean = -0.1 * clamp(dx, -1, 1) * face * swing;
         } else if (kind === 'airborne') {
-            lean = -0.36 * (Math.sign(dx) || 1) * face * swing;
+            // Contacts can deflect an almost vertical throw across dx=0.
+            lean = -0.3 * clamp(dx, -1, 1) * face * swing - 0.12 * Math.sin(phase * Math.PI * 2);
             stretch = 1 - 0.06 * swing;
             squash = 1 + 0.08 * swing;
         } else if (kind === 'windup' && !isBoss(u)) {
@@ -290,7 +299,7 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
         swing = Math.sin(pose.phase * Math.PI),
         step =
             pose.kind === 'recover'
-                ? 0.6 * Math.sin(pose.phase * Math.PI * 2)
+                ? 0.6 * stepLength(u.act) * Math.sin(pose.phase * Math.PI * 2)
                 : Math.sin(pose.phase * Math.PI * 4);
     const cos = Math.cos(pose.lean),
         sin = Math.sin(pose.lean);

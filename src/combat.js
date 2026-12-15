@@ -40,7 +40,7 @@ import {
     emitPresentation,
 } from './game.js';
 import { abilityFor } from './progression.js';
-import { applyImpulse, land, strikeImpulse } from './impact.js';
+import { advanceImpacts, applyImpulse, land, strikeImpulse } from './impact.js';
 import { raidPlan } from './raid.js';
 // Battle decisions use board geometry only; purchases / unit IDs do not grant priority.
 const EPS = 1e-4;
@@ -53,6 +53,7 @@ const actionLabel = (k) =>
         return: '복귀',
         settle: '착지',
         airborne: '공중',
+        shove: '밀림',
         recover: '착지 복귀',
         counter: '반격',
         counterCapture: '반격',
@@ -100,10 +101,12 @@ function releaseCompleted(units, now = S.timeMs) {
             emitAction(u, strike);
             continue;
         }
-        if (a.kind === 'airborne') {
+        if (a.kind === 'airborne' || a.kind === 'shove') {
             land(u, occFor(u), now);
-            fx('land', a.toX, a.toY, '', u.s, raidSide(u));
-            Object.assign(S.fx.at(-1), { sourceId: u.id, lifeMs: 200 });
+            if (a.kind === 'airborne') {
+                fx('land', a.toX, a.toY, '', u.s, raidSide(u));
+                Object.assign(S.fx.at(-1), { sourceId: u.id, lifeMs: 200 });
+            }
             continue;
         }
         u.act = null;
@@ -805,11 +808,9 @@ function resolveBossStrike(boss) {
         boss.x = a.toX;
         boss.y = a.toY;
     }
-    // Resolve HP on the original board once. A displaced piece cannot be hit
-    // again by this pattern, or take the boss's landing cell.
-    const board = occFor(boss);
+    // Damage is resolved once on the original board, before the physical step.
     for (const target of struck)
-        applyImpulse(target, strikeImpulse(TYPES[boss.t].impact, a, target), board, S.timeMs);
+        applyImpulse(target, strikeImpulse(TYPES[boss.t].impact, a, target), S.timeMs);
     boss.act = null;
 }
 function advanceBoss(boss) {
@@ -899,7 +900,12 @@ function step() {
         return;
     }
     if (S.raid) {
-        for (const side of [0, 1]) if (!S.raid[side].done) advanceArena(arenaUnits(side));
+        for (const side of [0, 1]) {
+            if (S.raid[side].done) continue;
+            const units = arenaUnits(side);
+            advanceArena(units);
+            advanceImpacts(units, S.timeMs, TIME.tickToMs(S.tick + 1));
+        }
     } else advanceArena(allBoard());
     S.fx = S.fx.filter((e) => S.timeMs - e.timeMs < e.lifeMs);
     invalidate();

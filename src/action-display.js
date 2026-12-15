@@ -44,7 +44,11 @@ export function actionDisplay(u, timeMs = S.timeMs) {
             color: '#9dc7ff',
         };
     const moving =
-        a.kind === 'recover' || a.kind === 'move' || a.kind === 'return' || a.kind === 'settle';
+        a.kind === 'shove' ||
+        a.kind === 'recover' ||
+        a.kind === 'move' ||
+        a.kind === 'return' ||
+        a.kind === 'settle';
     return {
         label: actionLabel(a.kind) + ' 중',
         progress: actionPhase(a, timeMs),

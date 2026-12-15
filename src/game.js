@@ -1187,7 +1187,7 @@ export function captureMatchState() {
 
 function validImpactState(u, state) {
     const a = u.act;
-    if (a?.kind !== 'airborne' && a?.kind !== 'recover') return true;
+    if (a?.kind !== 'airborne' && a?.kind !== 'shove' && a?.kind !== 'recover') return true;
     const now = TIME.tickToMs(state.tick);
     const point = (x, y) =>
         Number.isFinite(x) &&
@@ -1216,11 +1216,15 @@ function validImpactState(u, state) {
         );
     return (
         Number.isFinite(a.peakHeight) &&
-        a.peakHeight > 0 &&
-        [a.impulse?.x, a.impulse?.y, a.impulse?.z].every(Number.isFinite) &&
-        a.impulse.z > 0 &&
+        (a.kind === 'airborne' ? a.peakHeight > 0 : a.peakHeight === 0) &&
+        [a.motion?.vx, a.motion?.vy, a.motion?.rx, a.motion?.ry].every(Number.isSafeInteger) &&
+        a.pathStartMs === now &&
+        Array.isArray(a.path) &&
+        a.path.length >= 2 &&
+        a.path.every((p) => Array.isArray(p) && point(p[0], p[1])) &&
         (!a.interrupted ||
             (a.interrupted.kind !== 'airborne' &&
+                a.interrupted.kind !== 'shove' &&
                 a.interrupted.kind !== 'recover' &&
                 Number.isFinite(a.interrupted.startMs) &&
                 Number.isFinite(a.interrupted.endMs) &&
