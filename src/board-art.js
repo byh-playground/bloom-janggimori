@@ -3,12 +3,12 @@ import { W, H, diagonals, localSide } from './game.js';
 // World sprites, text and input stay in the same undistorted logical viewport.
 export const CW = 760,
     BOARD_HEIGHT = 650,
-    MAX_HEIGHT = 1100,
+    MAX_HEIGHT = 1280,
     BASE_ROW_PX = 58;
 export let CH = BOARD_HEIGHT;
 export let ROW_PX = BASE_ROW_PX;
 const BASE_PIECE_SCALE = 1.15,
-    MAX_PIECE_SCALE = 1.28;
+    MAX_PIECE_SCALE = 1.4;
 export let PIECE_VISUAL_SCALE = BASE_PIECE_SCALE;
 export function fitArena(height) {
     CH = Math.max(BOARD_HEIGHT, Math.min(MAX_HEIGHT, Math.floor(height)));
@@ -239,7 +239,7 @@ export function paintClassicToken(ctx, side, grade, king) {
     const edge = side ? '#a54c3f' : '#357a64';
     const top = side ? '#b96751' : '#4f9272';
     oct(0, 7, r, h, edge, '#634b32', 1);
-    oct(0, 0, r, h, top, '#3e5142', 1);
+    oct(0, 0, r, h, top, grade > 1 ? '#ffd45b' : '#3e5142', grade > 1 ? 2.6 : 1);
     const face = ctx.createLinearGradient(-r, -h, r, h);
     face.addColorStop(0, grade === 3 ? '#fff1a7' : grade === 2 ? '#ffe6a9' : '#fff1ce');
     face.addColorStop(1, grade > 1 ? '#e5b55b' : '#dfc18d');

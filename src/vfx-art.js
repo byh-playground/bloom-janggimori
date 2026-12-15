@@ -178,18 +178,18 @@ export function prepareVfx(world, rasterSurface) {
         'fx:raid-cell',
         rasterSurface(size, size, (ctx) => {
             const glow = ctx.createLinearGradient(0, 4, 0, size - 4);
-            glow.addColorStop(0, '#ef6c3d44');
-            glow.addColorStop(1, '#b32925a8');
+            glow.addColorStop(0, '#f538258c');
+            glow.addColorStop(1, '#ac1021df');
             ctx.beginPath();
             ctx.roundRect(4, 4, 88, 88, 12);
             ctx.fillStyle = glow;
             ctx.fill();
-            ctx.lineWidth = 4;
-            ctx.strokeStyle = '#ff9868';
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = '#970e19';
             ctx.stroke();
             ctx.save();
             ctx.clip();
-            ctx.strokeStyle = '#ffc38b35';
+            ctx.strokeStyle = '#ffd59655';
             ctx.lineWidth = 3;
             for (let x = -96; x < 192; x += 19) {
                 ctx.beginPath();
@@ -198,8 +198,8 @@ export function prepareVfx(world, rasterSurface) {
                 ctx.stroke();
             }
             ctx.restore();
-            ctx.strokeStyle = '#ffe6b0';
-            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#fff3c6';
+            ctx.lineWidth = 5;
             for (const [x, y, dx, dy] of [
                 [9, 9, 1, 1],
                 [87, 9, -1, 1],
@@ -216,7 +216,32 @@ export function prepareVfx(world, rasterSurface) {
         mid,
         mid,
         false,
-        { emissiveColor: [1, 0.24, 0.09] },
+        { emissiveColor: [1, 0.04, 0.02] },
+    );
+    world.register(
+        'fx:chip',
+        rasterSurface(32, 24, (ctx) => {
+            ctx.beginPath();
+            ctx.moveTo(3, 18);
+            ctx.lineTo(10, 4);
+            ctx.lineTo(29, 8);
+            ctx.lineTo(23, 18);
+            ctx.closePath();
+            ctx.fillStyle = '#ffae42';
+            ctx.fill();
+            ctx.strokeStyle = '#8a3116';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(11, 7);
+            ctx.lineTo(23, 10);
+            ctx.strokeStyle = '#fff8c9';
+            ctx.stroke();
+        }),
+        16,
+        12,
+        false,
+        { emissiveColor: [1, 0.3, 0.04] },
     );
     world.register(
         'fx:raid-crack',

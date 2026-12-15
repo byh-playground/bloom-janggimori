@@ -2,7 +2,7 @@ import { actionPhase } from './action-display.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import { viewProj as proj, unitViewScale } from './board-art.js';
 import { BOSS_TYPES } from './raid.js';
-import { W, H } from './game.js';
+import { W, H, get } from './game.js';
 
 // Pure presentation sampling. Attack/HP/cooldown/positions remain the model's responsibility.
 const STYLES = {
@@ -87,8 +87,10 @@ export function drawRaidWarning(world, boss, timeMs) {
     const pattern = a.pattern;
     const st = STYLES[boss.t];
     const phase = actionPhase(a, timeMs);
-    const urgent = a.kind === 'attack' ? 1 : phase;
-    const throb = 0.5 + 0.5 * Math.sin(urgent * Math.PI * 6);
+    const striking = a.kind === 'attack';
+    const urgent = striking ? 1 : phase;
+    const throb = 0.5 + 0.5 * Math.cos(((timeMs - a.impactMs) * Math.PI * 2) / 400);
+    const size = striking ? 1 - 0.42 * phase ** 3 : 1;
     for (const [x, y] of a.cells) {
         const p = proj(x, y);
         const sc = unitViewScale(y);
@@ -98,11 +100,11 @@ export function drawRaidWarning(world, boss, timeMs) {
             'raid-cell',
             p.x,
             p.y,
-            53 * sc,
-            47 * sc,
+            53 * sc * size,
+            51 * sc * size,
             0,
-            0.55 + urgent * 0.31,
-            0.1 + urgent * 0.28,
+            0.63 + urgent * (0.12 + 0.25 * throb),
+            urgent * 0.25 * throb,
         );
     }
     const origin = proj(a.fromX, a.fromY);
@@ -257,7 +259,7 @@ function drawLocomotive(world, a, p, phase, angle) {
     const start = proj(a.fromX, a.fromY);
     const rushing = a.kind === 'attack';
     const distance = Math.hypot(p.x - start.x, p.y - start.y);
-    const length = Math.min(108, distance);
+    const length = Math.min(164, distance);
     const heat = rushing ? 1 : phase;
     for (const side of [-1, 1]) {
         const x = p.x - side * dy * 13,
@@ -277,8 +279,10 @@ function drawLocomotive(world, a, p, phase, angle) {
         if (!rushing) continue;
         const midX = x - (dx * length) / 2,
             midY = y - (dy * length) / 2;
-        fx(world, 'spark', 'flame', midX, midY, length, 18, angle, 0.72, 0.9);
-        fx(world, 'spark', 'gold', midX, midY, length, 7, angle, 0.9, 1.4);
+        const tail = { x: x - dx * length, y: y - dy * length };
+        world.line(tail, { x, y }, '#a8332c', 7, null, 0.82);
+        fx(world, 'spark', 'flame', midX, midY, length, 26, angle, 0.86, 1.2);
+        fx(world, 'spark', 'gold', midX, midY, length, 11, angle, 1, 1.6);
     }
 }
 // Rank is persistent; the burst below is driven only by an actual activation.
@@ -289,6 +293,26 @@ export function drawRankAura(world, u, p, scale, timeMs) {
     fx(world, 'ring', 'gold', p.x, p.y - 1, w, w * 0.44, 0, 0.78, 0.75 + pulse * 0.25);
 }
 function drawProc(world, e, p, t) {
+    // A reset may lead to a move or no target. Only link a committed follow-up.
+    if (e.augmentId === 'breakthrough') {
+        const a = get(e.sourceId)?.act;
+        if (
+            (a?.kind === 'windup' || a?.kind === 'attack') &&
+            a.windupStartMs >= e.timeMs &&
+            a.fromX === e.x &&
+            a.fromY === e.y
+        ) {
+            const end = proj(a.toX, a.toY);
+            const dx = end.x - p.x,
+                dy = end.y - p.y;
+            const angle = Math.atan2(dy, dx);
+            const alpha = sat(3 * (1 - t));
+            world.line(p, end, '#bc681b', 7, null, alpha * 0.85);
+            world.line(p, end, '#fff1ce', 3, null, alpha);
+            const f = sat(t * 1.8);
+            fx(world, 'spark', 'gold', p.x + dx * f, p.y + dy * f, 46, 18, angle, alpha, alpha * 2);
+        }
+    }
     const color = STYLES[e.sourceType].color;
     const fade = (1 - t) ** 2;
     const d = 1 - (1 - sat(t * 1.5)) ** 3;
@@ -466,7 +490,8 @@ export function drawFragments(world, fragments, time, arena) {
     }
 }
 function impactStyle(e) {
-    if (e.kind === 'counter') return { color: 'azure', kind: 'slash', power: 1.12, sparks: 10 };
+    if (e.kind === 'counter') return { color: 'azure', kind: 'slash', power: 1.24, sparks: 10 };
+    if (e.critical) return { color: 'flame', kind: 'charge', power: 1.5, sparks: 12 };
     return STYLES[e.sourceType] ?? STYLES.p;
 }
 export function collectImpactLights(world, events, timeMs) {
@@ -619,7 +644,20 @@ function drawRaidImpact(world, e, age, layer) {
         // The burst follows the committed cells even when there is no victim.
         for (const [x, y] of e.cells) {
             const q = proj(x, y);
-            fx(world, 'flare', st.color, q.x, q.y, 48, 32, 0, 0.45 * flash, 1.3 * flash);
+            fx(world, 'flare', st.color, q.x, q.y, 48, 32, 0, 0.65 * flash, 1.3 * flash);
+            const ripple = sat(age / 290);
+            fx(
+                world,
+                'ring',
+                'flame',
+                q.x,
+                q.y,
+                18 + 56 * ripple,
+                15 + 40 * ripple,
+                0,
+                1 - ripple,
+                1.5 * (1 - ripple),
+            );
             shape(world, 'raid-crack', q.x, q.y, 53, 34, (x + y) * 0.7, fade * 0.38);
         }
         if (pattern === 'sweep') return;
@@ -871,7 +909,8 @@ export function drawImpactEffects(world, events, timeMs, layer) {
             continue;
         }
         if (e.kind !== 'hit' && e.kind !== 'counter') continue;
-        const flash = (1 - sat(age / 140)) ** 2;
+        const heavy = e.critical || e.kind === 'counter';
+        const flash = 1 - sat(age / (heavy ? 200 : 140));
         const wave = sat(age / (st.kind === 'burst' ? 420 : 300));
         const x = p.x,
             y = p.y - 17;
@@ -956,7 +995,11 @@ export function drawImpactEffects(world, events, timeMs, layer) {
             dy = Math.sin(angle);
         const cx = x - dx * 16,
             cy = y - dy * 10;
-        fx(world, 'star', color, cx, cy, 17 * power, 17 * power, angle, 0.88 * flash, 2.0 * flash);
+        if (heavy) {
+            fx(world, 'flare', color, cx, cy, 48, 40, 0, 0.65 * flash, 1.5 * flash);
+            fx(world, 'star', color, cx, cy, 56, 48, angle + Math.PI / 4, flash, 2 * flash);
+        }
+        fx(world, 'star', color, cx, cy, 23 * power, 23 * power, angle, flash, 2.0 * flash);
         if (st.kind === 'slash' || st.kind === 'thrust' || e.kind === 'counter') {
             fx(
                 world,
@@ -983,6 +1026,24 @@ export function drawImpactEffects(world, events, timeMs, layer) {
             const dist = 17 + (1 - (1 - f) ** 2) * speed * power;
             const xx = cx + Math.cos(a) * dist,
                 yy = cy + Math.sin(a) * dist * 0.72 + f * f * 13;
+            if (crash && i % 3 === 0) {
+                // Fan out past the silhouette even on a short, adjacent capture.
+                const size = (20 + random(seed, i + 64) * 8) * (1 - f * 0.5);
+                const spread = angle + (i / (st.sparks - 1) - 0.5) * Math.PI;
+                const radius = 30 + f * speed * 1.5;
+                shape(
+                    world,
+                    'chip',
+                    x + Math.cos(spread) * radius,
+                    y + Math.sin(spread) * radius - Math.sin(f * Math.PI) * 16,
+                    size,
+                    size * 0.8,
+                    a + 6 * f,
+                    1 - f * f,
+                    0.15 * (1 - f),
+                );
+                continue;
+            }
             fx(
                 world,
                 'spark',

@@ -64,7 +64,7 @@ import {
     legal,
     invalidate,
 } from './game.js';
-import { guardsAt, planActions, cdState } from './combat.js';
+import { guardsAt, planActions, cdState, decide } from './combat.js';
 import { $, viewState, DEPLOYMENT } from './view-state.js';
 const displaced = (kind) => kind === 'airborne' || kind === 'shove';
 const stepLength = (a) => Math.min(1, Math.hypot(a.toX - a.fromX, a.toY - a.fromY));
@@ -345,6 +345,8 @@ function artPose(u, time, wall) {
     }
     return { kind, phase, face: localSide ? -face : face, lean, stretch, squash, bob, hit };
 }
+// Pose once, submit the gold silhouette behind all parts of an upgraded unit.
+const partTransforms = [];
 function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
     const p = proj(pos.x, pos.y),
         depth = unitViewScale(pos.y);
@@ -372,7 +374,8 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
     const tx = p.x,
         ty = p.y + 1 - pos.z + pose.bob * s;
     const wrists = {};
-    for (const part of rigFor(u.t, u.star)) {
+    const rig = rigFor(u.t, u.star);
+    for (const [i, part] of rig.entries()) {
         let x = part.x,
             y = part.y,
             rot = part.r,
@@ -454,14 +457,36 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
         }
         const pc = Math.cos(rot),
             ps = Math.sin(rot);
+        const m = (partTransforms[i] ??= new Float32Array(6));
+        m[0] = (a * pc + c * ps) * sx;
+        m[1] = (b * pc + d * ps) * sx;
+        m[2] = (-a * ps + c * pc) * sy;
+        m[3] = (-b * ps + d * pc) * sy;
+        m[4] = tx + a * x + c * y;
+        m[5] = ty + b * x + d * y;
+        if (u.star > 1)
+            world.sprite(
+                world.get('rim:' + part.name),
+                m[0],
+                m[1],
+                m[2],
+                m[3],
+                m[4],
+                m[5],
+                opacity,
+                0.85,
+            );
+    }
+    for (const [i, part] of rig.entries()) {
+        const m = partTransforms[i];
         world.sprite(
             world.get(part.name + viewTeam(u.s)),
-            (a * pc + c * ps) * sx,
-            (b * pc + d * ps) * sx,
-            (-a * ps + c * pc) * sy,
-            (-b * ps + d * pc) * sy,
-            tx + a * x + c * y,
-            ty + b * x + d * y,
+            m[0],
+            m[1],
+            m[2],
+            m[3],
+            m[4],
+            m[5],
             opacity,
             0.19 * pose.hit ** 3,
         );
@@ -510,6 +535,7 @@ function drawSelection(u, p, r, h) {
 function drawRank(u, x, y, sc) {
     if (u.t === 'k' || isBoss(u)) return;
     const elite = u.star > 1;
+    if (!elite && S.phase === 'battle') return;
     drawLabel(
         '★'.repeat(u.star),
         x,
@@ -520,6 +546,7 @@ function drawRank(u, x, y, sc) {
     );
 }
 function drawElement(u, x, y, scale) {
+    if (S.phase === 'battle' && selection !== u.id) return;
     const element = ELEMENTS[u.element];
     if (!element) return;
     drawLabel(element.glyph, x, y, 12 * scale, element.color, {
@@ -532,24 +559,23 @@ function drawCuteStatus(u, pos, time) {
     const p = proj(pos.x, pos.y),
         sc = unitViewScale(pos.y),
         bw = (isBoss(u) ? 68 : 37) * sc,
-        bh = 3.8 * sc,
+        bh = 5.5 * sc,
+        chargeHeight = (isBoss(u) ? 4 : 2.6) * sc,
         sx = p.x - bw / 2,
-        sy = p.y + 0.1 * sc - (pos.leaping || u.act?.kind === 'airborne' ? pos.z : 0);
+        sy = p.y + 1.5 * sc - pos.z;
     const v = actionDisplay(u, time);
     drawElement(u, sx - 8 * sc, sy + 3 * sc, sc);
-    rr(sx - 1, sy - 1, bw + 2, bh + 2, 2, '#302a28');
+    rr(sx - 1.5, sy - 1.5, bw + 3, bh + chargeHeight + 5, 2.5, '#182424');
     rr(
         sx,
         sy,
         bw * clamp(u.hp / unitStat(u, 'hp'), 0, 1),
         bh,
         1.5,
-        viewTeam(u.s) ? '#ed7166' : '#65c992',
+        viewTeam(u.s) ? '#ff7867' : '#4ae5a4',
     );
-    rr(sx - 1, sy + bh + 1, bw + 2, 4.7 * sc + 2, 2, '#26312f');
-    rr(sx, sy + bh + 2, bw, 4.7 * sc, 1.4, '#5a6157');
-    if (v.progress > 0) rr(sx, sy + bh + 2, bw * v.progress, 4.7 * sc, 1.4, v.color);
-    if (u.act) rr(sx - 1, sy + bh + 1, bw + 2, 4.7 * sc + 2, 2, null, v.color);
+    rr(sx, sy + bh + 2, bw, chargeHeight, 1, '#465354');
+    if (v.progress > 0) rr(sx, sy + bh + 2, bw * v.progress, chargeHeight, 1, v.color);
     if (isBoss(u) && v.cast)
         drawLabel('타격 ' + secondsLeft(v.remainingMs), p.x, sy - 13 * sc, 15 * sc, '#fff0ce', {
             weight: 900,
@@ -559,8 +585,98 @@ function drawCuteStatus(u, pos, time) {
     drawRank(u, p.x, sy, sc);
 }
 
+let fieldCache;
+function deploymentOptions(u, b) {
+    if (S.phase !== 'shop' || S.ready[localSide]) return null;
+    if (!mergePending && (!u || u.x !== null || u.s !== localSide)) return null;
+    const sig = JSON.stringify([
+        localSide,
+        S.round,
+        S.timeMs,
+        S.augments,
+        mergePending,
+        u?.id,
+        b
+            .filter(Boolean)
+            .map((v) => [v.id, v.t, v.s, v.star, v.element, v.x, v.y, v.hp, v.readyAtMs, v.prev]),
+    ]);
+    if (fieldCache?.sig === sig) return fieldCache.options;
+    const options = [];
+    function add(candidate, board) {
+        board[key(candidate.x, candidate.y)] = candidate;
+        const plan = decide(candidate, board, S.timeMs + STEP_MS, STEP_MS);
+        // Charging units still have a prospective target on the public board.
+        const action = plan.q ? (plan.q.v ? '공격' : '이동') : plan.protecting ? '보호' : '대기';
+        options.push({ candidate, plan, action });
+    }
+    if (mergePending) {
+        // Remove the consumed copies before planning with the upgraded ability.
+        const remaining = b.map((v) => (v && mergePending.ids.includes(v.id) ? null : v));
+        for (const id of mergePending.eligible) {
+            const anchor = b.find((v) => v?.id === id);
+            if (!anchor) continue;
+            const survivor = { ...anchor, star: anchor.star + 1, act: null };
+            survivor.hp = unitStat(survivor, 'hp');
+            add(survivor, remaining.slice());
+        }
+    } else {
+        for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+                if (canPlace(u, x, y, b))
+                    add({ ...u, x, y, readyAtMs: initialReadyAtMs(u) }, b.slice());
+            }
+        }
+    }
+    fieldCache = { sig, options };
+    return options;
+}
+function drawForecast({ candidate, plan }) {
+    const a = proj(candidate.x, candidate.y);
+    for (const ally of plan.protecting ?? []) {
+        world.line(a, proj(ally.x, ally.y), '#2777aa', 3, [6, 4]);
+    }
+    if (!plan.q) {
+        world.disc(a.x, a.y, 10, 8, '#3e2e2350');
+        world.line({ x: a.x - 4, y: a.y }, { x: a.x + 4, y: a.y }, '#f1f8f1', 7);
+        return;
+    }
+    const t = proj(plan.q.x, plan.q.y);
+    const length = Math.hypot(t.x - a.x, t.y - a.y);
+    const dx = (t.x - a.x) / length,
+        dy = (t.y - a.y) / length;
+    const attack = !!plan.q.v;
+    const color = attack ? '#126846' : '#775a29';
+    const end = { x: a.x + dx * 19, y: a.y + dy * 19 };
+    world.disc(a.x, a.y, 11, 9, attack ? '#287c4ba0' : '#ffec924b');
+    world.line(a, end, attack ? color : '#ffbd61', 5);
+    world.arrow(end.x, end.y, dx, dy, color);
+}
+function drawForecastKey() {
+    const parts = [
+        ['공개 기물 기준', '#ffffff', 172],
+        ['● 공격', '#78efb2'],
+        ['▶ 이동', '#ffda73'],
+        ['▪ 대기', '#ffffff'],
+        ['┄ 보호', '#90d4ff'],
+    ];
+    const width = parts.reduce((sum, [, , span = 93]) => sum + span, 0);
+    let x = (CW - width) / 2;
+    rr(x, CH - 32, width, 29, 7, '#183530fa', '#d1c196');
+    for (const [label, color, span = 93] of parts) {
+        text(label, x + span / 2, CH - 17.5, 20, color, 800);
+        x += span;
+    }
+}
+function drawForecastLabel(label) {
+    const width = CW - 2 * (cameraInset + 8);
+    const size = Math.min(20, (20 * (width - 20)) / Math.max(1, measureLabel(label, 20, 800)));
+    const w = Math.min(width, measureLabel(label, size, 800) + 24);
+    rr((CW - w) / 2, CH - 32, w, 29, 7, '#183530fa', '#d1c196');
+    text(label, CW / 2, CH - 17.5, size, '#fff3ce', 800);
+}
 let previewCache = { key: null, value: null };
 function clearPreview() {
+    fieldCache = null;
     previewCache = { key: null, value: null };
 }
 function previewFor(u, spot = null) {
@@ -677,26 +793,93 @@ const PROC_CAPTION = {
     judgment: '심판',
     fragmentation: '분열',
 };
-// Keep the callout in its own column. Prefer the first open line near
-// the hit; on a crowded board retain the cue even if every line is full.
+// Multiple procs from one charging piece share the newest impact position.
+// Keep the original events intact for sound, reports and world-space effects.
+function combatCaptions(effects) {
+    const chains = new Map();
+    const hits = [];
+    for (const e of effects) {
+        if (e.kind === 'augmentProc') {
+            const name = PROC_CAPTION[e.augmentId];
+            if (!name) continue;
+            const previous = chains.get(e.sourceId);
+            const caption = previous ? previous.caption + ' → ' + name : name;
+            chains.set(e.sourceId, { e, caption });
+        } else if (e.text) hits.push({ e, caption: e.text });
+    }
+    // Reserve the closest lines for ability names, then critical hits and counters.
+    return [
+        ...chains.values(),
+        ...hits.sort((a, b) => Number(isHeavy(b.e)) - Number(isHeavy(a.e))),
+    ];
+}
+function isHeavy(e) {
+    return e.critical || e.kind === 'counter';
+}
 const labelBounds = [];
 function effectLabelY(x, y, halfWidth) {
-    for (const offset of [0, -24, 24, -48, 48, -72, 72]) {
+    for (const offset of [0, -30, 30, -60, 60, -90, 90]) {
         const line = y + offset;
-        if (line < 14 || line > CH - 14) continue;
+        if (line < 16 || line > CH - 16) continue;
         if (
             labelBounds.some(
                 (r) =>
                     Math.abs(x - r.x) < halfWidth + r.halfWidth &&
-                    line > r.top - 12 &&
-                    line < r.bottom + 12,
+                    line > r.top - 15 &&
+                    line < r.bottom + 15,
             )
         )
             continue;
-        labelBounds.push({ x, halfWidth, top: line - 11, bottom: line + 11 });
+        labelBounds.push({ x, halfWidth, top: line - 14, bottom: line + 14 });
         return line;
     }
-    return clamp(y, 14, CH - 14);
+    return clamp(y, 16, CH - 16);
+}
+
+function drawCombatCaptions(effects, time) {
+    if (!effects.length) return;
+    for (const { e, caption } of combatCaptions(effects)) {
+        const proc = e.kind === 'augmentProc';
+        const gold = e.kind === 'raidGold';
+        const heavy = isHeavy(e);
+        const f = clamp((time - e.timeMs) / e.lifeMs, 0, 1);
+        const p = proj(e.x, e.y);
+        const base = proc || heavy || gold ? 22 : 17;
+        const pop = heavy || gold ? 5 * Math.sin(Math.PI * Math.min(1, f * 3)) : 0;
+        const halfWidth = measureLabel(caption, base + (heavy || gold ? 5 : 0), 900) / 2 + 5;
+        const margin = cameraInset + 4 + halfWidth;
+        const x = clamp(p.x, margin, CW - margin);
+        const lift = gold ? ROW_PX : Math.min(ROW_PX - 20, 52);
+        const y = effectLabelY(x, p.y - lift - f * 9, halfWidth);
+        const color = proc
+            ? '#fff5b9'
+            : gold
+              ? '#ffdb72'
+              : e.critical
+                ? '#fff6e4'
+                : e.kind === 'counter'
+                  ? '#ffcf83'
+                  : e.kind === 'hit'
+                    ? '#fff0c9'
+                    : '#d3f2ff';
+        const stroke = proc
+            ? viewTeam(e.s)
+                ? '#862917'
+                : '#17396b'
+            : gold
+              ? '#5c3516'
+              : e.critical
+                ? '#aa2d19'
+                : heavy
+                  ? '#743218'
+                  : '#25312b';
+        drawLabel(caption, x, y, base + pop, color, {
+            weight: 900,
+            stroke,
+            strokeWidth: proc || heavy ? 6 : 4,
+            alpha: Math.min(1, (1 - f) * (proc || heavy ? 3 : 1.6)),
+        });
+    }
 }
 function drawBoard() {
     if (!ctx.beginFrame({ width: CW, height: CH, clearColor: [0, 0, 0, 1] })) return;
@@ -716,37 +899,23 @@ function drawBoard() {
     const picked = get(selection),
         selected = isVisible(picked) ? picked : null,
         b = visibleOcc();
-    if (
-        S.phase === 'shop' &&
-        selected &&
-        selected.s === localSide &&
-        !S.ready[localSide] &&
-        selected.x === null &&
-        !mergePending
-    ) {
-        for (let y = 0; y < H; y++)
-            for (let x = 0; x < W; x++)
-                if (canPlace(selected, x, y, b)) {
-                    const p = proj(x, y);
-                    world.disc(p.x, p.y, 10, 7, '#20764b58');
-                    world.disc(p.x, p.y, 3.2, 2.3, '#d0f2b6cc');
-                }
+    const options = deploymentOptions(selected, b);
+    const preview = previewFor(selected, viewState.hover);
+    if (options && !mergePending && !preview) {
+        const targets = new Set();
+        for (const option of options) {
+            drawForecast(option);
+            if (option.plan.q?.v) targets.add(option.plan.q.v);
+        }
+        for (const target of targets) {
+            const p = proj(target.x, target.y);
+            world.ring(p.x, p.y, 32, 17, '#fff0a0');
+        }
     }
     if (selected && onBoard(selected) && S.phase !== 'end') {
         const p = proj(selected.x, selected.y);
         world.disc(p.x, p.y, 25 + (viewY(selected.y) / 9) * 8, 17, '#ffec924b');
     }
-    if (
-        viewState.hover &&
-        S.phase === 'shop' &&
-        selected &&
-        selected.x === null &&
-        canPlace(selected, viewState.hover.x, viewState.hover.y, b)
-    ) {
-        const p = proj(viewState.hover.x, viewState.hover.y);
-        world.disc(p.x, p.y, 22, 14, '#d1f0ab77');
-    }
-    const preview = previewFor(selected, viewState.hover);
     drawIntent(preview);
     const arr = visibleBoard()
         .map((u) => ({ u, p: visual(u, time) }))
@@ -796,11 +965,8 @@ function drawBoard() {
     labelBounds.length = 0;
     for (const { u, p } of arr) {
         if (p.arriving) continue;
-        // A lunge is not a move. Keep HP and stars at its occupied intersection.
-        const kind = u.act?.kind;
-        const atOrigin =
-            !isBoss(u) && (kind === 'attack' || kind === 'return' || kind === 'counter');
-        const anchor = atOrigin ? { x: u.x, y: u.y, z: 0 } : p;
+        // The gauge follows the rendered pose, including contact and the return trip.
+        const anchor = p;
         if (effects.length) {
             const point = proj(anchor.x, anchor.y);
             const sc = unitViewScale(anchor.y);
@@ -808,7 +974,9 @@ function drawBoard() {
             labelBounds.push({
                 x: point.x,
                 halfWidth: (isBoss(u) ? 36 : 22) * sc,
-                top: baseY - (skinMode === 'cute' ? 16 : 30) * sc,
+                top:
+                    baseY -
+                    (isBoss(u) ? 74 : skinMode === 'cute' ? (u.star === 3 ? 52 : 41) : 30) * sc,
                 bottom: baseY + (skinMode === 'cute' ? 12 : 24) * sc,
             });
         }
@@ -816,49 +984,25 @@ function drawBoard() {
         else drawClassicStatus(u, anchor, time);
     }
     if (preview) {
-        const a = proj(preview.x, preview.y),
-            label = '공개 기물 기준 · ' + preview.label;
-        const margin = cameraInset + 8;
-        const w = Math.min(CW - margin * 2, measureLabel(label, 17, 800) + 20),
-            x = clamp(a.x - w / 2, margin, CW - w - margin),
-            y = clamp(a.y - 65, 62, CH - 50);
-        rr(x, y, w, 26, 5, '#20332ff2', '#e6d7a9');
-        text(
-            label,
-            x + w / 2,
-            y + 13,
-            17,
-            preview.kind === 'attack' ? '#ffb0a2' : preview.kind === 'move' ? '#93e7bc' : '#f5d698',
-            800,
-        );
+        drawForecastLabel('공개 기물 기준 · ' + preview.label);
+    } else if (options?.length) {
+        if (mergePending) {
+            const summaries = options.map(({ candidate, action }) => {
+                const cell =
+                    String.fromCharCode(65 + viewX(candidate.x)) + (H - viewY(candidate.y));
+                const point = proj(candidate.x, candidate.y);
+                const x = clamp(point.x - 25, cameraInset + 22, CW - cameraInset - 22);
+                const y = point.y - 35;
+                rr(x - 18, y - 12, 36, 24, 6, '#183530fa', '#ffd478');
+                text(cell, x, y, 17, '#ffe699', 900);
+                return cell + ' ' + (ELEMENTS[candidate.element]?.name ?? '') + ' · ' + action;
+            });
+            drawForecastLabel('합성 예상   ' + summaries.join('    |    '));
+        } else {
+            drawForecastKey();
+        }
     }
-    for (const e of effects) {
-        const proc = e.kind === 'augmentProc';
-        const caption = proc ? PROC_CAPTION[e.augmentId] : e.text;
-        if (!caption) continue;
-        const f = clamp((time - e.timeMs) / e.lifeMs, 0, 1);
-        const p = proj(e.x, e.y);
-        const gold = e.kind === 'raidGold';
-        const color = proc
-            ? '#fff4ad'
-            : gold
-              ? '#ffdb72'
-              : e.kind === 'counter'
-                ? '#ffbd61'
-                : e.kind === 'hit'
-                  ? '#ffe3a2'
-                  : '#d3f2ff';
-        const pop = gold ? Math.sin(Math.PI * Math.min(1, f * 3)) : 0;
-        const margin = cameraInset + 8 + caption.length * 9;
-        const x = clamp(p.x, margin, CW - margin);
-        const y = effectLabelY(x, p.y - Math.min(ROW_PX - 20, 45) - f * 9, caption.length * 7);
-        drawLabel(caption, x, y, gold ? 21 + 6 * pop : proc ? 18 : 16, color, {
-            weight: 900,
-            stroke: proc ? (viewTeam(e.s) ? '#862917' : '#17396b') : gold ? '#5c3516' : '#25312b',
-            strokeWidth: proc ? 6 : gold ? 4 : 3,
-            alpha: proc ? Math.min(1, (1 - f) * 3) : 1 - f,
-        });
-    }
+    drawCombatCaptions(effects, time);
     endLabels();
     frameStats = ctx.endFrame();
     if (!$('renderStatus').hidden) $('renderStatus').hidden = true;
@@ -904,8 +1048,8 @@ function drawClassicStatus(u, pos, time) {
     const depth = 7 * sc,
         cy = p.y - 8 * sc - pos.z;
     const bw = r * 1.6,
-        bh = 4.1 * sc,
-        yy = cy - h - 6.5 * sc;
+        bh = 5.5 * sc,
+        yy = cy - h - 7.5 * sc;
     rr(p.x - bw / 2, yy, bw, bh, 1.8, '#29362d');
     rr(
         p.x - bw / 2,
@@ -918,7 +1062,7 @@ function drawClassicStatus(u, pos, time) {
     drawElement(u, p.x - bw / 2 - 7 * sc, yy + 2 * sc, sc);
     const v = actionDisplay(u, time),
         dw = r * 1.6,
-        dh = 6.5 * sc,
+        dh = 3.2 * sc,
         sy = cy + h + depth + 1.7 * sc,
         sx = p.x - dw / 2;
     if (u.star > 1) drawRank(u, p.x, sy, sc);
