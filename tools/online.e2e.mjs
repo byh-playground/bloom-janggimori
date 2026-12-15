@@ -118,9 +118,14 @@ export async function verifyOnlineDuel(browser, url) {
                 peer.evaluate(async () => {
                     const g = window.__game;
                     const { matchStateHash } = await import('/src/online-model.js');
+                    const model = await import('/src/game.js');
+                    const boss = model.bossFor(g.localSide);
                     return {
                         side: g.localSide,
                         units: g.state.units.length,
+                        visible: g.visibleBoard().length,
+                        boss: [boss.id,boss.x,boss.y,boss.hp],
+                        snapshotValid: model.validMatchState(model.captureMatchState()),
                         gold: g.state.gold,
                         hash: matchStateHash(),
                         rtc: window.__testPeer.room.peerConnection.connectionState,
@@ -132,7 +137,8 @@ export async function verifyOnlineDuel(browser, url) {
             initial.map((s) => s.side),
             [0, 1],
         );
-        assert.ok(initial.every((s) => s.units === 2 && s.rtc === 'connected'));
+        assert.ok(initial.every((s) => s.units === 4 && s.visible === 2 && s.snapshotValid && s.rtc === 'connected'));
+        assert.deepEqual(initial.map((s) => s.boss.slice(1)), [[4,3,350],[4,6,350]]);
         assert.ok(initial.every((s) => s.gold.join(',') === '10,10'));
         assert.equal(initial[0].hash, initial[1].hash);
         console.log('Online duel: initial RTC state synchronized');
@@ -261,22 +267,25 @@ export async function verifyOnlineDuel(browser, url) {
                     () =>
                         window.__game.state.phase === 'deploy' &&
                         window.__game.state.tick === 0 &&
-                        window.__game.visibleBoard().length === 2,
+                        window.__game.visibleBoard().length === 3,
                 ),
             ),
         );
         await Promise.all(
-            [host, guest].map((peer) =>
-                peer.waitForFunction(() => {
+            [host, guest].map((peer, i) =>
+                peer.waitForFunction((expected) => {
                     const g = window.__game;
                     const units = g.visibleBoard();
                     return (
                         g.state.phase === 'battle' &&
                         g.state.raid?.length === 2 &&
-                        units.some((u) => u.raidFor === g.localSide && u.t === 'bt') &&
+                        units.some((u) =>
+                            u.raidFor === g.localSide && u.t === 'bt' &&
+                            u.id === expected[0] && u.x === expected[1] && u.y === expected[2]
+                        ) &&
                         units.every((u) => (u.raidFor ?? u.s) === g.localSide)
                     );
-                }),
+                }, initial[i].boss),
             ),
         );
         await Promise.all(

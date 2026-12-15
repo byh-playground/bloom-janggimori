@@ -69,7 +69,7 @@ export async function measureArena(page, viewport, { candidate = true } = {}) {
         const textIssues = [];
         const blocks = [
             ...document.querySelectorAll(
-                '#reroll, #lock, #quickSell, #infoBtn, #tutorialExit, #start, #speed, #gold, .wallet .income, #benchCount, #shop button, #bench button, #synergyBar, #clock, #roundLabel, #hp0, #hp1, #onlineReady',
+                '#reroll, #lock, #quickSell, #infoBtn, #tutorialExit, #start, #speed, #gold, .wallet .income, #benchCount, #shop button, #bench button, #synergyBar, #clock, #roundLabel, #hp0, #hp1, #battleGold, #enemyTeam, #myTeam, #onlineReady',
             ),
         ].filter((el) => el.getClientRects().length);
         const overlaps = (a, b) =>

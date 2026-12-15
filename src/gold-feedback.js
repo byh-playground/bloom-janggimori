@@ -74,7 +74,7 @@ function gainChip(receipt, destination) {
     const chip = document.createElement('span');
     chip.className = 'gold-gain-chip';
     chip.dataset.source = receipt.source;
-    const source = { raid: '보스', income: '수입', sell: '판매' }[receipt.source];
+    const source = { raid: '보스', income: '수입', sell: '판매', combined: '획득' }[receipt.source];
     chip.textContent = `${source} +${receipt.amount}G`;
     const direction = destination.y < 65 ? 1 : -1;
     chip.style.left = limit(destination.x, 56, innerWidth - 56) + 'px';
@@ -111,7 +111,7 @@ export function renderGoldFeedback() {
     const total = receipts.reduce((sum, receipt) => sum + receipt.amount, 0);
     const latest = receipts.at(-1);
     if (receipts.length > 1) {
-        const combined = { ...latest, amount: total };
+        const combined = { ...latest, source: 'combined', amount: total };
         gainChip(combined, destination);
     } else gainChip(latest, destination);
     $('goldStatus').textContent = `골드 ${total} 획득, 현재 ${S.gold[localSide]}G`;

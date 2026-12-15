@@ -126,11 +126,10 @@ try {
         const first = {};
         for (const t of Object.keys(g.TYPES)) {
             if (t !== 'k' && !g.TYPES[t].cost) continue;
-            g.reset(11);
+            g.reset(11, { round: 4 });
             g.S.augmentOffers = [[], []];
             g.S.augments = [[], []];
             const s = g.S;
-            s.round = 4;
             const u = g.unit(t, 0, 1, 4, 8);
             // Read first *eligibility*, not a forced attack for pieces with no target.
             s.units = [u];
@@ -140,11 +139,10 @@ try {
                 c.step();
             first[t] = { expected: g.actionCooldownMs(u), observed: u.act?.startMs ?? s.timeMs };
         }
-        g.reset(11);
+        g.reset(11, { round: 4 });
         g.S.augmentOffers = [[], []];
         g.S.augments = [[], []];
         const s = g.S;
-        s.round = 4;
         const rook = g.unit('e', 0);
         const enemy = g.unit('r', 1, 1, 4, 4);
         s.units = [g.king(0), g.king(1), rook, enemy];
@@ -179,13 +177,13 @@ try {
                 [command('augment', { id: g.S.augmentOffers[1][0] })],
             );
             tick([command('buy', { index: 0 })], [command('buy', { index: 0 })]);
-            const u = g.S.units.find((u) => u.t !== 'k' && u.s === 0);
-            const w = g.S.units.find((u) => u.t !== 'k' && u.s === 1);
+            const u = g.S.units.find((u) => u.t !== 'k' && u.raidFor == null && u.s === 0);
+            const w = g.S.units.find((u) => u.t !== 'k' && u.raidFor == null && u.s === 1);
             tick(
                 [command('place', { id: u.id, x: 3, y: 7 })],
                 [command('place', { id: w.id, x: 5, y: 2 })],
             );
-            assert.equal(g.visibleBoard().length, 2);
+            assert.equal(g.visibleBoard().length, 3);
             tick([command('ready', { ready: true })]);
             assert.equal(g.S.phase, 'shop');
             tick([], [command('ready', { ready: true })]);
