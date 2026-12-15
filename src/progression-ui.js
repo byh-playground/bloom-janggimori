@@ -1,4 +1,4 @@
-import { S, localSide, synergyCounts } from './game.js';
+import { S, localSide, synergyCounts, TYPES } from './game.js';
 import {
     ELEMENTS,
     ELEMENT_IDS,
@@ -10,6 +10,25 @@ import {
 } from './progression.js';
 import { $ } from './view-state.js';
 
+function augmentContent(id) {
+    const a = AUGMENTS[id];
+    const title = a.unit ? TYPES[a.unit].name + ' · ' + a.name : a.name;
+    const summary = '<strong>' + title + '</strong><span>' + describeAugment(id) + '</span>';
+    if (!a.unit) return summary;
+    return (
+        summary +
+        Object.entries(a.tiers)
+            .map(
+                ([star, effect]) =>
+                    '<span class="augment-tier"><b>' +
+                    star +
+                    '성</b> ' +
+                    a.describe(effect) +
+                    '</span>',
+            )
+            .join('')
+    );
+}
 let callbacks;
 export function elementBadge(element) {
     const e = ELEMENTS[element];
@@ -49,9 +68,7 @@ export function renderProgressionUI() {
             return `<div class="trait-detail" style="--element-color:${e.color}"><b>${e.glyph} ${e.name} · ${counts[id]}종</b><div>${SYNERGY_THRESHOLDS.map((n, i) => `<span class="${i < level ? 'active' : ''}">${n}종 · ${describeEffect(e.effect, e.values[i])}</span>`).join('')}</div></div>`;
         }).join('');
         $('ownedAugments').innerHTML = owned.length
-            ? owned
-                  .map((id) => `<div><b>${AUGMENTS[id].name}</b> · ${describeAugment(id)}</div>`)
-                  .join('')
+            ? owned.map((id) => `<div>${augmentContent(id)}</div>`).join('')
             : '선택한 증강이 없어요.';
     }
     const dialog = $('augmentDialog');
@@ -70,7 +87,7 @@ export function renderProgressionUI() {
         $('augmentChoices').innerHTML = offers
             .map(
                 (id) =>
-                    `<button type="button" class="augment-choice" data-augment="${id}" ${allowed ? '' : 'disabled'}><strong>${AUGMENTS[id].name}</strong><span>${describeAugment(id)}</span></button>`,
+                    `<button type="button" class="augment-choice" data-augment="${id}" ${allowed ? '' : 'disabled'}>${AUGMENTS[id].unit ? callbacks.glyph(AUGMENTS[id].unit) : ''}${augmentContent(id)}</button>`,
             )
             .join('');
         for (const button of $('augmentChoices').querySelectorAll('[data-augment]'))

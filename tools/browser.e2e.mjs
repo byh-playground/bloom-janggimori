@@ -661,6 +661,45 @@ try {
             progression.freeRecruit,
     );
 
+    const shockwave = await page.evaluate(() => {
+        const g = window.__game;
+        function strike(side, stars, mergeFirst = false) {
+            // Round 5 seed 1 offers Shockwave to the player. The AI takes Fusion.
+            g.reset(1, false, 5);
+            const s = g.state;
+            const elephant = g.unit('e', side, 1, 2, side ? 3 : 6, 'fire');
+            const target = g.unit('e', 1 - side, 1, 4, side ? 6 : 3, 'water');
+            const adjacent = g.unit('r', 1 - side, 1, 5, target.y, 'metal');
+            s.units = [g.king(0), g.king(1), elephant, target, adjacent];
+            function merge() {
+                for (let tier = 1; tier < stars; tier++) {
+                    for (let i = 0; i < 2; i++)
+                        s.units.push(g.unit('e', side, tier, null, null, 'fire'));
+                    g.resolveMerges(side);
+                }
+            }
+            if (mergeFirst) merge();
+            document.querySelector('#augmentChoices [data-augment="shockwave"]').click();
+            if (!mergeFirst) merge();
+            if (!s.augments[0].includes('shockwave') || s.augments[1].includes('shockwave'))
+                throw Error('Shockwave must belong only to the side that chose it');
+            g.startBattle();
+            for (const u of s.units) if (u !== elephant) u.readyAtMs = 10000;
+            const hp = target.hp,
+                nearbyHp = adjacent.hp;
+            while (target.hp === hp && s.timeMs < 3000 && s.phase === 'battle') g.step();
+            return [elephant.star, elephant.hp, hp - target.hp, nearbyHp - adjacent.hp];
+        }
+        return [strike(0, 1), strike(0, 2), strike(0, 3, true), strike(1, 2), strike(1, 3)];
+    });
+    assert.deepEqual(shockwave, [
+        [1, 250, 40, 0],
+        [2, 625, 80, 40],
+        [3, 1563, 160, 160],
+        [2, 625, 80, 0],
+        [3, 1563, 160, 0],
+    ]);
+
     const raid = await page.evaluate(async () => {
         const g = window.__game;
         const model = await import('/src/game.js');

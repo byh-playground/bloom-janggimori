@@ -4,6 +4,7 @@ import {
     W,
     H,
     roundDurationMs,
+    abilityFor,
     actionCooldownMs,
     nextChargeMs,
     chargeAction,
@@ -39,7 +40,6 @@ import {
     invalidate,
     emitPresentation,
 } from './game.js';
-import { abilityFor } from './progression.js';
 import { advanceImpacts, applyImpulse, land, strikeImpulse } from './impact.js';
 import { raidPlan, raidAttack } from './raid.js';
 // Battle decisions use board geometry only; purchases / unit IDs do not grant priority.
