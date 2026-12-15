@@ -1,0 +1,70 @@
+#shopTip {
+    position: fixed;
+    z-index: 50;
+    pointer-events: none;
+    user-select: none;
+    width: min(310px, calc(100vw - 20px));
+    padding: 10px;
+    border: 1px solid #728478;
+    border-radius: 12px;
+    background: #142824;
+    box-shadow: 0 6px 22px #0008;
+    line-height: 1.45;
+    font-size: 12px;
+    color: #dbe7df;
+    word-break: keep-all;
+}
+.shop-tip-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--gold);
+    font-weight: 700;
+    margin-bottom: 6px;
+}
+.shop-tip-heading strong {
+    color: var(--ink);
+    font-size: 16px;
+}
+.shop-tip-heading b {
+    color: var(--trait);
+    font-size: 13px;
+    margin-right: 4px;
+}
+.shop-tip-body {
+    display: grid;
+    grid-template-columns: 76px 1fr;
+    align-items: center;
+    gap: 9px;
+}
+.shop-tip-stats {
+    font-size: 11px;
+}
+.shop-tip-stats b {
+    color: var(--ink);
+    font-size: 12px;
+}
+.shop-tip-range {
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--green);
+    font-weight: 750;
+}
+.shop-tip-effect {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid #465b53;
+    font-weight: 700;
+    color: var(--trait);
+}
+.shop-tip-augment {
+    color: var(--gold);
+}
+@media (max-height: 360px) {
+    #shopTip {
+        padding: 7px;
+    }
+    .shop-tip-body {
+        grid-template-columns: 68px 1fr;
+    }
+}

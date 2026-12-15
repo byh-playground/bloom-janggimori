@@ -380,6 +380,9 @@ body:not(.showcase-mode) #gameScreen .side {
     line-height: 10px;
 }
 #gameScreen .offer {
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
     justify-items: center;

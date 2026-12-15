@@ -455,11 +455,12 @@ export function setLocalSide(side) {
     if (side !== 0 && side !== 1) throw new RangeError('Invalid player side');
     localSide = side;
     mergePending = S?.pending[side] ?? null;
-    selection = null;
+    focusBench();
     invalidate();
 }
 export let S,
     selection = null,
+    placementId = null,
     mergePending = null,
     msg = '',
     dirty = true;
@@ -471,7 +472,10 @@ export function consumeDirty() {
 }
 export function select(id) {
     if (id !== null && selection !== id) emitPresentation({ kind: 'selection', side: localSide });
-    selection = id ?? nextPlacement();
+    // Inspecting a board piece never consumes the player's bench choice.
+    const u = get(id);
+    if (S.phase === 'shop' && !mergePending && u?.s === localSide && u.x === null) placementId = id;
+    selection = id ?? placementId;
     invalidate();
 }
 function editable(s) {
@@ -523,8 +527,11 @@ function rollShop(side, focused = false) {
     return shop;
 }
 function unit(t, s, star = 1, x = null, y = null, element = null) {
+    return makeUnit(++uid, t, s, star, x, y, element);
+}
+function makeUnit(id, t, s, star, x, y, element) {
     return {
-        id: ++uid,
+        id,
         t,
         s,
         element,
@@ -588,9 +595,14 @@ function visibleBoard() {
 function ownUnits(s) {
     return S.units.filter((u) => u.s === s && u.raidFor == null && !u.summoned && alive(u));
 }
-function nextPlacement(whenEmpty = null) {
-    if (S.phase !== 'shop' || mergePending) return null;
-    return ownUnits(localSide).find((u) => u.x === null)?.id ?? whenEmpty;
+function benchChoice(preferredId = null) {
+    if (S?.phase !== 'shop' || mergePending) return null;
+    const bench = ownUnits(localSide).filter((u) => u.x === null);
+    return bench.find((u) => u.id === preferredId)?.id ?? bench[0]?.id ?? null;
+}
+function focusBench(whenEmpty = null) {
+    placementId = benchChoice();
+    selection = placementId ?? whenEmpty;
 }
 function get(id) {
     return S.units.find((u) => u.id === id && alive(u));
@@ -835,6 +847,8 @@ function canPlace(u, x, y, b = occFor(u)) {
         !u.summoned &&
         alive(u) &&
         u.x === null &&
+        Number.isInteger(x) &&
+        Number.isInteger(y) &&
         inside(x, y) &&
         ownHalf(y, u.s) &&
         !at(b, x, y) &&
@@ -844,23 +858,25 @@ function canPlace(u, x, y, b = occFor(u)) {
 }
 function place(u, x, y) {
     if (!u || !editable(u.s) || !canPlace(u, x, y)) return false;
+    commitPlacement(u, x, y);
+    return true;
+}
+function commitPlacement(u, x, y) {
     u.x = x;
     u.y = y;
     u.deployedRound = S.round;
     chargeAction(u, true);
     u.prev = null;
     if (u.s === localSide) {
-        const next = nextPlacement(u.id);
-        selection = next;
+        focusBench(u.id);
         say(
-            next === u.id
+            placementId === null
                 ? `${TYPES[u.t].name} 배치 완료 · 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`
-                : `${TYPES[u.t].name} 배치 완료 · 다음 ${TYPES[get(next).t].name} 배치`,
+                : `${TYPES[u.t].name} 배치 완료 · 다음 ${TYPES[get(placementId).t].name} 배치`,
         );
     }
     emitPresentation({ kind: 'place', side: u.s, x });
     dirty = true;
-    return true;
 }
 function groups(s) {
     let m = {};
@@ -926,7 +942,7 @@ function resolveMerges(s) {
     for (let count = 0; count < 50; count++) {
         const g = groups(s)[0];
         if (!g) {
-            if (s === localSide) selection = nextPlacement(selection);
+            if (s === localSide) focusBench(selection);
             return;
         }
         let board = g.filter(onBoard);
@@ -937,7 +953,7 @@ function resolveMerges(s) {
                 t: g[0].t,
                 star: g[0].star,
             });
-            if (s === localSide) selection = null;
+            if (s === localSide) focusBench();
             return;
         }
         let anchor = board.sort((a, b) => b.hp - a.hp)[0] || g[0];
@@ -955,26 +971,47 @@ function chooseMerge(id, s = localSide) {
     resolveMerges(s);
     return true;
 }
+// A preview uses the next actor's opening roll without reserving an ID or consuming RNG.
+export function shopPiece(s, i) {
+    const offer = Number.isInteger(i) && S.shops[s]?.[i];
+    return offer ? makeUnit(uid + 1, offer.t, s, 1, null, null, offer.element) : null;
+}
+export function shopMerges(s, i) {
+    const offer = Number.isInteger(i) && S.shops[s]?.[i];
+    return (
+        !!offer &&
+        ownUnits(s).filter((u) => u.t === offer.t && u.star === 1).length >= MERGE_COUNT - 1
+    );
+}
+export function buyPlace(s, i, x, y) {
+    return purchase(s, i, { x, y });
+}
 function buy(s, i) {
-    if (!editable(s) || !Number.isInteger(i) || i < 0 || i >= S.shops[s].length) return false;
-    const offer = S.shops[s][i];
-    if (!offer || S.gold[s] < buyCost(s, offer.t)) return false;
-    const { t, element } = offer;
-    const bench = ownUnits(s).filter((u) => u.x === null);
-    const matching = ownUnits(s).filter((u) => u.t === t && u.star === 1).length;
-    if (bench.length >= BENCH && matching < MERGE_COUNT - 1) return false;
+    return purchase(s, i, null);
+}
+function purchase(s, i, spot) {
+    if ((s !== 0 && s !== 1) || !editable(s)) return false;
+    const candidate = shopPiece(s, i);
+    if (!candidate || (spot && !canPlace(candidate, spot.x, spot.y))) return false;
+    const { t, element } = candidate;
     const cost = buyCost(s, t);
+    const merge = shopMerges(s, i);
+    if (S.gold[s] < cost || (!merge && ownUnits(s).filter((u) => u.x === null).length >= BENCH))
+        return false;
+    // Commit only after validating both actions. A third copy follows the normal merge flow.
     S.gold[s] -= cost;
     if (!cost) S.augmentUses[s].freeRecruit = true;
     S.shops[s][i] = null;
     const u = unit(t, s, 1, null, null, element);
     u.freeCopies = cost ? 0 : 1;
     S.units.push(u);
-    if (s === localSide) {
-        say(`${TYPES[t].name} 구매 · 대기석 앞부터 배치`);
-    }
     emitPresentation({ kind: 'buy', side: s });
-    resolveMerges(s);
+    if (spot && !merge) {
+        commitPlacement(u, spot.x, spot.y);
+    } else {
+        if (s === localSide) say(`${TYPES[t].name} 구매 · 대기석 앞부터 배치`);
+        resolveMerges(s);
+    }
     dirty = true;
     return true;
 }
@@ -986,7 +1023,7 @@ function sell(id = selection, s = localSide) {
     u.dead = true;
     u.act = null;
     if (s === localSide) {
-        selection = nextPlacement();
+        focusBench();
         say(`${TYPES[u.t].name} 판매 · +${price(u)} G`);
     }
     dirty = true;
@@ -1136,7 +1173,7 @@ function reset(useSeed = 1, { online = false, round = 1 } = {}) {
     S.shops = [rollShop(0), rollShop(1)];
     S.units.push(unit('k', 0, 1, 4, 8), unit('k', 1, 1, 4, 1));
     prepareRaid();
-    selection = null;
+    placementId = selection = null;
     mergePending = null;
     msg = '';
     prepareAugments();
@@ -1157,7 +1194,7 @@ function beginDeployment() {
     S.phase = 'deploy';
     emitPresentation({ kind: 'phase', phase: S.phase });
     S.deployElapsedMs = 0;
-    selection = null;
+    placementId = selection = null;
     say(
         isRaidRound(S.round)
             ? '레이드에 내 신규 병력이 합류합니다.'
@@ -1185,6 +1222,7 @@ function startBattle() {
     S.fragments = [];
     S.judgments = [];
     if (S.raid) beginRaid();
+    placementId = null;
     if (!get(selection) || !onBoard(get(selection))) selection = null;
     say(
         S.raid
@@ -1225,7 +1263,7 @@ function endRound() {
     prepareRaid();
     prepareAugments();
     if (!S.online) aiShop();
-    selection = nextPlacement(selection);
+    focusBench(selection);
     say(
         wasRaid
             ? '레이드 종료 · 남은 체력을 유지한 채 원래 위치로 돌아갑니다.'
@@ -1379,6 +1417,7 @@ export function applyShopCommand(side, command) {
     if (kind === 'merge') return Number.isInteger(id) && chooseMerge(id, side);
     if (!editable(side)) return false;
     if (kind === 'buy') return buy(side, index);
+    if (kind === 'buyPlace') return buyPlace(side, index, x, y);
     if (kind === 'reroll') {
         const applied = reroll(side);
         if (applied && side === localSide) say('새 기물 5개가 등장했습니다.');
@@ -1880,7 +1919,9 @@ export function restoreMatchState(snapshot) {
         },
     });
     mergePending = S.pending[localSide];
-    if (!isVisible(get(selection))) selection = nextPlacement();
+    placementId = benchChoice(placementId);
+    const inspected = get(selection);
+    if (mergePending || !isVisible(inspected) || !onBoard(inspected)) selection = placementId;
     msg = '';
     invalidate();
 }
