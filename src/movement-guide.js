@@ -75,6 +75,10 @@ function diagram(example) {
     return `<svg class="movement-diagram" viewBox="0 0 84 84" aria-hidden="true"><rect width="84" height="84" rx="8" class="guide-background"/><g class="guide-grid">${grid.join('')}</g>${path}${dots}${hurdle}<circle class="guide-origin" cx="${px(x)}" cy="${py(y)}" r="7"/><text class="guide-letter" x="${px(x)}" y="${py(y)}">${TYPES[type].glyph}</text></svg>`;
 }
 
+export function movementDiagram(type) {
+    return diagram(EXAMPLES.find((example) => example.type === type));
+}
+
 function card(example, glyph) {
     const { type, shared } = example;
     const info = TYPES[type];

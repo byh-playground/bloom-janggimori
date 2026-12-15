@@ -173,14 +173,17 @@ export async function verifyOnlineDuel(browser, url) {
         assert.deepEqual(augments[0], augments[1]);
 
         async function deploy(peer) {
-            await peer.locator('#shop button[data-i="0"]').click();
-            await peer.waitForFunction(() => {
-                const g = window.__game;
-                return (
-                    g.state.units.some((u) => u.s === g.localSide && u.x === null && !u.dead) &&
-                    !document.getElementById('start').disabled
-                );
-            });
+            const offer = peer.locator('#shop button[data-i="0"]');
+            if (peer === host) {
+                await offer.click();
+                await peer.waitForFunction(() => {
+                    const g = window.__game;
+                    return (
+                        g.state.units.some((u) => u.s === g.localSide && u.x === null && !u.dead) &&
+                        !document.getElementById('start').disabled
+                    );
+                });
+            }
             // Screen-local (3,7), a legal empty palace point for every piece type.
             const board = peer.locator('#board');
             const rect = await board.boundingBox();
@@ -189,7 +192,17 @@ export async function verifyOnlineDuel(browser, url) {
                 const p = proj(3, 7);
                 return [p.x / CW, (p.y - 7) / CH];
             });
-            await page.mouse.click(rect.x + rect.width * x, rect.y + rect.height * y);
+            const targetX = rect.x + rect.width * x;
+            const targetY = rect.y + rect.height * y;
+            if (peer === host) await page.mouse.click(targetX, targetY);
+            else {
+                // The guest sends one buyPlace command from the mirrored shop.
+                const slot = await offer.boundingBox();
+                await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height / 2);
+                await page.mouse.down();
+                await page.mouse.move(targetX, targetY, { steps: 5 });
+                await page.mouse.up();
+            }
             await peer.waitForFunction(() => {
                 const g = window.__game;
                 return (

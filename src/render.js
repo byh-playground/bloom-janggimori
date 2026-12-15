@@ -740,6 +740,9 @@ function deploymentField(u, b) {
         S.augments,
         mergePending,
         u?.id,
+        u?.t,
+        u?.element,
+        u?.star,
         b
             .filter(Boolean)
             .map((v) => [
@@ -904,6 +907,9 @@ function previewFor(u, spot = null) {
         S.matchSeed,
         S.timeMs,
         u.id,
+        u.t,
+        u.element,
+        u.star,
         ghost ? spot : null,
         S.augments[u.s],
         b
@@ -1001,7 +1007,7 @@ function markCannonScreen(screen, label) {
             strokeWidth: 6,
         });
 }
-function drawIntent(p) {
+function drawIntent(p, unit) {
     if (!p) return;
     const a = proj(p.x, p.y);
     const color = p.q?.v ? (p.delayMs ? '#126846' : '#a8332c') : '#775a29';
@@ -1046,9 +1052,8 @@ function drawIntent(p) {
     }
     if (p.ghost) {
         world.disc(a.x, a.y, 20, 14, '#d1f0ab88');
-        const u = get(selection);
         world.ghost(a.x, a.y - 8, color);
-        text(TYPES[u.t].glyph, a.x, a.y - 8, 23, color, 900);
+        text(TYPES[unit.t].glyph, a.x, a.y - 8, 23, color, 900);
     }
 }
 // Two-syllable callouts leave room for adjacent damage numbers.
@@ -1216,12 +1221,13 @@ function drawBoard() {
         boss && effects.findLast((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
     const recovery = impact ? (1 - clamp((time - impact.timeMs) / 300, 0, 1)) ** 2 : 0;
     // Team identity is displayed in the header; reserve the entire canvas for the board.
-    const picked = get(selection),
+    const picked = viewState.shopDrag?.unit ?? get(selection),
         selected = isVisible(picked) ? picked : null,
         b = visibleOcc();
     const field = deploymentField(selected, b);
     const options = field?.options;
-    const preview = previewFor(selected, viewState.hover);
+    const merging = viewState.shopDrag?.merge;
+    const preview = merging ? null : previewFor(selected, viewState.hover);
     const defense = preview?.ghost ? preview.defense : field?.defense;
     if (defense) drawThreats(defense);
     if (options && mergePending) {
@@ -1229,6 +1235,11 @@ function drawBoard() {
             const p = proj(candidate.x, candidate.y);
             const scale = unitViewScale(candidate.y);
             world.ring(p.x, p.y, 27 * scale, 15 * scale, MERGE_COLORS[i]);
+        }
+    } else if (merging) {
+        for (const { candidate } of options ?? []) {
+            const p = proj(candidate.x, candidate.y);
+            world.disc(p.x, p.y, 7, 5, '#287c4ba0');
         }
     } else if (options && !preview) {
         const targets = new Set();
@@ -1245,7 +1256,7 @@ function drawBoard() {
         const p = proj(selected.x, selected.y);
         world.disc(p.x, p.y, 25 + (viewY(selected.y) / 9) * 8, 17, '#ffec924b');
     }
-    drawIntent(preview);
+    drawIntent(preview, selected);
     const arr = visibleBoard()
         .map((u) => ({ u, p: visual(u, time) }))
         .sort((a, b) => viewY(a.p.y) - viewY(b.p.y) || viewX(a.p.x) - viewX(b.p.x));
@@ -1332,7 +1343,9 @@ function drawBoard() {
         else drawClassicStatus(shown, anchor, time);
     }
     if (defense) drawDefenseBadges(defense, preview ? null : options);
-    if (preview) {
+    if (merging) {
+        drawForecastLabel('빈칸에 놓으면 구매 후 합성');
+    } else if (preview) {
         drawForecastLabel((defense ? '장군 위협 · ' : '공개 기물 기준 · ') + preview.label);
     } else if (options?.length) {
         if (mergePending) {
@@ -1356,7 +1369,7 @@ function drawBoard() {
             } else drawForecastKey(options[0].candidate);
         }
     }
-    if (defense && !preview && !options?.length)
+    if (defense && !merging && !preview && !options?.length)
         drawForecastLabel(
             '장군 위협 ' + defense.threats.length + '기 · 보호 가능 ' + defense.guards.size + '기',
         );

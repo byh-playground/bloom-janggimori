@@ -1,3 +1,4 @@
+import { showShopTip, hideShopTip } from './shop-tip.js';
 import { finishFocus } from './finish-focus.js';
 import { actionDisplay, gaugeLabel, secondsLeft } from './action-display.js';
 import {
@@ -16,6 +17,10 @@ import {
     raidSpec,
     bossFor,
     selection,
+    placementId,
+    shopPiece,
+    shopMerges,
+    buyPlace,
     mergePending,
     msg,
     consumeDirty,
@@ -148,6 +153,7 @@ function command(kind, args = {}) {
 function executeCommand(kind, args) {
     if (S.online) return viewState.online.submit({ kind, round: S.round, ...args });
     if (kind === 'augment') return chooseAugment(localSide, args.id);
+    if (kind === 'buyPlace') return buyPlace(localSide, args.index, args.x, args.y);
     if (kind === 'buy') return buy(localSide, args.index);
     if (kind === 'reroll') return reroll(localSide);
     if (kind === 'lock') return toggleLock(localSide);
@@ -186,8 +192,10 @@ export function updateDeployment(nowMs) {
     resetClock();
 }
 function pointAt(e) {
-    const r = cv.getBoundingClientRect(),
-        x = ((e.clientX - r.left) / r.width) * CW,
+    const r = cv.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+        return null;
+    const x = ((e.clientX - r.left) / r.width) * CW,
         y = ((e.clientY - r.top) / r.height) * CH;
     let best = null,
         bd = Infinity;
@@ -209,7 +217,7 @@ cv.addEventListener('pointerleave', () => (viewState.hover = null));
 cv.addEventListener('pointerdown', (e) => {
     if (S.phase === 'deploy' || (S.online && S.phase === 'shop' && !canEditInputs())) return;
     const q = pointAt(e),
-        u = get(selection);
+        u = get(placementId);
     const b = visibleOcc();
     let target = q ? at(b, q.x, q.y) : null;
     if (
@@ -429,6 +437,7 @@ function renderTeamHealth(slot, unit, max) {
 }
 
 function renderUI() {
+    if (drag && !validDrag()) cancelDrag();
     consumeDirty();
     renderProgressionUI();
     finishFocus();
@@ -596,7 +605,7 @@ function renderUI() {
     const n = Math.max(BENCH, pending.length),
         benchSig = JSON.stringify([
             pending.map((u) => [u.id, u.star, u.element, u.hp]),
-            selection,
+            placementId,
             mergePending?.eligible,
             owned,
             shop,
@@ -616,7 +625,7 @@ function renderUI() {
                 u.hp < maxHp
                     ? `<span class="injury-bar" aria-hidden="true"><i style="width:${(100 * u.hp) / maxHp}%"></i></span>`
                     : '';
-            if (selection === u.id) classes.push('selected');
+            if (placementId === u.id) classes.push('selected');
             if (eligible) classes.push('mergeable');
             if (bonuses.length) classes.push('augmented');
             const label = `${ELEMENTS[u.element]?.name ?? '무'} 속성 ${TYPES[u.t].name} ${u.star}성 · HP ${u.hp}/${maxHp} · 행동 ${formatCooldown(u)}${bonuses.length ? ' · 증강 ' + bonuses.join(', ') : ''}`;
@@ -630,7 +639,7 @@ function renderUI() {
                 if (mergePending) {
                     command('merge', { id });
                 } else {
-                    select(selection === id ? null : id);
+                    select(id);
                     if (shop && selection) say('선택한 기물을 아군 진영에 배치하세요.');
                 }
                 invalidate();
@@ -674,9 +683,16 @@ function renderUI() {
     $('bench').inert = S.phase === 'deploy' || (S.phase === 'shop' && !shop);
     $('speed').disabled = S.phase === 'deploy';
     $('helpBtn').disabled = S.phase === 'deploy';
-    const candidate = get(selection);
+    if (viewState.shopDrag && S.online) viewState.shopDrag.unit = shopPiece(localSide, drag.index);
+    const candidate = viewState.shopDrag?.unit ?? get(selection);
     const picked = isVisible(candidate) ? candidate : null;
     renderTutorial();
+    if (shop && placementId && selection !== placementId && !viewState.shopDrag)
+        $('boardHint').textContent = `빈칸 탭 · ${TYPES[get(placementId).t].name} 배치`;
+    if (viewState.shopDrag)
+        $('boardHint').textContent = viewState.shopDrag.merge
+            ? '빈칸에 놓으면 합성'
+            : '빈칸에 놓으면 구매 · 배치';
     if (mergePending) $('boardHint').textContent = '전장·버튼에서 남길 기물 선택';
     $('boardHint').title = $('boardHint').textContent;
     const shown = projectedUnit(picked || king(localSide));
@@ -684,6 +700,7 @@ function renderUI() {
     renderRoundReport(picked, glyph, skinMode);
     const sellable =
         shop &&
+        !viewState.shopDrag &&
         !mergePending &&
         picked?.s === localSide &&
         picked.t !== 'k' &&
@@ -734,78 +751,124 @@ $('quickSell').onclick = () => {
     command('sell', { id: selection });
     renderUI();
 };
-// Pointer drag from bench to valid intersections, while preserving tap-to-place.
-let drag = null,
-    skipClickUntil = 0;
-$('bench').addEventListener('pointerdown', (e) => {
-    const el = e.target.closest('[data-u]');
-    if (!el || !canEditInputs() || mergePending || e.button !== 0) return;
-    const u = get(Number(el.dataset.u));
-    if (!u || u.x !== null) return;
-    drag = { id: u.id, pointer: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
-});
-window.addEventListener(
-    'pointermove',
-    (e) => {
-        if (!drag || drag.pointer !== e.pointerId) return;
-        if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
-        if (!drag.moved) {
-            drag.moved = true;
-            select(drag.id);
-            const u = get(drag.id);
-            if (!u) {
-                drag = null;
-                return;
-            }
-            $('dragGhost').innerHTML = glyph(u);
-            $('dragGhost').classList.add('show');
-            toggleDetail(false);
-            invalidate();
-            renderUI();
-        }
-        e.preventDefault();
-        $('dragGhost').style.left = e.clientX + 'px';
-        $('dragGhost').style.top = e.clientY + 'px';
-        viewState.hover = pointAt(e);
-    },
-    { passive: false },
-);
-function stopDrag(e, cancel = false) {
-    if (!drag || drag.pointer !== e.pointerId) return;
-    const d = drag;
-    drag = null;
+// A press commits to one gesture. Only a short, stationary press keeps its native click.
+const HOLD_MS = 450;
+const DRAG_DISTANCE_PX = 7;
+let drag = null;
+let suppressClick = false;
+function validDrag() {
+    return (
+        canEditInputs() &&
+        !mergePending &&
+        drag.round === S.round &&
+        (drag.index == null
+            ? get(drag.unit.id)?.x === null
+            : drag.offer === S.shops[localSide][drag.index])
+    );
+}
+function clearDrag() {
+    clearTimeout(drag.timer);
+    hideShopTip();
     $('dragGhost').classList.remove('show');
+    viewState.shopDrag = null;
     viewState.hover = null;
-    if (!d.moved) return;
-    skipClickUntil = performance.now() + 350;
-    const u = get(d.id),
-        r = $('arenaCamera').getBoundingClientRect();
-    if (
-        !cancel &&
-        u &&
-        e.clientX >= r.left &&
-        e.clientX <= r.right &&
-        e.clientY >= r.top &&
-        e.clientY <= r.bottom
-    ) {
-        const q = pointAt(e);
-        if (!placeFromUI(u, q)) say('아군 진영의 배치 가능한 빈자리를 선택하세요.');
-    }
+    drag = null;
     invalidate();
+}
+function cancelDrag() {
+    if (!drag) return;
+    suppressClick = true;
+    clearDrag();
+}
+function startDrag(e) {
+    if (drag || !e.isPrimary || e.button !== 0 || !canEditInputs() || mergePending) return;
+    const el = e.target.closest('[data-u], [data-i]');
+    if (!el) return;
+    const index = el.hasAttribute('data-i') ? Number(el.dataset.i) : null;
+    const unit = index === null ? get(Number(el.dataset.u)) : shopPiece(localSide, index);
+    if (!unit || unit.x !== null) return;
+    drag = {
+        unit,
+        index,
+        round: S.round,
+        pointer: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        mode: 'press',
+        el,
+    };
+    if (index === null) return;
+    drag.offer = S.shops[localSide][index];
+    drag.timer = setTimeout(() => {
+        if (!validDrag()) return cancelDrag();
+        drag.mode = 'info';
+        suppressClick = true;
+        toggleDetail(false);
+        showShopTip(index, el.getBoundingClientRect());
+    }, HOLD_MS);
+}
+function moveDrag(e) {
+    if (!drag || drag.pointer !== e.pointerId || drag.mode === 'info') return;
+    if (!validDrag()) return cancelDrag();
+    if (drag.mode === 'press') {
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAG_DISTANCE_PX) return;
+        clearTimeout(drag.timer);
+        suppressClick = true;
+        if (drag.el.disabled) return cancelDrag();
+        drag.mode = 'move';
+        if (drag.index === null) select(drag.unit.id);
+        else viewState.shopDrag = { unit: drag.unit, merge: shopMerges(localSide, drag.index) };
+        $('dragGhost').innerHTML = glyph(drag.unit);
+        $('dragGhost').classList.add('show');
+        toggleDetail(false);
+        renderUI();
+    }
+    e.preventDefault();
+    $('dragGhost').style.left = e.clientX + 'px';
+    $('dragGhost').style.top = e.clientY + 'px';
+    viewState.hover = pointAt(e);
+}
+function stopDrag(e) {
+    if (!drag || drag.pointer !== e.pointerId) return;
+    if (!validDrag()) return cancelDrag();
+    const d = drag;
+    clearDrag();
+    if (d.mode !== 'move') return;
+    const q = pointAt(e);
+    if (d.index === null) {
+        if (!placeFromUI(d.unit, q)) say('아군 진영의 배치 가능한 빈자리를 선택하세요.');
+    } else if (q && canPlace(d.unit, q.x, q.y, visibleOcc())) {
+        command('buyPlace', { index: d.index, ...q });
+    } else say('구매 취소 · 배치 가능한 빈칸에 놓으세요.');
     renderUI();
 }
-window.addEventListener('pointerup', (e) => stopDrag(e));
-window.addEventListener('pointercancel', (e) => stopDrag(e, true));
-$('bench').addEventListener(
-    'click',
+window.addEventListener(
+    'pointerdown',
     (e) => {
-        if (performance.now() < skipClickUntil) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-        }
+        if (e.isPrimary) suppressClick = false;
+        if (drag && e.pointerId !== drag.pointer) cancelDrag();
     },
     true,
 );
+for (const dock of [$('bench'), $('shop')]) {
+    dock.addEventListener('pointerdown', startDrag);
+    dock.addEventListener(
+        'click',
+        (e) => {
+            if (suppressClick && e.detail) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        },
+        true,
+    );
+}
+$('shop').addEventListener('contextmenu', (event) => event.preventDefault());
+window.addEventListener('pointermove', moveDrag, { passive: false });
+window.addEventListener('pointerup', stopDrag);
+window.addEventListener('pointercancel', cancelDrag);
+window.addEventListener('blur', cancelDrag);
+document.addEventListener('visibilitychange', cancelDrag);
 $('mergeMsg').onclick = (event) => {
     const button = event.target.closest('[data-merge-id]');
     if (!button || !canEditInputs()) return;
