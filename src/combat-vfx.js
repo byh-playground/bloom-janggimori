@@ -1,8 +1,12 @@
 import { statelessRandom } from '../vendor/deterministic.js';
-import { viewProj as proj } from './board-art.js';
+import { viewProj as proj, unitViewScale } from './board-art.js';
+import { BOSS_TYPES } from './raid.js';
 
 // Pure presentation sampling. Attack/HP/cooldown/positions remain the model's responsibility.
 const STYLES = {
+    bt: { color: 'jade', kind: 'shock', power: 1.5, sparks: 16 },
+    bb: { color: 'gold', kind: 'charge', power: 1.55, sparks: 14 },
+    bg: { color: 'flame', kind: 'shock', power: 1.6, sparks: 15 },
     p: { color: 'gold', kind: 'thrust', power: 0.88, sparks: 7 },
     g: { color: 'azure', kind: 'slash', power: 0.85, sparks: 8 },
     h: { color: 'azure', kind: 'charge', power: 1.1, sparks: 10 },
@@ -43,15 +47,178 @@ function poseAngle(a) {
         to = proj(a.toX, a.toY);
     return Math.atan2(to.y - from.y, to.x - from.x);
 }
+export function drawRaidWarning(world, boss, timeMs) {
+    const a = boss.act;
+    const pattern = BOSS_TYPES[boss.t].pattern;
+    const st = STYLES[boss.t];
+    const phase = sat((timeMs - a.startMs) / Math.max(1, a.endMs - a.startMs));
+    const urgent = a.kind === 'raidStrike' ? 1 : phase;
+    const throb = 0.5 + 0.5 * Math.sin(urgent * Math.PI * 6);
+    for (const [x, y] of a.cells) {
+        const p = proj(x, y);
+        const sc = unitViewScale(y);
+        // Exact logical danger cells; never imply damage outside them.
+        shape(
+            world,
+            'raid-cell',
+            p.x,
+            p.y,
+            53 * sc,
+            47 * sc,
+            0,
+            0.55 + urgent * 0.31,
+            0.1 + urgent * 0.28,
+        );
+    }
+    const origin = proj(a.fromX, a.fromY);
+    const landing = proj(a.landingX ?? a.toX, a.landingY ?? a.toY);
+    if (pattern === 'charge') {
+        const angle = Math.atan2(landing.y - origin.y, landing.x - origin.x);
+        const length = Math.hypot(landing.x - origin.x, landing.y - origin.y);
+        if (length > 0) {
+            const f = urgent * 0.8 + 0.1;
+            fx(
+                world,
+                'spark',
+                st.color,
+                origin.x + (landing.x - origin.x) * f,
+                origin.y + (landing.y - origin.y) * f,
+                Math.min(36, length),
+                12,
+                angle,
+                0.64,
+                0.65,
+            );
+        }
+    } else {
+        const p = pattern === 'slam' ? origin : landing;
+        fx(
+            world,
+            'ring',
+            st.color,
+            p.x,
+            p.y,
+            45 + 12 * throb,
+            27 + 6 * throb,
+            0,
+            0.35 + 0.3 * urgent,
+            0.3 + 0.4 * urgent,
+        );
+    }
+    world.pointLight(origin.x, origin.y - 28, 48, 110, RGB[st.color], 0.28 + 0.85 * urgent ** 2);
+}
+function drawRaidMotion(world, u, pos, timeMs) {
+    const a = u.act;
+    const pattern = BOSS_TYPES[u.t].pattern;
+    const st = STYLES[u.t];
+    const t = sat((timeMs - a.startMs) / Math.max(1, a.endMs - a.startMs));
+    const pulse = Math.sin(t * Math.PI);
+    const p = proj(pos.x, pos.y);
+    const angle = poseAngle(a);
+    if (a.kind === 'raidWindup') {
+        const gathering = 0.25 + t * 0.7;
+        const size = 72 - 24 * t;
+        fx(
+            world,
+            'ring',
+            st.color,
+            p.x,
+            p.y + 3,
+            size,
+            size * 0.43,
+            0,
+            gathering * 0.6,
+            gathering * 0.6,
+        );
+        for (let i = 0; i < 5; i++) {
+            const a = i * Math.PI * 0.4 + t * 2.5;
+            const r = 38 - 19 * t;
+            fx(
+                world,
+                'spark',
+                st.color,
+                p.x + Math.cos(a) * r,
+                p.y + Math.sin(a) * r * 0.5,
+                13,
+                4,
+                a + Math.PI / 2,
+                gathering * 0.7,
+                gathering * 0.8,
+            );
+        }
+    } else if (a.kind === 'raidStrike') {
+        if (pattern === 'charge') {
+            for (let i = 1; i <= 4; i++) {
+                const fade = (1 - i / 5) * pulse;
+                fx(
+                    world,
+                    'spark',
+                    st.color,
+                    p.x - Math.cos(angle) * i * 17,
+                    p.y - 19 - Math.sin(angle) * i * 17,
+                    42 + i * 7,
+                    9,
+                    angle,
+                    fade * 0.8,
+                    fade * 1.5,
+                );
+                shape(
+                    world,
+                    'dust',
+                    p.x - Math.cos(angle) * i * 13,
+                    p.y - Math.sin(angle) * i * 13,
+                    37 + i * 9,
+                    22,
+                    angle,
+                    fade * 0.65,
+                );
+            }
+        } else if (pattern === 'pounce') {
+            fx(
+                world,
+                'slash',
+                st.color,
+                p.x,
+                p.y - pos.z - 18,
+                68,
+                53,
+                angle + 0.6,
+                pulse * 0.78,
+                pulse * 1.1,
+            );
+            fx(
+                world,
+                'spark',
+                st.color,
+                p.x - Math.cos(angle) * 23,
+                p.y - pos.z - Math.sin(angle) * 23 - 18,
+                62,
+                14,
+                angle,
+                pulse * 0.62,
+                pulse,
+            );
+        } else {
+            fx(world, 'ring', st.color, p.x, p.y - pos.z, 70, 34, 0, pulse * 0.56, pulse * 0.95);
+        }
+    } else if (a.kind === 'move') {
+        shape(world, 'dust', p.x - Math.cos(angle) * 18, p.y + 3, 45, 21, angle, pulse * 0.35);
+    }
+}
 export function drawAttackMotion(world, u, pos, timeMs) {
     const a = u.act;
     if (!a) return;
+    if (Object.hasOwn(BOSS_TYPES, u.t)) {
+        drawRaidMotion(world, u, pos, timeMs);
+        return;
+    }
     const style = STYLES[u.t],
         phase = sat((timeMs - a.startMs) / Math.max(1, a.endMs - a.startMs));
     const p = proj(pos.x, pos.y),
         angle = poseAngle(a),
         swing = Math.sin(phase * Math.PI);
-    const attacking = a.kind === 'attack' || a.kind.startsWith('counter');
+    const attacking =
+        a.kind === 'attack' || a.kind === 'raidStrike' || a.kind.startsWith('counter');
     const move = a.kind === 'move' || a.kind === 'return';
     if (attacking) {
         const dx = Math.cos(angle),
@@ -109,6 +276,13 @@ function impactStyle(e) {
 }
 export function collectImpactLights(world, events, timeMs) {
     for (const e of events) {
+        if (e.kind === 'raidImpact') {
+            const st = STYLES[e.sourceType];
+            const p = proj(e.x, e.y);
+            const fall = (1 - sat((timeMs - e.timeMs) / 380)) ** 2;
+            world.pointLight(p.x, p.y - 12, 40, 142, RGB[st.color], 2.1 * fall);
+            continue;
+        }
         if (e.kind !== 'hit' && e.kind !== 'counter' && e.kind !== 'death') continue;
         const age = Math.max(0, timeMs - e.timeMs);
         if (age >= 230) continue;
@@ -126,6 +300,99 @@ export function collectImpactLights(world, events, timeMs) {
         );
     }
 }
+function drawRaidImpact(world, e, age, layer) {
+    const pattern = BOSS_TYPES[e.sourceType].pattern;
+    const st = STYLES[e.sourceType];
+    const p = proj(e.x, e.y);
+    const from = proj(e.fromX, e.fromY);
+    const f = sat(age / 650);
+    const wave = 1 - (1 - sat(age / 480)) ** 2;
+    const flash = (1 - sat(age / 120)) ** 2;
+    const fade = (1 - f) ** 1.6;
+    const angle = Math.atan2(p.y - from.y, p.x - from.x);
+    if (layer === 'ground') {
+        // The burst follows the committed cells even when there is no victim.
+        for (const [x, y] of e.cells) {
+            const q = proj(x, y);
+            fx(world, 'flare', st.color, q.x, q.y, 48, 32, 0, 0.45 * flash, 1.3 * flash);
+            shape(world, 'raid-crack', q.x, q.y, 53, 34, (x + y) * 0.7, fade * 0.38);
+        }
+        const radius = pattern === 'slam' ? 155 : pattern === 'pounce' ? 115 : 94;
+        fx(
+            world,
+            'ring',
+            st.color,
+            p.x,
+            p.y,
+            35 + radius * wave,
+            15 + radius * 0.47 * wave,
+            0,
+            fade * 0.85,
+            fade * 1.5,
+        );
+        fx(
+            world,
+            'ring',
+            st.color,
+            p.x,
+            p.y,
+            25 + radius * 0.65 * wave,
+            12 + radius * 0.31 * wave,
+            0,
+            fade * 0.6,
+            fade,
+        );
+        for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3;
+            const distance = 12 + 42 * wave;
+            shape(
+                world,
+                'dust',
+                p.x + Math.cos(a) * distance,
+                p.y + Math.sin(a) * distance * 0.5,
+                37 + 25 * wave,
+                23 + 10 * wave,
+                a,
+                fade * 0.48,
+            );
+        }
+    } else {
+        if (pattern === 'pounce') {
+            for (let i = -1; i <= 1; i++)
+                fx(
+                    world,
+                    'slash',
+                    st.color,
+                    p.x + i * 15,
+                    p.y - 18,
+                    62 + 18 * wave,
+                    51,
+                    angle + 0.9 + i * 0.27,
+                    fade * 0.76,
+                    flash * 1.2,
+                );
+        }
+        const seed = (e.sourceId * 65537 + e.timeMs) >>> 0;
+        for (let i = 0; i < 16; i++) {
+            const a = random(seed, i) * Math.PI * 2;
+            const distance = (22 + random(seed, i + 32) * 55) * wave;
+            const lift = Math.sin(Math.PI * sat(age / 540)) * (12 + 25 * random(seed, i + 64));
+            fx(
+                world,
+                'spark',
+                st.color,
+                p.x + Math.cos(a) * distance,
+                p.y + Math.sin(a) * distance * 0.6 - lift,
+                13 * (1 - f * 0.6),
+                4,
+                a,
+                fade * 0.9,
+                fade * 1.4,
+            );
+        }
+        fx(world, 'star', st.color, p.x, p.y - 12, 35, 28, angle, flash * 0.88, flash * 2.3);
+    }
+}
 // Ground light, rings and dust are painted behind the depth-sorted characters.
 // Airborne sparks and small directional highlights are placed around the silhouette.
 export function drawImpactEffects(world, events, timeMs, layer) {
@@ -134,6 +401,10 @@ export function drawImpactEffects(world, events, timeMs, layer) {
             t = sat(age / e.lifeMs),
             p = proj(e.x, e.y);
         if (t >= 1) continue;
+        if (e.kind === 'raidImpact') {
+            drawRaidImpact(world, e, age, layer);
+            continue;
+        }
         const seed =
             ((e.sourceId ?? e.art?.id ?? 1) * 65537 + e.x * 97 + e.y * 181 + e.timeMs) >>> 0;
         const ground = layer === 'ground';

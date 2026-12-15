@@ -118,6 +118,78 @@ export function prepareVfx(world, rasterSurface) {
             emissive,
         );
     }
+    // Shared atlas decals; no per-frame rasterization or material creation.
+    world.register(
+        'fx:raid-cell',
+        rasterSurface(size, size, (ctx) => {
+            const glow = ctx.createLinearGradient(0, 4, 0, size - 4);
+            glow.addColorStop(0, '#ef6c3d44');
+            glow.addColorStop(1, '#b32925a8');
+            ctx.beginPath();
+            ctx.roundRect(4, 4, 88, 88, 12);
+            ctx.fillStyle = glow;
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#ff9868';
+            ctx.stroke();
+            ctx.save();
+            ctx.clip();
+            ctx.strokeStyle = '#ffc38b35';
+            ctx.lineWidth = 3;
+            for (let x = -96; x < 192; x += 19) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x + 96, 96);
+                ctx.stroke();
+            }
+            ctx.restore();
+            ctx.strokeStyle = '#ffe6b0';
+            ctx.lineWidth = 4;
+            for (const [x, y, dx, dy] of [
+                [9, 9, 1, 1],
+                [87, 9, -1, 1],
+                [9, 87, 1, -1],
+                [87, 87, -1, -1],
+            ]) {
+                ctx.beginPath();
+                ctx.moveTo(x + dx * 16, y);
+                ctx.lineTo(x, y);
+                ctx.lineTo(x, y + dy * 16);
+                ctx.stroke();
+            }
+        }),
+        mid,
+        mid,
+        false,
+        { emissiveColor: [1, 0.24, 0.09] },
+    );
+    world.register(
+        'fx:raid-crack',
+        rasterSurface(size, size, (ctx) => {
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            for (let i = 0; i < 7; i++) {
+                const a = (i * Math.PI * 2) / 7;
+                const points = [[48, 48]];
+                for (let j = 1; j <= 4; j++) {
+                    const r = j * (8 + (i % 3));
+                    const angle = a + Math.sin(i * 5 + j * 2) * 0.24;
+                    points.push([48 + Math.cos(angle) * r, 48 + Math.sin(angle) * r]);
+                }
+                ctx.beginPath();
+                points.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+                ctx.strokeStyle = '#55362cba';
+                ctx.lineWidth = 2.8;
+                ctx.stroke();
+                ctx.strokeStyle = '#f4c69360';
+                ctx.lineWidth = 0.9;
+                ctx.stroke();
+            }
+        }),
+        mid,
+        mid,
+        false,
+    );
     for (const [name, color] of [
         ['smoke', '#806d62'],
         ['dust', '#bda47f'],

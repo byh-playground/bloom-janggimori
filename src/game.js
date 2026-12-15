@@ -9,7 +9,10 @@ import {
     countSynergies,
     augmentBonus,
     unitBonus,
+    STAR_MULTIPLIERS,
 } from './progression.js';
+import { BOSS_TYPES, isRaidRound, raidSpec } from './raid.js';
+export { isRaidRound, raidSpec };
 export const TICK_RATE = 10;
 export const DEPLOYMENT = { flightMs: 480, staggerMs: 100, settleMs: 120 };
 export const deploymentDurationMs =
@@ -23,13 +26,14 @@ export const W = 9,
     MAX_STAR = 3;
 const palaceMovement = '궁성의 선을 따라 한 칸. 궁성 밖으로 이동 불가.';
 const TYPES = {
+    ...BOSS_TYPES,
     p: {
-        cooldownMs: 1500,
+        cooldownMs: 1200,
         name: '졸',
         glyph: '卒',
         cost: 1,
-        hp: 95,
-        atk: 19,
+        hp: 100,
+        atk: 30,
         role: '전선',
         movement: '앞·좌우 한 칸. 적 궁성의 전방 대각선도 가능.',
     },
@@ -37,19 +41,19 @@ const TYPES = {
         cooldownMs: 1200,
         name: '사',
         glyph: '士',
-        cost: 2,
-        hp: 160,
-        atk: 23,
+        cost: 1,
+        hp: 150,
+        atk: 30,
         role: '호위',
         movement: palaceMovement,
     },
     h: {
-        cooldownMs: 1000,
+        cooldownMs: 800,
         name: '마',
         glyph: '馬',
         cost: 2,
-        hp: 110,
-        atk: 31,
+        hp: 150,
+        atk: 25,
         role: '기동',
         movement: '직선 한 칸 후 대각선 한 칸. 길이 막히면 불가.',
     },
@@ -58,8 +62,8 @@ const TYPES = {
         name: '상',
         glyph: '象',
         cost: 2,
-        hp: 130,
-        atk: 35,
+        hp: 250,
+        atk: 40,
         role: '우회',
         movement: '직선 한 칸 후 대각선 두 칸. 길이 막히면 불가.',
     },
@@ -68,18 +72,18 @@ const TYPES = {
         name: '포',
         glyph: '包',
         cost: 3,
-        hp: 105,
-        atk: 48,
+        hp: 200,
+        atk: 100,
         role: '화력',
         movement: '기물 하나를 넘어 이동·공격. 포는 넘거나 잡지 못함.',
     },
     r: {
-        cooldownMs: 1800,
+        cooldownMs: 1000,
         name: '차',
         glyph: '車',
         cost: 3,
-        hp: 155,
-        atk: 42,
+        hp: 175,
+        atk: 40,
         role: '돌파',
         movement: '막히기 전까지 직선 이동. 궁성 대각선도 가능.',
     },
@@ -88,7 +92,7 @@ const TYPES = {
         name: '장군',
         glyph: '將',
         cost: 0,
-        hp: 320,
+        hp: 500,
         atk: 25,
         role: '생존 · 사망하면 패배',
         movement: palaceMovement,
@@ -97,11 +101,15 @@ const TYPES = {
 const MIN_ACTION_COOLDOWN_MS = 500;
 const BASE_REROLL_COST = 2;
 function bonus(u, effect) {
+    if (u.raidFor != null) return 0;
     return unitBonus(S.augments[u.s], S.roundSynergies[u.s], u.element, effect);
 }
 function actionCooldownMs(u) {
     if (typeof u === 'string') return TYPES[u].cooldownMs;
-    return Math.max(MIN_ACTION_COOLDOWN_MS, TYPES[u.t].cooldownMs - bonus(u, 'cooldownMs'));
+    return Math.max(
+        MIN_ACTION_COOLDOWN_MS,
+        Math.round((TYPES[u.t].cooldownMs * 100) / (100 + bonus(u, 'hastePct'))),
+    );
 }
 const formatCooldown = (u) =>
     (
@@ -115,35 +123,108 @@ export function chargeAction(u, base = false) {
     u.chargeDurationMs = base ? TYPES[u.t].cooldownMs : actionCooldownMs(u);
     u.readyAtMs = S.timeMs + u.chargeDurationMs;
 }
-export function attackDamage(u, target, counter = false) {
+export function attackDamage(u, target, counter = false, multiplier = 1) {
     const attack = bonus(u, 'attackPct') + (counter ? bonus(u, 'counterPct') : 0);
     const guard = bonus(target, 'guardPct');
     return Math.max(
         1,
-        Math.round((stat(u.t, u.star, 'atk') * (100 + attack) * (100 - guard)) / 10000),
+        Math.round((unitStat(u, 'atk') * multiplier * (100 + attack) * (100 - guard)) / 10000),
     );
 }
-function heal(u, percent) {
-    if (!percent || !alive(u)) return;
-    const maxHp = stat(u.t, u.star, 'hp');
-    u.hp = Math.min(maxHp, u.hp + Math.round((maxHp * percent) / 100));
+export function healHp(u, amount) {
+    if (!amount || !alive(u)) return 0;
+    const before = u.hp;
+    u.hp = Math.min(unitStat(u, 'hp'), before + amount);
+    return u.hp - before;
 }
-export function healOnAction(u) {
-    heal(u, bonus(u, 'actionHealPct'));
+export function healPercent(u, percent) {
+    return healHp(u, Math.round((unitStat(u, 'hp') * percent) / 100));
+}
+export function regenerate(u) {
+    const percent = bonus(u, 'regenPctPerSec');
+    if (!percent || u.hp >= unitStat(u, 'hp')) {
+        u.regenCarry = 0;
+        return;
+    }
+    const amount = unitStat(u, 'hp') * percent * STEP_MS + u.regenCarry;
+    u.regenCarry = amount % 100000;
+    healHp(u, Math.floor(amount / 100000));
+}
+export function resetCharge(u) {
+    u.readyAtMs = S.timeMs;
+}
+export function addCharge(u, percent) {
+    u.readyAtMs = Math.max(
+        S.timeMs,
+        u.readyAtMs - Math.round((u.chargeDurationMs * percent) / 100),
+    );
+}
+export function chance(percent) {
+    return percent >= 100 || (percent > 0 && rng() * 100 < percent);
+}
+function newRoundUses() {
+    return {
+        mergeReward: false,
+        freeReroll: false,
+        freeRecruit: false,
+        rescue: false,
+        elite: false,
+    };
+}
+export function hasAugment(side, effect) {
+    return augmentBonus(S.augments[side], effect);
 }
 export function synergyCounts(side) {
     return countSynergies(S.units, side);
 }
 export function rerollCost(side) {
-    return !S.rerollUsed[side] && augmentBonus(S.augments[side], 'freeReroll')
+    return S.augmentUses[side].freeReroll ? 0 : BASE_REROLL_COST;
+}
+export function buyCost(side, type) {
+    const cost = TYPES[type].cost;
+    return cost === 1 && hasAugment(side, 'freeRecruit') && !S.augmentUses[side].freeRecruit
         ? 0
-        : BASE_REROLL_COST;
+        : cost;
+}
+export function tryRescue(u) {
+    const uses = S.augmentUses[u.s];
+    if (
+        u.t === 'k' ||
+        u.raidFor != null ||
+        u.star !== 1 ||
+        uses.rescue ||
+        !hasAugment(u.s, 'rescue') ||
+        ownUnits(u.s).filter((v) => v.x === null).length >= BENCH
+    )
+        return false;
+    uses.rescue = true;
+    u.hp = 1;
+    u.x = u.y = null;
+    u.act = null;
+    u.shield = 0;
+    u.openingPending = false;
+    u.followCrit = false;
+    u.deployedRound = null;
+    u.prev = null;
+    chargeAction(u, true);
+    return true;
+}
+export function rewardElite(u) {
+    if (u.raidFor != null) return [];
+    const uses = S.augmentUses[u.s];
+    const percent = hasAugment(u.s, 'eliteChargePct');
+    if (!percent || u.star < 2 || uses.elite) return [];
+    uses.elite = true;
+    const allies = arenaUnits(raidSide(u)).filter(
+        (v) => v.raidFor == null && v.s === u.s && dist(u.x, u.y, v.x, v.y) === 1,
+    );
+    for (const ally of allies) addCharge(ally, percent);
+    return allies;
 }
 export function chooseAugment(side, id) {
     if (S.phase !== 'shop' || S.ready[side] || !S.augmentOffers[side]?.includes(id)) return false;
     S.augments[side].push(id);
     S.augmentOffers[side] = [];
-    S.gold[side] += augmentBonus([id], 'instantGold');
     if (side === localSide) say(`전술 증강 · ${AUGMENTS[id].name} 선택 완료`);
     invalidate();
     return true;
@@ -156,16 +237,24 @@ function prepareAugments() {
 function freezeRoundSynergies() {
     S.roundSynergies = [synergyCounts(0), synergyCounts(1)];
     for (const u of allBoard()) {
-        if (S.round === 1 || u.deployedRound === S.round) chargeAction(u);
+        const newcomer = u.deployedRound === S.round;
+        if (S.round === 1 || newcomer) chargeAction(u);
+        u.shield =
+            newcomer && u.star === 1
+                ? Math.round((unitStat(u, 'hp') * hasAugment(u.s, 'spawnShieldPct')) / 100)
+                : 0;
+        u.openingPending = newcomer && !!hasAugment(u.s, 'openingReset');
+        u.regenCarry = 0;
+        u.followCrit = false;
     }
 }
 const ODDS = [
-    ['p', 0.3],
-    ['g', 0.15],
+    ['p', 0.25],
+    ['g', 0.25],
     ['h', 0.15],
     ['e', 0.15],
-    ['c', 0.125],
-    ['r', 0.125],
+    ['c', 0.1],
+    ['r', 0.1],
 ];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
     dist = (x, y, a, b) => Math.abs(x - a) + Math.abs(y - b),
@@ -174,7 +263,8 @@ const inside = (x, y) => x >= 0 && x < W && y >= 0 && y < H;
 const palace = (x, y, s) => x >= 3 && x <= 5 && (s === 0 ? y >= 7 && y <= 9 : y >= 0 && y <= 2);
 const ownHalf = (y, s) => (s === 0 ? y >= 5 : y <= 4);
 const fwd = (s) => (s === 0 ? -1 : 1);
-const stat = (t, star, k) => Math.round(TYPES[t][k] * Math.pow(1.8, star - 1));
+const stat = (t, star, k) => Math.round(TYPES[t][k] * Math.pow(STAR_MULTIPLIERS[k] ?? 1, star - 1));
+export const unitStat = (u, k) => u.raidStats?.[k] ?? stat(u.t, u.star, k);
 const diagonals = [
     [
         [3, 0],
@@ -247,11 +337,27 @@ function roll() {
     }
     return 'r';
 }
-function rollShop(side) {
-    return Array.from({ length: 5 }, () => ({
+function rollShop(side, focused = false) {
+    const shop = Array.from({ length: 5 }, () => ({
         t: roll(),
         element: elementFor(S.matchSeed, side, ++S.elementRolls[side]),
     }));
+    const minimum = focused ? hasAugment(side, 'recruitElementCount') : 0;
+    if (minimum) {
+        const counts = synergyCounts(side);
+        const main = ELEMENT_IDS.reduce((best, id) => (counts[id] > counts[best] ? id : best));
+        if (counts[main]) {
+            let needed = minimum - shop.filter((offer) => offer.element === main).length;
+            for (const offer of shop) {
+                if (needed <= 0) break;
+                if (offer.element !== main) {
+                    offer.element = main;
+                    needed--;
+                }
+            }
+        }
+    }
+    return shop;
 }
 function unit(t, s, star = 1, x = null, y = null, element = null) {
     return {
@@ -269,6 +375,13 @@ function unit(t, s, star = 1, x = null, y = null, element = null) {
         prev: null,
         dead: false,
         deployedRound: null,
+        shield: 0,
+        openingPending: false,
+        followCrit: false,
+        regenCarry: 0,
+        freeCopies: 0,
+        raidFor: null,
+        raidStats: null,
     };
 }
 function alive(u) {
@@ -282,13 +395,37 @@ function allBoard() {
 }
 // Surviving pieces stay visible; only this round's enemy reinforcements are secret.
 function isVisible(u) {
-    return !!u && !(S.phase === 'shop' && u.s !== localSide && u.deployedRound === S.round);
+    if (!u) return false;
+    if (S.raid) return raidSide(u) === localSide;
+    if (isRaidRound(S.round) && (S.phase === 'shop' || S.phase === 'deploy'))
+        return u.s === localSide;
+    return !(S.phase === 'shop' && u.s !== localSide && u.deployedRound === S.round);
+}
+export const raidSide = (u) => u.raidFor ?? u.s;
+export function arenaUnits(side) {
+    return S.raid ? allBoard().filter((u) => raidSide(u) === side) : allBoard();
+}
+export function occFor(u) {
+    return occ(arenaUnits(raidSide(u)));
+}
+export function battleActive(u) {
+    return S.phase === 'battle' && (!S.raid || !S.raid[raidSide(u)].done);
+}
+export function bossFor(side) {
+    return S.raid ? S.units.find((u) => u.id === S.raid[side].bossId) : null;
+}
+export function visibleEffects() {
+    return S.raid ? S.fx.filter((e) => e.arena === localSide) : S.fx;
+}
+export function raidDanger(u) {
+    if (!S.raid || u.raidFor != null) return [];
+    return bossFor(u.s)?.act?.cells ?? [];
 }
 function visibleBoard() {
     return allBoard().filter(isVisible);
 }
 function ownUnits(s) {
-    return S.units.filter((u) => u.s === s && alive(u));
+    return S.units.filter((u) => u.s === s && u.raidFor == null && alive(u));
 }
 function get(id) {
     return S.units.find((u) => u.id === id && alive(u));
@@ -324,7 +461,7 @@ function palLines(x, y) {
     return out;
 }
 function legal(u, b) {
-    if (!onBoard(u)) return [];
+    if (!onBoard(u) || u.raidFor != null) return [];
     const { x, y, t, s } = u,
         out = [];
     const dirs = [
@@ -401,11 +538,12 @@ function legal(u, b) {
     return out;
 }
 function income(s) {
-    return 5 + Math.min(5, Math.floor(S.gold[s] / 10)) + augmentBonus(S.augments[s], 'roundGold');
+    return 5 + Math.min(5, Math.floor(S.gold[s] / 10));
 }
 function price(u) {
     const c = TYPES[u.t].cost;
-    return u.star === 1 ? c : c * Math.pow(3, u.star - 1) - (c === 1 ? 0 : 1);
+    const value = u.star === 1 ? c : c * Math.pow(3, u.star - 1) - (c === 1 ? 0 : 1);
+    return Math.max(0, value - u.freeCopies);
 }
 function say(t) {
     msg = t;
@@ -461,7 +599,13 @@ function mergeGroup(g, anchor) {
         u.act = null;
         if (selection === u.id) selection = null;
     }
+    anchor.freeCopies += other.reduce((sum, u) => sum + u.freeCopies, 0);
     anchor.star++;
+    const uses = S.augmentUses[anchor.s];
+    if (!uses.mergeReward && hasAugment(anchor.s, 'mergeReroll')) {
+        uses.mergeReward = true;
+        uses.freeReroll = true;
+    }
     anchor.hp = stat(anchor.t, anchor.star, 'hp');
     anchor.act = null;
     event(`${anchor.s ? '한' : '초'} ${TYPES[anchor.t].name} ${anchor.star}성 합성!`);
@@ -508,14 +652,17 @@ function chooseMerge(id, s = localSide) {
 function buy(s, i) {
     if (!editable(s) || !Number.isInteger(i) || i < 0 || i >= S.shops[s].length) return false;
     const offer = S.shops[s][i];
-    if (!offer || S.gold[s] < TYPES[offer.t].cost) return false;
+    if (!offer || S.gold[s] < buyCost(s, offer.t)) return false;
     const { t, element } = offer;
     const bench = ownUnits(s).filter((u) => u.x === null);
     const matching = ownUnits(s).filter((u) => u.t === t && u.star === 1).length;
     if (bench.length >= BENCH && matching < 2) return false;
-    S.gold[s] -= TYPES[t].cost;
+    const cost = buyCost(s, t);
+    S.gold[s] -= cost;
+    if (!cost) S.augmentUses[s].freeRecruit = true;
     S.shops[s][i] = null;
     const u = unit(t, s, 1, null, null, element);
+    u.freeCopies = cost ? 0 : 1;
     S.units.push(u);
     if (s === localSide) {
         selection = u.id;
@@ -543,8 +690,10 @@ function reroll(s) {
     const cost = rerollCost(s);
     if (!editable(s) || S.gold[s] < cost) return false;
     S.gold[s] -= cost;
+    const first = !S.rerollUsed[s];
     S.rerollUsed[s] = true;
-    S.shops[s] = rollShop(s);
+    S.augmentUses[s].freeReroll = false;
+    S.shops[s] = rollShop(s, first);
     S.lock[s] = false;
     dirty = true;
     return true;
@@ -600,7 +749,7 @@ function aiShop() {
             .filter(Boolean);
         slots.sort((a, b) => b.score - a.score || a.i - b.i);
         for (const q of slots) {
-            if (S.gold[1] < TYPES[q.t].cost) continue;
+            if (S.gold[1] < buyCost(1, q.t)) continue;
             const count = ownUnits(1).filter((u) => u.t === q.t && u.star === 1).length;
             if (
                 S.round > 2 &&
@@ -635,6 +784,7 @@ function reset(useSeed = 1, { online = false } = {}) {
     seed = useSeed >>> 0 || 1;
     S = {
         phase: 'shop',
+        raid: null,
         online,
         ready: [false, false],
         pending: [null, null],
@@ -654,6 +804,7 @@ function reset(useSeed = 1, { online = false } = {}) {
         augments: [[], []],
         augmentOffers: [[], []],
         rerollUsed: [false, false],
+        augmentUses: [newRoundUses(), newRoundUses()],
         roundSynergies: [countSynergies([], 0), countSynergies([], 1)],
         lock: [false, false],
         units: [],
@@ -688,7 +839,11 @@ function beginDeployment() {
     S.phase = 'deploy';
     S.deployElapsedMs = 0;
     selection = null;
-    say('양쪽의 신규 병력이 전장에 합류합니다.');
+    say(
+        isRaidRound(S.round)
+            ? '레이드에 내 신규 병력이 합류합니다.'
+            : '양쪽의 신규 병력이 전장에 합류합니다.',
+    );
     return true;
 }
 function startBattle() {
@@ -705,15 +860,24 @@ function startBattle() {
     S.phase = 'battle';
     S.roundStartTick = S.tick;
     S.fx = [];
+    if (isRaidRound(S.round)) beginRaid();
     if (!get(selection) || !onBoard(get(selection))) selection = null;
-    say('전투 중 · 모든 기물이 자동으로 행동합니다.');
+    say(
+        S.raid
+            ? '보스 레이드 · 위험 범위를 피하며 공격합니다.'
+            : '전투 중 · 모든 기물이 자동으로 행동합니다.',
+    );
     event(`라운드 ${S.round} 전투 시작`);
     dirty = true;
 }
 function endRound() {
+    const wasRaid = !!S.raid;
+    if (wasRaid) endRaid();
     for (const u of allBoard()) {
         u.act = null;
-        if (u.t !== 'k') heal(u, augmentBonus(S.augments[u.s], 'roundHealPct'));
+        u.shield = 0;
+        u.openingPending = false;
+        u.followCrit = false;
     }
     S.fx = [];
     S.phase = 'shop';
@@ -721,6 +885,7 @@ function endRound() {
     S.deployElapsedMs = 0;
     S.round++;
     S.rerollUsed = [false, false];
+    S.augmentUses = [newRoundUses(), newRoundUses()];
     for (let s = 0; s < 2; s++) {
         S.gold[s] += income(s);
         if (!S.lock[s]) S.shops[s] = rollShop(s);
@@ -728,9 +893,90 @@ function endRound() {
     }
     prepareAugments();
     if (!S.online) aiShop();
-    say('전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.');
+    say(
+        wasRaid
+            ? '레이드 종료 · 생존 기물은 전투 전 위치와 체력으로 복귀합니다.'
+            : '전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.',
+    );
     event(`라운드 ${S.round} · 병력 보충`);
     dirty = true;
+}
+function beginRaid() {
+    const spec = raidSpec(S.round);
+    S.raid = [0, 1].map((side) => ({
+        bossId: null,
+        done: false,
+        won: false,
+        before: S.units
+            .filter((u) => u.s === side && onBoard(u))
+            .map((u) => ({
+                id: u.id,
+                x: u.x,
+                y: u.y,
+                hp: u.hp,
+                remainingMs: Math.max(0, u.readyAtMs - S.timeMs),
+                chargeDurationMs: u.chargeDurationMs,
+                prev: u.prev,
+                artFace: u.artFace ?? 0,
+            })),
+    }));
+    for (const side of [0, 1]) {
+        const board = occ(arenaUnits(side));
+        const choices = [];
+        for (let y = 0; y < H; y++)
+            for (let x = 0; x < W; x++) if (!at(board, x, y)) choices.push({ x, y });
+        const spawnY = side === 0 ? 3 : 6;
+        const order = (q) => (side === 0 ? key(q.x, q.y) : key(W - 1 - q.x, H - 1 - q.y));
+        choices.sort(
+            (a, b) => dist(a.x, a.y, 4, spawnY) - dist(b.x, b.y, 4, spawnY) || order(a) - order(b),
+        );
+        const spawn = choices[0];
+        if (!spawn) {
+            S.raid[side].done = true;
+            continue;
+        }
+        const boss = unit(spec.type, 1 - side, 1, spawn.x, spawn.y);
+        boss.raidFor = side;
+        boss.raidStats = { hp: spec.hp, atk: spec.atk };
+        boss.hp = spec.hp;
+        S.units.push(boss);
+        S.raid[side].bossId = boss.id;
+        chargeAction(boss);
+    }
+}
+export function finishRaid(side, won) {
+    const arena = S.raid?.[side];
+    if (!arena || arena.done) return;
+    arena.done = true;
+    arena.won = won;
+    for (const u of arenaUnits(side)) u.act = null;
+    event(`PvE · ${side === 0 ? '초' : '한'} ${won ? '보스 처치 +4G' : '파밍 실패'}`);
+    invalidate();
+}
+function endRaid() {
+    for (const side of [0, 1]) {
+        const arena = S.raid[side];
+        if (arena.won) S.gold[side] += 4;
+        for (const before of arena.before) {
+            const u = S.units.find((v) => v.id === before.id);
+            if (!u || (u.t !== 'k' && (!alive(u) || u.x === null))) continue;
+            u.dead = false;
+            u.hp = before.hp;
+            u.x = before.x;
+            u.y = before.y;
+            u.readyAtMs = S.timeMs + before.remainingMs;
+            u.chargeDurationMs = before.chargeDurationMs;
+            u.prev = before.prev;
+            u.artFace = before.artFace;
+            u.act = null;
+            u.shield = 0;
+            u.openingPending = false;
+            u.followCrit = false;
+            u.regenCarry = 0;
+        }
+    }
+    S.units = S.units.filter((u) => u.raidFor == null);
+    S.raid = null;
 }
 function finish(w) {
     S.winner = w;
@@ -839,6 +1085,10 @@ export function validMatchState(snapshot) {
         !pair(state.elementRolls, (n) => Number.isSafeInteger(n) && n >= 0) ||
         !pair(state.rerollUsed, (v) => typeof v === 'boolean') ||
         !pair(
+            state.augmentUses,
+            (v) => v && Object.keys(newRoundUses()).every((key) => typeof v[key] === 'boolean'),
+        ) ||
+        !pair(
             state.augments,
             (ids) =>
                 Array.isArray(ids) &&
@@ -859,7 +1109,7 @@ export function validMatchState(snapshot) {
             (counts) =>
                 counts &&
                 ELEMENT_IDS.every(
-                    (id) => Number.isInteger(counts[id]) && counts[id] >= 0 && counts[id] <= 6,
+                    (id) => Number.isInteger(counts[id]) && counts[id] >= 0 && counts[id] <= W * H,
                 ),
         ) ||
         state.augmentOffers.some(
@@ -879,7 +1129,7 @@ export function validMatchState(snapshot) {
                     (offer) =>
                         offer === null ||
                         (Object.hasOwn(TYPES, offer?.t) &&
-                            offer.t !== 'k' &&
+                            TYPES[offer.t].cost > 0 &&
                             Object.hasOwn(ELEMENTS, offer.element)),
                 ),
         ) ||
@@ -918,20 +1168,75 @@ export function validMatchState(snapshot) {
             !Number.isInteger(u.chargeDurationMs) ||
             u.chargeDurationMs < MIN_ACTION_COOLDOWN_MS ||
             u.chargeDurationMs > TYPES[u.t].cooldownMs ||
-            u.chargeDurationMs % 100 !== 0 ||
-            !(u.t === 'k' ? u.element === null : Object.hasOwn(ELEMENTS, u.element)) ||
+            !(u.t === 'k' || Object.hasOwn(BOSS_TYPES, u.t)
+                ? u.element === null
+                : Object.hasOwn(ELEMENTS, u.element)) ||
             typeof u.dead !== 'boolean' ||
+            !(u.raidFor === null
+                ? !Object.hasOwn(BOSS_TYPES, u.t) && u.raidStats === null
+                : [0, 1].includes(u.raidFor) &&
+                  u.s === 1 - u.raidFor &&
+                  Object.hasOwn(BOSS_TYPES, u.t) &&
+                  u.raidStats &&
+                  Number.isSafeInteger(u.raidStats.hp) &&
+                  u.raidStats.hp > 0 &&
+                  Number.isSafeInteger(u.raidStats.atk) &&
+                  u.raidStats.atk > 0 &&
+                  state.raid !== null) ||
+            !Number.isSafeInteger(u.shield) ||
+            u.shield < 0 ||
+            !Number.isSafeInteger(u.freeCopies) ||
+            u.freeCopies < 0 ||
+            !Number.isSafeInteger(u.regenCarry) ||
+            u.regenCarry < 0 ||
+            u.regenCarry >= 100000 ||
+            typeof u.openingPending !== 'boolean' ||
+            typeof u.followCrit !== 'boolean' ||
             (!(u.x === null && u.y === null) &&
                 !([u.x, u.y].every(Number.isInteger) && inside(u.x, u.y)))
         )
             return false;
         ids.add(u.id);
         if (onBoard(u)) {
-            const cell = key(u.x, u.y);
+            const cell = key(u.x, u.y) + (state.raid ? (u.raidFor ?? u.s) * W * H : 0);
             if (cells.has(cell)) return false;
             cells.add(cell);
         }
     }
+    if (state.raid !== null) {
+        if (
+            state.phase !== 'battle' ||
+            !isRaidRound(state.round) ||
+            !pair(
+                state.raid,
+                (a) =>
+                    a &&
+                    typeof a.done === 'boolean' &&
+                    typeof a.won === 'boolean' &&
+                    (a.bossId === null || Number.isSafeInteger(a.bossId)) &&
+                    Array.isArray(a.before) &&
+                    a.before.every(
+                        (v) =>
+                            ids.has(v.id) &&
+                            inside(v.x, v.y) &&
+                            Number.isFinite(v.hp) &&
+                            v.hp > 0 &&
+                            Number.isFinite(v.remainingMs) &&
+                            v.remainingMs >= 0 &&
+                            Number.isSafeInteger(v.chargeDurationMs),
+                    ),
+            )
+        )
+            return false;
+        for (const side of [0, 1]) {
+            const a = state.raid[side];
+            if (
+                a.bossId !== null &&
+                !state.units.some((u) => u.id === a.bossId && u.raidFor === side)
+            )
+                return false;
+        }
+    } else if (state.units.some((u) => u.raidFor !== null)) return false;
     return [0, 1].every(
         (side) => state.units.filter((u) => u.s === side && u.t === 'k').length === 1,
     );
