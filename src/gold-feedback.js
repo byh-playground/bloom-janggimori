@@ -3,10 +3,15 @@ import { $ } from './view-state.js';
 import { viewProj, CW, CH } from './board-art.js';
 
 let pendingReroll = null;
+let pendingRecovery = null;
 // Consume only the local grant signal, after the new board and bench have been laid out.
 observePresentation((event) => {
     if (event.kind === 'merge' && event.grantsReroll && event.side === localSide)
         pendingReroll = event;
+    if (event.kind === 'merge' && event.side === localSide && event.restored)
+        pendingRecovery = event.star + '성 합성 · 체력 완전 회복';
+    if (event.kind === 'effect' && event.effect.kind === 'rescue' && event.effect.s === localSide)
+        pendingRecovery = '긴급 구조 · HP 1로 대기석 복귀';
 });
 let seen = 0;
 let walletPulse = null;
@@ -16,6 +21,7 @@ const center = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.he
 const limit = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export function resetGoldFeedback() {
+    pendingRecovery = null;
     pendingReroll = null;
     seen = S.goldReceipts[localSide].at(-1)?.seq ?? 0;
     walletPulse?.cancel();
@@ -129,6 +135,24 @@ function pulse(target, delay = 0) {
         { duration: 480, delay, easing: 'ease-out' },
     );
 }
+function showNotice(message, source, top) {
+    if (S.phase === 'end') return;
+    $('goldFxLayer')
+        .querySelector('[data-source="' + source + '"]')
+        ?.remove();
+    const camera = $('arenaCamera').getBoundingClientRect();
+    const chip = document.createElement('span');
+    chip.className = 'gold-gain-chip';
+    chip.dataset.source = source;
+    if (source === 'recovery') chip.classList.add('recovery-chip');
+    chip.textContent = message;
+    chip.style.left = center(camera).x + 'px';
+    chip.style.top = camera.top + top + 'px';
+    chip.style.transform = 'translateX(-50%)';
+    $('goldStatus').textContent = message;
+    appendFx(chip);
+    animate(chip, [{ opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 1600 });
+}
 function renderRerollGrant() {
     const grant = pendingReroll;
     pendingReroll = null;
@@ -138,17 +162,7 @@ function renderRerollGrant() {
         return;
     }
     if (!grant) return;
-    const camera = $('arenaCamera').getBoundingClientRect();
-    const chip = document.createElement('span');
-    chip.className = 'gold-gain-chip';
-    chip.dataset.source = 'reroll';
-    chip.textContent = '합성 보급 · 무료 리롤 +1';
-    chip.style.left = center(camera).x + 'px';
-    chip.style.top = camera.top + 12 + 'px';
-    chip.style.transform = 'translateX(-50%)';
-    $('goldStatus').textContent = chip.textContent;
-    appendFx(chip);
-    animate(chip, [{ opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 1600 });
+    showNotice('합성 보급 · 무료 리롤 +1', 'reroll', pendingRecovery ? 42 : 12);
     if (reducedMotion()) return;
     const benchUnit = $('bench').querySelector('[data-u="' + grant.id + '"]');
     const destination = center($('reroll').getBoundingClientRect());
@@ -183,6 +197,10 @@ function renderRerollGrant() {
 export function renderGoldFeedback() {
     if (document.body.classList.contains('showcase-mode')) return;
     if (pendingReroll || $('goldFxLayer').childElementCount) renderRerollGrant();
+    if (pendingRecovery) {
+        showNotice(pendingRecovery, 'recovery', 12);
+        pendingRecovery = null;
+    }
     const receipts = S.goldReceipts[localSide].filter((r) => r.seq > seen);
     if (!receipts.length) return;
     // Never replay old grants on repeated render or a reconnect snapshot.

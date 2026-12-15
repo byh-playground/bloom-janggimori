@@ -800,6 +800,7 @@ function mergeGroup(g, anchor) {
         if (selection === u.id) selection = null;
     }
     anchor.freeCopies += other.reduce((sum, u) => sum + u.freeCopies, 0);
+    const restored = [anchor, ...other].some((u) => u.hp < unitStat(u, 'hp'));
     anchor.star++;
     const uses = S.augmentUses[anchor.s];
     const grantsReroll = !uses.mergeReward && hasAugment(anchor.s, 'mergeReroll');
@@ -815,6 +816,7 @@ function mergeGroup(g, anchor) {
         y: anchor.y,
         id: anchor.id,
         grantsReroll,
+        restored,
     });
     anchor.hp = stat(anchor.t, anchor.star, 'hp');
     anchor.act = null;

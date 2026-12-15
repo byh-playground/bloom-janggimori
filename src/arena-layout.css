@@ -320,6 +320,48 @@ body:not(.showcase-mode) #gameScreen .side {
     max-height: 100%;
     align-self: center;
 }
+#gameScreen .cd-unit {
+    flex: none;
+    text-align: center;
+    white-space: pre;
+    font-size: 9px;
+    line-height: 10px;
+}
+#gameScreen .cd-unit.critical-hp {
+    color: #ff9d8a;
+}
+#gameScreen .slot.critical-hp {
+    background: #542a27;
+    border-color: #ff8a79;
+}
+#gameScreen .slot:has(.injury-bar) {
+    padding-bottom: 5px;
+}
+.injury-bar {
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    bottom: 1px;
+    height: 4px;
+    background: #151c1d;
+    border-radius: 2px;
+    pointer-events: none;
+}
+.injury-bar i {
+    display: block;
+    min-width: 2px;
+    height: 100%;
+    background: #79dbaf;
+    border-radius: inherit;
+}
+.critical-hp .injury-bar i {
+    background: #ff806d;
+}
+#goldFxLayer .recovery-chip {
+    color: #b5ffe5;
+    background: #143b32f5;
+    border-color: #65dab2;
+}
 #gameScreen .slot .stars {
     line-height: 10px;
 }
@@ -500,6 +542,9 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
     body.battle-mode:not(.showcase-mode) #gameScreen .layout {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: minmax(0, 1fr) auto;
+    }
+    #gameScreen .cd-chip.fresh .cd-value {
+        display: none;
     }
     #gameScreen .slot {
         height: 34px;

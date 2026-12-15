@@ -1,4 +1,4 @@
-import { recordDamage, recordProc, recordProtection } from './round-report.js';
+import { recordDamage, recordProc, recordProtection, recordCounter } from './round-report.js';
 import { JUDGMENT_DELAY_MS } from './progression.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import {
@@ -645,7 +645,17 @@ function augmentProc(u, augmentId, x = u.x, y = u.y) {
     fx('augmentProc', x, y, '', u.s, raidSide(u));
     Object.assign(S.fx.at(-1), { augmentId, sourceId: u.id, sourceType: u.t, sourceStar: u.star });
 }
-function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false, collisionFrom = null) {
+function damage(
+    u,
+    v,
+    x,
+    y,
+    kind = 'hit',
+    multiplier = 1,
+    critical = false,
+    collisionFrom = null,
+    origin = collisionFrom ?? u,
+) {
     const dmg = attackDamage(u, v, kind === 'counter', multiplier);
     const beforeHp = v.hp;
     const absorbed = Math.min(v.shield, dmg);
@@ -677,7 +687,7 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false, coll
         Object.assign(S.fx.at(-1), { amount: raidGold, sourceId: v.id });
     }
     const rescued = v.hp === 0 && tryRescue(v);
-    recordDamage(S, u, v, beforeHp, rescued, kind === 'counter');
+    recordDamage(S, u, v, beforeHp, rescued, origin);
     if (rescued) {
         fx('rescue', x, y, '긴급 구조', v.s, raidSide(u));
         return { killed: false, vacated: true };
@@ -747,7 +757,7 @@ function areaStrike(source, kind, x, y, b, ability, cells, primary) {
             if (quake) nudge(v, tx - x, ty - y, S.timeMs);
             continue;
         }
-        damage(source, v, tx, ty, 'hit', multiplier);
+        damage(source, v, tx, ty, 'hit', multiplier, false, null, { x, y });
         if (!battleActive(source)) return;
         if (onBoard(v)) applyImpulse(v, strikeImpulse(shock, { toX: x, toY: y }, v), S.timeMs);
     }
@@ -790,7 +800,10 @@ function resolveFragments() {
         const v = at(occFor(source), f.x, f.y);
         areaFx(source, 'fragment', f.x, f.y, [[f.x, f.y]]);
         if (!v || v.s === f.side || v.id === f.excludeId) continue;
-        damage(source, v, f.x, f.y, 'hit', abilityFor(source).fragmentPct / 100);
+        damage(source, v, f.x, f.y, 'hit', abilityFor(source).fragmentPct / 100, false, null, {
+            x: f.fromX,
+            y: f.fromY,
+        });
         if (S.phase !== 'battle') return;
         if (battleActive(source) && onBoard(v)) nudge(v, f.x - f.fromX, f.y - f.fromY, S.timeMs);
     }
@@ -831,13 +844,14 @@ function counterAt(u, a, target) {
         lunge.protectedId = target?.id ?? null;
     }
     if (!startAction(guard, lunge)) return 'none';
-    if (target) recordProtection(S, guard);
+    if (target) recordProtection(S, guard, target.id);
     if (ability.judgmentPct) return 'pending';
     return counterHit(guard, u, target, lunge, ability);
 }
 
 function counterHit(guard, attacker, target, lunge, ability) {
     const { x, y } = attacker;
+    recordCounter(S, guard, lunge.protectedId ?? target?.id);
     const outcome = damage(guard, attacker, lunge.toX, lunge.toY, 'counter');
     if (!battleActive(guard)) return 'killed';
     if (ability.judgmentPct) {

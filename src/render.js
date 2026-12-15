@@ -1,3 +1,4 @@
+import { finishFocus } from './finish-focus.js';
 import { actionDisplay, actionPhase, secondsLeft } from './action-display.js';
 import { sampleFlight } from './impact.js';
 import {
@@ -5,6 +6,7 @@ import {
     drawKingAim,
     drawKingWarning,
     drawKingDefeat,
+    drawFinalPath,
     drawRankAura,
     drawFragments,
     collectImpactLights,
@@ -72,7 +74,7 @@ import {
     invalidate,
 } from './game.js';
 import { guardsAt, planActions, boundaryMs, decide } from './combat.js';
-import { $, viewState, isKingInDanger, DEPLOYMENT } from './view-state.js';
+import { $, viewState, isCriticalHp, isKingInDanger, DEPLOYMENT } from './view-state.js';
 const displaced = (kind) => kind === 'airborne' || kind === 'shove';
 const stepLength = (a) => Math.min(1, Math.hypot(a.toX - a.fromX, a.toY - a.fromY));
 function recoveryStep(a, time) {
@@ -585,6 +587,12 @@ function drawElement(u, x, y, scale) {
         strokeWidth: 3,
     });
 }
+function drawHealth(u, x, y, width, height, radius, color) {
+    const critical = !isBoss(u) && isCriticalHp(u);
+    if (critical) rr(x, y, width, height, radius, '#632523', '#ff8775');
+    const life = width * clamp(u.hp / unitStat(u, 'hp'), 0, 1);
+    rr(x, y, critical ? Math.max(2, life) : life, height, radius, color);
+}
 function drawCuteStatus(u, pos, time) {
     const p = proj(pos.x, pos.y),
         sc = unitViewScale(pos.y),
@@ -596,14 +604,7 @@ function drawCuteStatus(u, pos, time) {
     const v = actionDisplay(u, time);
     drawElement(u, sx - 8 * sc, sy + 3 * sc, sc);
     rr(sx - 1.5, sy - 1.5, bw + 3, bh + chargeHeight + 5, 2.5, '#182424');
-    rr(
-        sx,
-        sy,
-        bw * clamp(u.hp / unitStat(u, 'hp'), 0, 1),
-        bh,
-        1.5,
-        viewTeam(u.s) ? '#ff7867' : '#4ae5a4',
-    );
+    drawHealth(u, sx, sy, bw, bh, 1.5, viewTeam(u.s) ? '#ff7867' : '#4ae5a4');
     rr(sx, sy + bh + 2, bw, chargeHeight, 1, '#465354');
     if (v.progress > 0) rr(sx, sy + bh + 2, bw * v.progress, chargeHeight, 1, v.color);
     if (isBoss(u) && v.cast)
@@ -1030,7 +1031,47 @@ function drawCombatCaptions(effects, time) {
     }
 }
 const reducedKingMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let defeatedKing, defeatStartMs;
+function drawFinalBlow(focus, time, wall) {
+    const { finish, progress, ageMs } = focus;
+    const attacker = visibleBoard().find((u) => u.id === finish.sourceId);
+    const source = S.lastRound.sides[S.winner].units.find((u) => u.id === finish.sourceId);
+    const defeated = king(1 - S.winner);
+    drawFinalPath(world, finish, attacker, progress);
+    // The attacker may already have fallen or left the board after a delayed hit.
+    const drawActor = (unit, x, y) => {
+        const pos = { x, y, z: 0 };
+        if (skinMode === 'cute') drawRig(unit, pos, time + ageMs, wall);
+        else drawPiece(unit, pos);
+    };
+    if (attacker) drawActor(attacker, attacker.x, attacker.y);
+    drawKingDefeat(world, finish, progress);
+    drawActor(defeated, finish.toX, finish.toY);
+    const point = proj(finish.toX, finish.toY);
+    const caption =
+        '결정타 · ' + TYPES[source.t].name + (source.t === 'k' ? '' : ' ' + source.star + '성');
+    const y = point.y > CH / 2 ? 56 : CH - 84;
+    drawLabel(caption, CW / 2, y, 26, '#ffe4a3', {
+        weight: 900,
+        stroke: '#24150d',
+        strokeWidth: 7,
+    });
+    if (progress >= 0.3) {
+        const above = point.y > 120 && finish.fromY !== finish.toY;
+        const labelY = above ? point.y - 90 : point.y + 54;
+        drawLabel(
+            '−' + finish.amount,
+            point.x,
+            clamp(labelY - 14 * progress, 24, CH - 34),
+            34,
+            '#fff4d4',
+            {
+                weight: 900,
+                stroke: '#912712',
+                strokeWidth: 8,
+            },
+        );
+    }
+}
 function drawBoard() {
     if (!ctx.beginFrame({ width: CW, height: CH, clearColor: [0, 0, 0, 1] })) return;
     beginLabels();
@@ -1041,6 +1082,7 @@ function drawBoard() {
     const time = S.phase === 'battle' ? S.timeMs + viewState.offsetMs : S.timeMs;
     const wall = S.phase === 'battle' ? time : viewState.frameTimeMs;
     const effects = visibleEffects();
+    const focus = finishFocus();
     if (boss?.act?.cells) drawRaidWarning(world, boss, time);
     const impact =
         boss && effects.findLast((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
@@ -1121,28 +1163,21 @@ function drawBoard() {
     } else
         for (const { u, p } of arr) {
             if (isBoss(u)) drawCutePiece(u, p, time, wall, u === boss ? recovery : 0);
-            else drawPiece(u, p);
+            else drawPiece(u, p, !focus);
         }
     for (const { u, p } of arr) {
         if (isKingInDanger(u)) {
             drawKingWarning(world, p, viewTeam(u.s), skinMode, wall, reducedKingMotion.matches);
         }
     }
-    // Combat clears transient events at victory. Sample the final cell on presentation time.
-    const fallen = S.phase === 'end' && S.winner >= 0 ? king(1 - S.winner) : null;
-    if (fallen !== defeatedKing) {
-        defeatedKing = fallen;
-        defeatStartMs = wall;
-    }
-    if (fallen?.dead && !reducedKingMotion.matches)
-        drawKingDefeat(world, fallen, wall - defeatStartMs);
+    if (focus) drawFinalBlow(focus, time, wall);
     // World-space FX belong to the same ordered sprite pass; UI is emitted after resolve.
     drawFragments(world, S.fragments, time, S.raid ? localSide : null);
     drawImpactEffects(world, effects, time, 'air');
     world.render();
     labelBounds.length = 0;
     for (const { u, p } of arr) {
-        if (p.arriving) continue;
+        if (focus || p.arriving) continue;
         // The gauge follows the rendered pose, including contact and the return trip.
         const anchor = p;
         if (effects.length) {
@@ -1193,7 +1228,7 @@ function drawBoard() {
     frameStats = ctx.endFrame();
     if (!$('renderStatus').hidden) $('renderStatus').hidden = true;
 }
-function drawPiece(u, pos) {
+function drawPiece(u, pos, glyph = true) {
     const p = proj(pos.x, pos.y),
         sc = unitViewScale(pos.y);
     const r = (u.t === 'k' ? 24 : 22) * sc * (1 + 0.065 * (u.star - 1)),
@@ -1214,7 +1249,7 @@ function drawPiece(u, pos) {
             p.x + x * scale,
             cy + y * scale,
         );
-    } else
+    } else if (glyph)
         text(
             TYPES[u.t].glyph,
             p.x,
@@ -1237,14 +1272,7 @@ function drawClassicStatus(u, pos, time) {
         bh = 5.5 * sc,
         yy = cy - h - 7.5 * sc;
     rr(p.x - bw / 2, yy, bw, bh, 1.8, '#29362d');
-    rr(
-        p.x - bw / 2,
-        yy,
-        bw * clamp(u.hp / unitStat(u, 'hp'), 0, 1),
-        bh,
-        1.8,
-        viewTeam(u.s) ? '#e56d61' : '#5bc78d',
-    );
+    drawHealth(u, p.x - bw / 2, yy, bw, bh, 1.8, viewTeam(u.s) ? '#e56d61' : '#5bc78d');
     drawElement(u, p.x - bw / 2 - 7 * sc, yy + 2 * sc, sc);
     const v = actionDisplay(u, time),
         dw = r * 1.6,
