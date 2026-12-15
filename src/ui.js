@@ -481,14 +481,16 @@ function renderUI() {
                 return (
                     trait.name +
                     ' · ' +
-                    (tier ? trait.condition + ' · ' + trait.describe(tier) : '2성부터 활성화')
+                    (tier
+                        ? trait.condition + ' · ' + trait.describe(tier, u.star)
+                        : '2성부터 활성화')
                 );
             })
             .join('<br>');
         let type = TYPES[u.t],
             canSell =
                 shop && !mergePending && u.s === localSide && u.t !== 'k' && u.raidFor == null;
-        const info = `${glyph(u)}<div><strong>${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')} · 선딜 ${type.melee ? '근접 ' + secondsLeft(type.melee.windupMs) + ' / 특수 ' : ''}${secondsLeft(type.windupMs)}<br>기본 행동쿨 ${formatCooldown(u.t)} · 충전마다 ±${COOLDOWN_VARIATION_PCT}%${abilityText ? '<br>' + abilityText : ''}</div><div class="cooldowns"><span class="cd"><b style="color:${gauge.color}">${gauge.label}</b> ${cdText(u, gauge)}${!u.act && gauge.remainingMs !== undefined ? ' / ' + secondsLeft(u.chargeDurationMs) : ''}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
+        const info = `${glyph(u)}<div><strong>${u.summoned ? '지원군 · 이번 전투만 · ' : ''}${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')} · 선딜 ${type.melee ? '근접 ' + secondsLeft(type.melee.windupMs) + ' / 특수 ' : ''}${secondsLeft(type.windupMs)}<br>기본 행동쿨 ${formatCooldown(u.t)} · 충전마다 ±${COOLDOWN_VARIATION_PCT}%${abilityText ? '<br>' + abilityText : ''}</div><div class="cooldowns"><span class="cd"><b style="color:${gauge.color}">${gauge.label}</b> ${cdText(u, gauge)}${!u.act && gauge.remainingMs !== undefined ? ' / ' + secondsLeft(u.chargeDurationMs) : ''}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
         if ($('inspect').innerHTML !== info) {
             $('inspect').innerHTML = info;
             if ($('sellBtn'))

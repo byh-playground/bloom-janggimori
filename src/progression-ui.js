@@ -23,7 +23,7 @@ function augmentContent(id) {
                     '<span class="augment-tier"><b>' +
                     star +
                     '성</b> ' +
-                    a.describe(effect) +
+                    a.describe(effect, star) +
                     '</span>',
             )
             .join('')

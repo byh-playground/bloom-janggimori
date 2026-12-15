@@ -293,6 +293,72 @@ export function drawAttackMotion(world, u, pos, timeMs) {
     const p = proj(pos.x, pos.y),
         angle = poseAngle(a),
         swing = Math.sin(phase * Math.PI);
+    if (a.kind === 'summon') {
+        fx(
+            world,
+            'ring',
+            'jade',
+            p.x,
+            p.y + 3,
+            27 + 16 * swing,
+            14 + 9 * swing,
+            0,
+            0.82 * swing,
+            0.8 * swing,
+        );
+        fx(world, 'star', 'gold', p.x, p.y - pos.z - 6, 17, 17, phase * Math.PI, swing, 1.15);
+        return;
+    }
+    if (a.via && (a.kind === 'attack' || a.kind === 'return')) {
+        const via = proj(a.via.x, a.via.y);
+        const step = sat(1 - 3 * Math.abs(phase - 0.5));
+        fx(
+            world,
+            'ring',
+            'azure',
+            via.x,
+            via.y,
+            45 + 30 * step,
+            20 + 14 * step,
+            0,
+            step,
+            1.25 * step,
+        );
+        fx(world, 'star', 'azure', via.x, via.y - 31, 25 * step, 36 * step, 0, step, 1.7 * step);
+        const leg = phase < 0.5 ? via : proj(a.toX, a.toY);
+        const heading = Math.atan2(leg.y - p.y, leg.x - p.x);
+        fx(
+            world,
+            'spark',
+            'azure',
+            p.x - 17 * Math.cos(heading),
+            p.y - pos.z - 12 - 17 * Math.sin(heading),
+            50,
+            10,
+            heading,
+            0.85 * swing,
+            1.2 * swing,
+        );
+        return;
+    }
+    if (a.quake && (a.kind === 'windup' || a.kind === 'attack')) {
+        const aim = proj(a.toX, a.toY);
+        const focus = a.kind === 'windup' ? 0.4 * phase : 0.4 + 0.6 * phase;
+        fx(
+            world,
+            'ring',
+            'gold',
+            aim.x,
+            aim.y,
+            90 - 42 * focus,
+            44 - 21 * focus,
+            0,
+            0.7 * focus,
+            focus,
+        );
+        shape(world, 'dust', p.x, p.y + 4, 52 + 18 * focus, 19, 0, 0.6 * focus);
+        return;
+    }
     if (a.locomotive && (a.kind === 'windup' || a.kind === 'attack')) {
         drawLocomotive(world, a, p, phase, angle);
         return;
@@ -352,6 +418,35 @@ export function drawAttackMotion(world, u, pos, timeMs) {
         shape(world, 'dust', p.x - Math.cos(angle) * 12, p.y + 2, 30 + f * 15, 15, angle, 0.24 * f);
     }
 }
+// All shells use the model's immutable target and deadline, including misses.
+export function drawFragments(world, fragments, time, arena) {
+    for (const shot of fragments) {
+        if (arena !== null && shot.side !== arena) continue;
+        const t = sat((time - shot.startMs) / (shot.endMs - shot.startMs));
+        const from = proj(shot.fromX, shot.fromY),
+            to = proj(shot.x, shot.y);
+        const height = Math.min(74, Math.min(from.y, to.y) - 12);
+        const dx = to.x - from.x,
+            dy = to.y - from.y;
+        const x = from.x + t * dx,
+            y = from.y + t * dy - 4 * height * t * (1 - t);
+        const direction = Math.atan2(dy - 4 * height * (1 - 2 * t), dx);
+        fx(
+            world,
+            'spark',
+            'flame',
+            x - Math.cos(direction) * 12,
+            y - Math.sin(direction) * 12,
+            36,
+            11,
+            direction,
+            0.98,
+            1.6,
+        );
+        fx(world, 'flare', 'flame', x, y, 23, 23, 0, 1, 1.35);
+        fx(world, 'star', 'gold', x, y, 13, 13, t * Math.PI, 1, 1.9);
+    }
+}
 function impactStyle(e) {
     if (e.kind === 'counter') return { color: 'azure', kind: 'slash', power: 1.12, sparks: 10 };
     return STYLES[e.sourceType] ?? STYLES.p;
@@ -387,6 +482,81 @@ export function collectImpactLights(world, events, timeMs) {
             (0.65 + power * 0.73) * fall,
         );
     }
+}
+function drawQuake(world, e, p, t, ground) {
+    const wave = 1 - (1 - sat(t * 1.7)) ** 3;
+    const fade = (1 - t) ** 2;
+    if (ground) {
+        shape(world, 'raid-crack', p.x, p.y, 144, 96, 0, 1 - t);
+        for (const [x, y] of e.cells) {
+            const q = proj(x, y);
+            shape(world, 'raid-crack', q.x, q.y, 58, 40, Math.atan2(q.y - p.y, q.x - p.x), 1 - t);
+            shape(
+                world,
+                'dust',
+                p.x + (q.x - p.x) * wave,
+                p.y + (q.y - p.y) * wave,
+                50,
+                28,
+                0,
+                fade,
+            );
+        }
+    }
+    const radius = 36 + wave * (e.sourceStar === 3 ? 210 : 157);
+    fx(world, 'ring', 'gold', p.x, p.y, radius, 0.69 * radius, 0, fade, fade * 1.6);
+    if (!ground) fx(world, 'star', 'gold', p.x, p.y - 5, 74, 39, 0, 1 - sat(t * 5), 2.4);
+}
+function bolt(world, start, end, seed, segments, alpha) {
+    let prev = start;
+    for (let i = 1; i <= segments; i++) {
+        const t = i / segments;
+        const jitter = (random(seed, i) - 0.5) * 28 * Math.sin(t * Math.PI);
+        const point = {
+            x: start.x + (end.x - start.x) * t + jitter,
+            y:
+                start.y +
+                (end.y - start.y) * t +
+                (random(seed + 1, i) - 0.5) * 14 * Math.sin(t * Math.PI),
+        };
+        const dx = point.x - prev.x,
+            dy = point.y - prev.y;
+        fx(
+            world,
+            'spark',
+            'azure',
+            (prev.x + point.x) / 2,
+            (prev.y + point.y) / 2,
+            Math.hypot(dx, dy) * 2,
+            14,
+            Math.atan2(dy, dx),
+            alpha,
+            1.8 * alpha,
+        );
+        world.line(prev, point, '#f1f8f1', 2.6, null, alpha);
+        prev = point;
+    }
+}
+function drawJudgment(world, e, p, age, ground) {
+    const alpha = 1 - sat(age / 340);
+    if (!alpha) return;
+    if (ground) {
+        for (const [x, y] of e.cells) {
+            const q = proj(x, y);
+            fx(world, 'ring', 'azure', q.x, q.y, 56, 28, 0, alpha, alpha);
+        }
+        return;
+    }
+    const seed = (e.timeMs + e.sourceId * 65537) >>> 0;
+    const tip = { x: p.x, y: p.y - 10 };
+    const fork = { x: p.x + 9, y: Math.max(0, p.y - 70) };
+    bolt(world, { x: p.x - 12, y: Math.max(0, p.y - 210) }, fork, seed, 7, alpha);
+    bolt(world, fork, tip, seed + 3, 4, alpha);
+    for (const [x, y] of e.cells) {
+        if (x === e.x && y === e.y) continue;
+        bolt(world, fork, proj(x, y), seed + 11 * x + y, 5, alpha * 0.8);
+    }
+    fx(world, 'star', 'azure', tip.x, tip.y, 56, 74, 0, alpha, 2 * alpha);
 }
 function drawRaidImpact(world, e, age, layer) {
     const pattern = e.pattern;
@@ -542,6 +712,35 @@ export function drawImpactEffects(world, events, timeMs, layer) {
         }
         if (e.kind === 'raidImpact') {
             drawRaidImpact(world, e, age, layer);
+            continue;
+        }
+        if (e.kind === 'quake') {
+            drawQuake(world, e, p, t, layer === 'ground');
+            continue;
+        }
+        if (e.kind === 'judgment') {
+            drawJudgment(world, e, p, age, layer === 'ground');
+            continue;
+        }
+        if (e.kind === 'fragment') {
+            const f = sat(age / 300);
+            if (layer === 'ground')
+                shape(world, 'dust', p.x, p.y, 29 + 20 * f, 16 + 8 * f, 0, 1 - f);
+            else {
+                fx(
+                    world,
+                    'ring',
+                    'flame',
+                    p.x,
+                    p.y,
+                    22 + 57 * f,
+                    13 + 35 * f,
+                    0,
+                    (1 - f) ** 2,
+                    1.6 * (1 - f),
+                );
+                fx(world, 'star', 'gold', p.x, p.y - 6, 35, 39, 0, 1 - sat(f * 2), 1.8);
+            }
             continue;
         }
         if (e.kind === 'land') {

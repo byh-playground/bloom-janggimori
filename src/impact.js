@@ -108,6 +108,12 @@ function beginMotion(u, now, vx, vy, vz) {
     return a;
 }
 
+// Small splash impulses cannot cancel ongoing actions.
+export function nudge(u, dx, dy, now) {
+    if (u.act || u.dead || u.x === null) return;
+    const scale = 1 / (TYPES[u.t].mass * (Math.hypot(dx, dy) || 1));
+    beginMotion(u, now, dx * scale, dy * scale, 0);
+}
 export function applyImpulse(u, j, now) {
     if (u.dead || u.x === null || inMotion(u) || u.act?.kind === 'recover') return;
     const { mass } = TYPES[u.t];
