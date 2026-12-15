@@ -77,7 +77,12 @@ try {
             maxStepMs = Math.max(maxStepMs, elapsed);
             steps++;
             const alive = g.allBoard();
-            assert.equal(new Set(alive.map((u) => g.key(u.x, u.y))).size, alive.length);
+            assert.equal(
+                new Set(
+                    alive.map((u) => (s.raid ? g.raidSide(u) * g.W * g.H : 0) + g.key(u.x, u.y)),
+                ).size,
+                alive.length,
+            );
             assert.ok(alive.every((u) => Number.isFinite(u.hp) && u.hp > 0));
             if (!firstRound && (s.round === 2 || s.phase === 'end')) {
                 firstRound = {
@@ -99,7 +104,11 @@ try {
                 };
                 if (firstRoundOnly) break;
             }
-            assert.ok(steps <= rate * 165 + 10, 'tick budget');
+            const budgetMs = Array.from({ length: 16 }, (_, i) => g.roundDurationMs(i + 1)).reduce(
+                (sum, ms) => sum + ms,
+                0,
+            );
+            assert.ok(steps <= (rate * budgetMs) / 1000 + 16, 'tick budget');
         }
         return {
             seed,
@@ -116,7 +125,8 @@ try {
     function charge({ g, c, rate }) {
         const first = {};
         for (const t of Object.keys(g.TYPES)) {
-            g.reset(11);
+            if (t !== 'k' && !g.TYPES[t].cost) continue;
+            g.reset(11, { round: 4 });
             g.S.augmentOffers = [[], []];
             g.S.augments = [[], []];
             const s = g.S;
@@ -129,12 +139,12 @@ try {
                 c.step();
             first[t] = { expected: g.actionCooldownMs(u), observed: u.act?.startMs ?? s.timeMs };
         }
-        g.reset(11);
+        g.reset(11, { round: 4 });
         g.S.augmentOffers = [[], []];
         g.S.augments = [[], []];
         const s = g.S;
-        const rook = g.unit('r', 0);
-        const enemy = g.unit('p', 1, 1, 4, 4);
+        const rook = g.unit('e', 0);
+        const enemy = g.unit('r', 1, 1, 4, 4);
         s.units = [g.king(0), g.king(1), rook, enemy];
         assert.ok(g.place(rook, 4, 5));
         g.startBattle();
@@ -142,7 +152,7 @@ try {
         let firstActionMs = null;
         while (s.timeMs < 2200 && s.phase === 'battle') {
             c.step();
-            if (hitMs === null && rook.hp < 155) hitMs = s.timeMs;
+            if (hitMs === null && rook.hp < g.TYPES.e.hp) hitMs = s.timeMs;
             if (firstActionMs === null && rook.act) firstActionMs = rook.act.startMs;
         }
         return { rate, first, hitMs, firstActionMs };
@@ -167,8 +177,8 @@ try {
                 [command('augment', { id: g.S.augmentOffers[1][0] })],
             );
             tick([command('buy', { index: 0 })], [command('buy', { index: 0 })]);
-            const u = g.S.units.find((u) => u.t !== 'k' && u.s === 0);
-            const w = g.S.units.find((u) => u.t !== 'k' && u.s === 1);
+            const u = g.S.units.find((u) => u.t !== 'k' && u.raidFor == null && u.s === 0);
+            const w = g.S.units.find((u) => u.t !== 'k' && u.raidFor == null && u.s === 1);
             tick(
                 [command('place', { id: u.id, x: 3, y: 7 })],
                 [command('place', { id: w.id, x: 5, y: 2 })],
@@ -190,7 +200,7 @@ try {
                 tick();
                 steps++;
             }
-            assert.equal(g.S.timeMs, 10000);
+            assert.ok(g.S.timeMs > 0 && g.S.timeMs <= g.roundDurationMs(1) + g.STEP_MS);
             assert.equal(g.S.round, 2);
             return { deployTicks, steps, hash: matchStateHash(), survivor: g.allBoard().length };
         };

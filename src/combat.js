@@ -2,7 +2,7 @@ import {
     S,
     W,
     H,
-    ROUND_MS,
+    roundDurationMs,
     actionCooldownMs,
     chargeAction,
     attackDamage,
@@ -18,6 +18,7 @@ import {
     raidDanger,
     battleActive,
     finishRaid,
+    awardRaidDamage,
     bossFor,
     onBoard,
     allBoard,
@@ -271,12 +272,17 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
                     dist(u.x, u.y, a.x, a.y) - dist(u.x, u.y, c.x, c.y) ||
                     relKey(a.x, a.y, u.s) - relKey(c.x, c.y, u.s),
             )[0];
-        return escape && ready(u, now) && elapsed < ROUND_MS - 180
+        return escape && ready(u, now) && elapsed < roundDurationMs(S.round) - 180
             ? { kind: 'move', q: escape, reason: '보스 공격 회피' }
             : { kind: 'wait', reason: '위험 범위 · 회피 충전 대기' };
     }
     // The king makes ordinary safety moves on its own turn, not a hit reaction.
-    if (u.t === 'k' && ready(u, now) && elapsed < ROUND_MS - 180 && threats(u, b) > 0) {
+    if (
+        u.t === 'k' &&
+        ready(u, now) &&
+        elapsed < roundDurationMs(S.round) - 180 &&
+        threats(u, b) > 0
+    ) {
         const q = chooseMove(u, b, mov);
         if (q) return { kind: 'move', q, reason: '장군 안전 확보' };
     }
@@ -290,7 +296,7 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
                 reason: '공격 대기',
                 remainingMs: Math.max(0, u.readyAtMs - now),
             };
-        if (elapsed + travelMs(u, hit.x, hit.y) > ROUND_MS - 0.1)
+        if (elapsed + travelMs(u, hit.x, hit.y) > roundDurationMs(S.round) - 0.1)
             return { kind: 'wait', reason: '라운드 종료 대기' };
         return { kind: 'attack', q: hit, reason: '공격' };
     }
@@ -322,7 +328,8 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
             reason: '이동 대기',
             remainingMs: Math.max(0, u.readyAtMs - now),
         };
-    if (elapsed >= ROUND_MS - 180) return { kind: 'wait', reason: '라운드 종료 대기' };
+    if (elapsed >= roundDurationMs(S.round) - 180)
+        return { kind: 'wait', reason: '라운드 종료 대기' };
     return { kind: 'move', q, reason: '이동' };
 }
 function planActions(
@@ -438,7 +445,7 @@ function beginAttack(u, q) {
     )
         return false;
     const len = travelMs(u, q.x, q.y);
-    if (S.elapsedMs + len > ROUND_MS - 0.1) return false;
+    if (S.elapsedMs + len > roundDurationMs(S.round) - 0.1) return false;
     const ability = abilityFor(u);
     const critical = u.followCrit && chance(ability.followCritPct);
     u.followCrit = false;
@@ -464,7 +471,7 @@ function fx(kind, x, y, text, s, arena) {
         s,
         arena: S.raid ? arena : null,
         timeMs: S.timeMs,
-        lifeMs: kind === 'trail' ? 320 : 650,
+        lifeMs: kind === 'trail' ? 320 : kind === 'raidGold' ? 900 : 650,
     });
 }
 function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
@@ -488,6 +495,11 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
         fromX: u.x,
         fromY: u.y,
     });
+    const raidGold = awardRaidDamage(v);
+    if (raidGold) {
+        fx('raidGold', x, y, '+' + raidGold + 'G', u.s, raidSide(u));
+        Object.assign(S.fx.at(-1), { amount: raidGold, sourceId: v.id });
+    }
     if (v.hp > 0) return { killed: false, vacated: false };
     if (tryRescue(v)) {
         fx('rescue', x, y, '긴급 구조', v.s, raidSide(u));
@@ -698,7 +710,7 @@ function advanceBoss(boss) {
         }
         return;
     }
-    if (!ready(boss, now) || S.elapsedMs >= ROUND_MS - 180) return;
+    if (!ready(boss, now) || S.elapsedMs >= roundDurationMs(S.round) - 180) return;
     const b = occFor(boss);
     const players = b.filter((u) => u && u.raidFor == null && u.s === boss.raidFor);
     const plan = raidPlan(boss, players, b, W, H);
@@ -723,7 +735,7 @@ function advanceBoss(boss) {
         boss.readyAtMs = now + def.moveCooldownMs;
         return;
     }
-    if (S.elapsedMs + def.windupMs + def.strikeMs > ROUND_MS) return;
+    if (S.elapsedMs + def.windupMs + def.strikeMs > roundDurationMs(S.round)) return;
     boss.act = {
         kind: 'raidWindup',
         startMs: now,
@@ -777,7 +789,7 @@ function step() {
         if (S.phase !== 'battle') return;
     }
     if (S.raid) for (const side of [0, 1]) advanceBoss(bossFor(side));
-    if (S.elapsedMs >= ROUND_MS - EPS) {
+    if (S.elapsedMs >= roundDurationMs(S.round) - EPS || S.raid?.every((arena) => arena.done)) {
         endRound();
         return;
     }

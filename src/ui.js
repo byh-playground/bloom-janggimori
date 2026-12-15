@@ -4,7 +4,8 @@ import {
     setLocalSide,
     W,
     H,
-    ROUND_MS,
+    roundDurationMs,
+    RAID_REWARD_GOLD,
     BENCH,
     TYPES,
     stat,
@@ -32,6 +33,7 @@ import {
     unit,
     legal,
     canPlace,
+    reservedDeploymentCell,
     place,
     buy,
     sell,
@@ -93,9 +95,11 @@ import { $, viewState, deploymentDurationMs } from './view-state.js';
 import { renderTutorial, initTutorial } from './tutorial.js';
 import { renderMovementGuide } from './movement-guide.js';
 import { unitViewScale, viewY, viewTeam } from './board-art.js';
+import { resetGoldFeedback, renderGoldFeedback } from './gold-feedback.js';
 let resetClock;
-function resetGame(seed = Date.now() >>> 0, online = false) {
-    reset(seed, { online });
+function resetGame(seed = Date.now() >>> 0, online = false, round = 1) {
+    reset(seed, { online, round });
+    resetGoldFeedback();
     viewState.speed = 1;
     viewState.offsetMs = 0;
     viewState.deployment = null;
@@ -200,9 +204,10 @@ cv.addEventListener('pointerdown', (e) => {
         for (const { v, p } of pick) {
             const c = proj(p.x, p.y),
                 scale = unitViewScale(p.y) * ART_SCALE[v.star];
+            const boss = v.raidFor != null;
             if (
-                Math.abs(mx - c.x) < 23 * scale &&
-                my > c.y - 42 * scale - p.z &&
+                Math.abs(mx - c.x) < (boss ? 45 : 23) * scale &&
+                my > c.y - (boss ? 87 : 42) * scale - p.z &&
                 my < c.y + 3 * scale
             ) {
                 target = v;
@@ -218,9 +223,11 @@ cv.addEventListener('pointerdown', (e) => {
     if (S.phase === 'shop' && u?.s === localSide && u.x === null && !target && q) {
         if (!placeFromUI(u, q))
             say(
-                u.t === 'g'
-                    ? '사는 아군 궁성의 빈자리에만 배치할 수 있습니다.'
-                    : '아군 진영의 빈자리에 배치하세요.',
+                reservedDeploymentCell(u.s, q.x, q.y)
+                    ? '이전 PvP 기물이 복귀할 자리입니다. 다른 칸에 배치하세요.'
+                    : u.t === 'g'
+                      ? '사는 아군 궁성의 빈자리에만 배치할 수 있습니다.'
+                      : '아군 진영의 빈자리에 배치하세요.',
             );
     } else if (target) {
         select(selection === target.id ? null : target.id);
@@ -288,20 +295,31 @@ function renderUI() {
     const phaseShop = S.phase === 'shop';
     const shop = canEditInputs();
     $('gold').textContent = `${S.gold[localSide]} G`;
+    $('battleGold').textContent = `${S.gold[localSide]}G`;
+    $('battleGold').hidden = phaseShop;
     $('income').textContent = `+${income(localSide)} G`;
     const raid = raidSpec(S.round);
+    const arena = S.raid?.[localSide];
+    const durationMs = roundDurationMs(S.round);
     $('roundLabel').textContent = `ROUND ${S.round}${raid ? ' · PvE' : ''}`;
     $('clock').textContent =
         S.phase === 'battle'
-            ? (Math.max(0, ROUND_MS - S.elapsedMs) / 1000).toFixed(1) + '초'
+            ? arena?.done
+                ? '대기'
+                : (Math.max(0, durationMs - S.elapsedMs) / 1000).toFixed(1) + '초'
             : S.phase === 'end'
               ? '종료'
               : S.phase === 'deploy'
                 ? '등장'
-                : '비밀 배치';
+                : raid
+                  ? '보스 배치'
+                  : '비밀 배치';
     $('timerBar').style.width =
-        (S.phase === 'battle' ? 100 * (1 - S.elapsedMs / ROUND_MS) : S.phase === 'end' ? 0 : 100) +
-        '%';
+        (S.phase === 'battle'
+            ? 100 * (1 - S.elapsedMs / durationMs)
+            : S.phase === 'end'
+              ? 0
+              : 100) + '%';
     for (let s = 0; s < 2; s++) {
         const k = s === 1 && raid ? bossFor(localSide) : king(s === 0 ? localSide : 1 - localSide);
         const max = k ? unitStat(k, 'hp') : raid.hp;
@@ -310,7 +328,13 @@ function renderUI() {
         $('hpbar' + s).style.width = (100 * hp) / max + '%';
     }
     $('myTeam').textContent = S.online ? '나' : '초 · 나';
-    $('enemyTeam').textContent = raid ? TYPES[raid.type].name : S.online ? '상대' : '한 · AI';
+    $('enemyTeam').textContent = raid
+        ? `${TYPES[raid.type].name} · ${arena?.rewardGold ?? 0}/${RAID_REWARD_GOLD}G`
+        : S.online
+          ? '상대'
+          : '한 · AI';
+    $('enemyTeam').title = raid ? `보스 체력 ${100 / RAID_REWARD_GOLD}% 감소마다 1G 획득` : '';
+    $('hpbar1').parentElement.classList.toggle('raid-hpbar', !!raid);
     const pending = ownUnits(localSide).filter((u) => u.x === null);
     $('shopStatus').textContent = shop ? '구매 → 대기석 → 배치' : '전투 중';
     const shopSig = JSON.stringify([
@@ -386,7 +410,9 @@ function renderUI() {
         !phaseShop || !!mergePending || !!S.augmentOffers[localSide].length || !canInput();
     $('start').textContent =
         S.phase === 'battle'
-            ? '자동 전투 중…'
+            ? arena?.done
+                ? '상대 전투 대기…'
+                : '자동 전투 중…'
             : S.phase === 'end'
               ? '전투 종료'
               : S.phase === 'deploy'
@@ -395,14 +421,19 @@ function renderUI() {
                   ? S.ready[localSide]
                       ? '준비 취소'
                       : '배치 완료'
-                  : `${S.round}라운드 · 10초 전투 시작`;
+                  : raid
+                    ? `${S.round}라운드 · 레이드 시작`
+                    : `${S.round}라운드 · ${durationMs / 1000}초 전투 시작`;
     $('speed').textContent = `${viewState.speed}×`;
     $('speed').hidden = S.online;
     $('onlineReady').hidden = !S.online || !phaseShop;
     $('onlineReady').textContent =
         `나 ${S.ready[localSide] ? '준비 완료' : '배치 중'} · 상대 ${S.ready[1 - localSide] ? '준비 완료' : '배치 중'}`;
     $('again').textContent = S.online ? '다시 대전' : '다시 시작';
-    $('boardHint').textContent = msg || '장군을 지켜라';
+    $('boardHint').textContent =
+        S.phase === 'battle' && arena?.done
+            ? `${arena.won ? '보스 처치' : '장군 사망'} · ${arena.rewardGold}G 획득 · 상대 전투 대기`
+            : msg || '장군을 지켜라';
     document.body.classList.toggle('battle-mode', S.phase !== 'shop');
     $('bench').inert = S.phase === 'deploy' || (S.phase === 'shop' && !shop);
     $('speed').disabled = S.phase === 'deploy';
@@ -412,14 +443,20 @@ function renderUI() {
     renderTutorial();
     $('boardHint').title = $('boardHint').textContent;
     renderCooldownHUD(picked);
-    const sellable = shop && !mergePending && picked?.s === localSide && picked.t !== 'k';
+    const sellable =
+        shop &&
+        !mergePending &&
+        picked?.s === localSide &&
+        picked.t !== 'k' &&
+        picked.raidFor == null;
     $('quickSell').disabled = !sellable;
     $('quickSell').textContent = sellable ? `판매 ${price(picked)}G` : '판매';
     $('quickSell').hidden = !sellable;
     const u = picked || king(localSide);
     if (u) {
         let type = TYPES[u.t],
-            canSell = shop && !mergePending && u.s === localSide && u.t !== 'k';
+            canSell =
+                shop && !mergePending && u.s === localSide && u.t !== 'k' && u.raidFor == null;
         const info = `${glyph(u)}<div><strong>${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')}${describeAbility(u) ? '<br>' + describeAbility(u) : ''}</div><div class="cooldowns"><span class="cd"><b style="color:#f1b456">행동</b> ${cdText(u)} / ${formatCooldown(u)}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
         if ($('inspect').innerHTML !== info) {
             $('inspect').innerHTML = info;
@@ -430,6 +467,7 @@ function renderUI() {
                 };
         }
     }
+    renderGoldFeedback();
 }
 function toggleDetail(open) {
     $('detailPop').classList.toggle('show', open);

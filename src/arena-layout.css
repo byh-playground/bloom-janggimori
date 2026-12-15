@@ -577,3 +577,96 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
         transform: none;
     }
 }
+
+/* Gold feedback uses a layout-independent HUD overlay; it never shrinks the board. */
+.team-wallet-line {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+.battle-gold {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: #ffdf87;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 3px #332412;
+}
+.battle-gold[hidden] {
+    display: none;
+}
+.battle-gold::before {
+    content: '';
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1px solid #fff0a9;
+    background: radial-gradient(circle at 30% 25%, #fff4be, #edb64b 55%, #a96c2a);
+    box-shadow: 0 1px 2px #1b170f;
+}
+.raid-hpbar {
+    position: relative;
+}
+.raid-hpbar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+        to right,
+        transparent 0 calc(20% - 1px),
+        #ffdc858c calc(20% - 1px) 20%
+    );
+}
+#goldFxLayer {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    pointer-events: none;
+    overflow: hidden;
+}
+.gold-flight-coin {
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    margin: -7.5px;
+    border: 1px solid #fff2b5;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 20%, #fff9d2, #f7ce61 38%, #d48d2f 75%, #9e6428);
+    box-shadow:
+        inset 0 0 0 2px #dca440,
+        inset 0 -2px 3px #8e5b25,
+        0 1px 3px #3c2618,
+        0 0 8px #ffc95b99;
+    will-change: transform, opacity;
+}
+.gold-flight-coin::after {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    transform: rotate(45deg);
+    background: #fff0b1;
+    border: 1px solid #ba8438;
+}
+.gold-gain-chip {
+    position: absolute;
+    color: #fff0ad;
+    background: #352618e8;
+    border: 1px solid #e2b452;
+    border-radius: 8px;
+    padding: 3px 7px;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 3px #4c2c0b;
+    box-shadow:
+        0 3px 10px #20170a55,
+        0 0 12px #ffca4b40;
+    transform-origin: center;
+    will-change: transform, opacity;
+}

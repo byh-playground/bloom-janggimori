@@ -54,7 +54,10 @@
             <header class="head arena-head">
                 <div class="boardbar">
                     <div class="team">
-                        <div class="team-name" id="myTeam">초 · 나</div>
+                        <div class="team-name team-wallet-line">
+                            <span id="myTeam">초 · 나</span>
+                            <span id="battleGold" class="battle-gold" hidden>10G</span>
+                        </div>
                         <div class="kinghp">
                             <span id="hp0">320</span>
                             <div class="hpbar"><i id="hpbar0"></i></div>
@@ -74,7 +77,7 @@
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.4.0</span></strong>
+                        <strong>장기모리 <span id="version">v0.5.0</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
                         <button class="small" id="helpBtn">기물·규칙</button>
                         <button class="small" id="resetBtn">메인</button>
@@ -186,13 +189,15 @@
                         </div>
                         <div id="onlineReady" class="online-ready" hidden></div>
                         <div class="startrow">
-                            <button id="start" class="primary">10초 전투 시작</button>
+                            <button id="start" class="primary">전투 시작</button>
                             <button class="speed" id="speed">1×</button>
                         </div>
                     </section>
                 </div>
             </main>
         </div>
+        <div id="goldFxLayer" aria-hidden="true"></div>
+        <span id="goldStatus" class="sr-only" role="status"></span>
         <div class="drag-ghost" id="dragGhost"></div>
         <dialog class="help duel-dialog" id="augmentDialog" aria-labelledby="augmentTitle">
             <div class="duel-card">
@@ -285,7 +290,7 @@
                     <span><b>배치</b> 구매 후 내 진영</span>
                     <span><b>성장</b> 같은 병과·등급 3개 합성</span>
                     <span><b>오행</b> 같은 속성 다른 병과 2·4·6종</span>
-                    <span><b>전투</b> 10초 자동 전투, 생존 기물 유지</span>
+                    <span><b>전투</b> PvP 10초 · PvE 최대 30초</span>
                 </div>
                 <button id="closeHelp" class="primary" autofocus>확인</button>
             </div>

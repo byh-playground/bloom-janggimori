@@ -1,4 +1,9 @@
 // Deterministic raid definitions and board-pattern selection. All times are ms.
+export const RAID_ROUND_MS = 30_000;
+export const RAID_REWARD_GOLD = 5;
+export function raidRewardGold(maxHp, hp) {
+    return Math.floor((Math.max(0, maxHp - Math.max(0, hp)) * RAID_REWARD_GOLD) / maxHp);
+}
 export const BOSS_TYPES = Object.freeze({
     bt: {
         name: '수호 거북',
