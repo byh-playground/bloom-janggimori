@@ -4,6 +4,7 @@ import {
     ELEMENT_IDS,
     AUGMENTS,
     AUGMENT_ROUNDS,
+    JUDGMENT_DELAY_MS,
     elementFor,
     offerAugments,
     countSynergies,
@@ -1011,6 +1012,7 @@ function reset(useSeed = 1, { online = false, round = 1 } = {}) {
         fx: [],
         ramChains: [],
         fragments: [],
+        judgments: [],
         logs: [],
         winner: null,
         stats: [
@@ -1068,6 +1070,7 @@ function startBattle() {
     S.fx = [];
     S.ramChains = [];
     S.fragments = [];
+    S.judgments = [];
     if (S.raid) beginRaid();
     if (!get(selection) || !onBoard(get(selection))) selection = null;
     say(
@@ -1091,6 +1094,7 @@ function endRound() {
     S.fx = [];
     S.ramChains = [];
     S.fragments = [];
+    S.judgments = [];
     S.phase = 'shop';
     emitPresentation({ kind: 'phase', phase: S.phase });
     S.ready = [false, false];
@@ -1231,6 +1235,7 @@ function finish(w) {
     S.fx = [];
     S.ramChains = [];
     S.fragments = [];
+    S.judgments = [];
     say('전투 종료');
     dirty = true;
 }
@@ -1377,6 +1382,58 @@ function validSummon(u, state) {
         a.endMs > now &&
         a.endMs === a.startMs + SUMMON_FLIGHT_MS
     );
+}
+export function judgmentCells(x, y, cross) {
+    const cells = [[x, y]];
+    if (cross)
+        for (const [dx, dy] of ORTHOGONAL) if (inside(x + dx, y + dy)) cells.push([x + dx, y + dy]);
+    return cells;
+}
+function validJudgments(state, byId) {
+    if (!Array.isArray(state.judgments)) return false;
+    const now = TIME.tickToMs(state.tick);
+    for (const guard of state.units) {
+        const a = guard.act;
+        if (a?.kind !== 'counter' || a.contactMs === undefined) continue;
+        const attacker = byId.get(a.attackerId);
+        if (
+            !attacker ||
+            attacker.s === guard.s ||
+            !abilityFor(guard, state.augments[guard.s]).judgmentPct ||
+            !Number.isSafeInteger(a.contactMs) ||
+            a.contactMs <= a.startMs ||
+            a.contactMs >= a.endMs ||
+            (a.protectedId !== null && byId.get(a.protectedId)?.s !== guard.s)
+        )
+            return false;
+    }
+    for (const event of state.judgments) {
+        const source = byId.get(event?.sourceId);
+        if (
+            !source ||
+            state.phase !== 'battle' ||
+            state.raid ||
+            !Number.isInteger(event.x) ||
+            !Number.isInteger(event.y) ||
+            !inside(event.x, event.y) ||
+            !Number.isSafeInteger(event.startMs) ||
+            event.startMs < 0 ||
+            event.startMs > now ||
+            event.endMs <= now ||
+            event.endMs !== event.startMs + JUDGMENT_DELAY_MS ||
+            !Array.isArray(event.cells)
+        )
+            return false;
+        const ability = abilityFor(source, state.augments[source.s]);
+        if (!ability.judgmentPct) return false;
+        const cells = judgmentCells(event.x, event.y, ability.cross);
+        if (
+            cells.length !== event.cells.length ||
+            cells.some(([x, y], i) => x !== event.cells[i]?.[0] || y !== event.cells[i]?.[1])
+        )
+            return false;
+    }
+    return true;
 }
 function validFragments(state, byId, nextUid) {
     if (!Array.isArray(state.fragments)) return false;
@@ -1586,6 +1643,7 @@ export function validMatchState(snapshot) {
         }
     }
     if (
+        !validJudgments(state, byId) ||
         !validFragments(state, byId, nextUid) ||
         !Array.isArray(state.ramChains) ||
         state.ramChains.some((chain) => {

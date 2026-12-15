@@ -1,3 +1,4 @@
+import { JUDGMENT_DELAY_MS } from './progression.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import {
     S,
@@ -17,6 +18,8 @@ import {
     tryRescue,
     summonPawns,
     FRAGMENT_FLIGHT_MS,
+    judgmentCells,
+    get,
     rewardElite,
     occFor,
     arenaUnits,
@@ -714,11 +717,8 @@ function adjacent(x, y, diagonal) {
 
 // Secondary effects sample the pre-hit board. A pawn spawned by the same
 // strike cannot be hit twice or become a new target for that strike.
-function areaStrike(source, kind, x, y, b, ability, primary) {
+function areaStrike(source, kind, x, y, b, ability, cells, primary) {
     const quake = kind === 'quake';
-    const cells = quake
-        ? adjacent(x, y, ability.diagonal)
-        : [[x, y], ...(ability.cross ? adjacent(x, y, false) : [])];
     areaFx(source, kind, x, y, cells);
     const multiplier = (quake ? ability.quakePct : ability.judgmentPct) / 100;
     const shock = ability.shock;
@@ -806,29 +806,80 @@ function counterAt(u, a, target) {
         toX: a.toX,
         toY: a.toY,
     };
-    if (!startAction(guard, lunge)) return 'none';
-    // The attacker is committed to its attack. No additional action can be taken.
     const ability = abilityFor(guard);
-    const outcome = damage(guard, u, a.toX, a.toY, 'counter');
-    if (ability.judgmentPct && battleActive(guard))
-        areaStrike(guard, 'judgment', u.x ?? a.fromX, u.y ?? a.fromY, b, ability);
+    if (ability.judgmentPct) {
+        lunge.contactMs = boundaryMs(S.timeMs + len);
+        lunge.attackerId = u.id;
+        lunge.protectedId = target?.id ?? null;
+    }
+    if (!startAction(guard, lunge)) return 'none';
+    if (ability.judgmentPct) return 'pending';
+    return counterHit(guard, u, target, lunge, ability);
+}
+
+function counterHit(guard, attacker, target, lunge, ability) {
+    const { x, y } = attacker;
+    const outcome = damage(guard, attacker, lunge.toX, lunge.toY, 'counter');
+    if (!battleActive(guard)) return 'killed';
+    if (ability.judgmentPct) {
+        S.judgments.push({
+            sourceId: guard.id,
+            x,
+            y,
+            cells: judgmentCells(x, y, ability.cross),
+            startMs: S.timeMs,
+            endMs: S.timeMs + JUDGMENT_DELAY_MS,
+        });
+    }
     const healed = target && onBoard(target) && healPercent(target, ability.guardHealPct || 0);
-    if (healed) fx('heal', target.x, target.y, '+' + healed, target.s, raidSide(u));
-    if (!battleActive(u)) return 'killed';
-    if (outcome.vacated || !onBoard(u)) {
-        if (!at(occFor(u), a.toX, a.toY)) {
-            guard.prev = { x: gx, y: gy };
-            guard.x = a.toX;
-            guard.y = a.toY;
+    if (healed) fx('heal', target.x, target.y, '+' + healed, target.s, raidSide(guard));
+    if (!outcome.vacated) return 'hit';
+    if (!at(occFor(guard), lunge.toX, lunge.toY)) {
+        guard.prev = { x: guard.x, y: guard.y };
+        guard.x = lunge.toX;
+        guard.y = lunge.toY;
+        if (lunge.contactMs !== undefined) {
+            transitionAction(guard, lunge, {
+                kind: 'settle',
+                startMs: S.timeMs,
+                endMs: boundaryMs(lunge.endMs),
+                fromX: guard.x,
+                fromY: guard.y,
+                toX: guard.x,
+                toY: guard.y,
+                killed: true,
+                openingReset: lunge.openingReset,
+            });
+        } else {
             transitionAction(guard, lunge, {
                 ...lunge,
                 kind: 'counterCapture',
-                endMs: S.timeMs + len,
+                endMs: S.timeMs + travelMs(guard.prev, guard.x, guard.y),
             });
         }
-        return 'killed';
     }
-    return 'hit';
+    return 'killed';
+}
+
+function resolveCounterContacts(active) {
+    for (const guard of active) {
+        const a = guard.act;
+        if (a?.kind !== 'counter' || a.contactMs !== S.timeMs) continue;
+        const attacker = get(a.attackerId);
+        if (!attacker || !onBoard(attacker)) continue;
+        const ally = get(a.protectedId);
+        counterHit(guard, attacker, ally, a, abilityFor(guard));
+        if (S.phase !== 'battle') return;
+    }
+}
+function resolveJudgments() {
+    while (S.judgments.length && S.judgments[0].endMs <= S.timeMs + EPS) {
+        const { sourceId, x, y, cells } = S.judgments.shift();
+        // The mark survives its caster. Resolve against current occupants, not a tracked target.
+        const guard = S.units.find((u) => u.id === sourceId);
+        areaStrike(guard, 'judgment', x, y, occFor(guard), abilityFor(guard), cells);
+        if (S.phase !== 'battle') return;
+    }
 }
 function impact(u) {
     const a = u.act;
@@ -851,7 +902,17 @@ function impact(u) {
         if (!battleActive(u)) return;
     } else fx('miss', a.toX, a.toY, '빗나감', u.s, raidSide(u));
     if (ability.fragmentCount) splitShell(u, a, b, ability.fragmentCount);
-    if (a.quake) areaStrike(u, 'quake', a.toX, a.toY, b, ability, target);
+    if (a.quake)
+        areaStrike(
+            u,
+            'quake',
+            a.toX,
+            a.toY,
+            b,
+            ability,
+            adjacent(a.toX, a.toY, ability.diagonal),
+            target,
+        );
     if (!battleActive(u)) return;
     if (landing) {
         const response = counterAt(u, a, target);
@@ -1039,6 +1100,8 @@ function step() {
     const active = allBoard().filter(battleActive);
     for (const u of active) regenerate(u);
     releaseCompleted(active);
+    resolveCounterContacts(active);
+    if (S.phase !== 'battle') return;
     const order = (a, b) =>
         a.s === b.s
             ? relKey(a.x, a.y, a.s) - relKey(b.x, b.y, b.s)
@@ -1060,6 +1123,8 @@ function step() {
         impact(u);
         if (S.phase !== 'battle') return;
     }
+    resolveJudgments();
+    if (S.phase !== 'battle') return;
     resolveFragments();
     if (S.phase !== 'battle') return;
     if (S.raid) for (const side of [0, 1]) advanceBoss(bossFor(side));

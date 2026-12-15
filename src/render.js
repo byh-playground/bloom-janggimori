@@ -6,6 +6,7 @@ import {
     collectImpactLights,
     drawImpactEffects,
     drawRaidWarning,
+    drawJudgmentWarning,
 } from './combat-vfx.js';
 import { ELEMENTS } from './progression.js';
 import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
@@ -687,6 +688,7 @@ function drawBoard() {
         .sort((a, b) => viewY(a.p.y) - viewY(b.p.y) || viewX(a.p.x) - viewX(b.p.x));
     collectImpactLights(world, effects, time);
     drawImpactEffects(world, effects, time, 'ground');
+    drawJudgmentWarning(world, S.judgments, time);
     for (const { u, p } of arr) {
         if (p.landing > 0 && p.landing < 1) {
             const pos = proj(u.x, u.y);
