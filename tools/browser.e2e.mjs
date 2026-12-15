@@ -301,7 +301,7 @@ try {
         return {
             tick: g.state.tick,
             visible: g.visibleBoard().filter((u) => u.s === 1 && u.deployedRound === 1).length,
-            chargeZero: g.visibleBoard().every((u) => g.cdState(u).progress === 0),
+            opening: g.visibleBoard().map((u) => g.cdState(u).pct),
             boss: g
                 .visibleBoard()
                 .filter((u) => u.raidFor === g.localSide)
@@ -309,7 +309,8 @@ try {
         };
     });
     assert.equal(deploying.tick, 0);
-    assert.equal(deploying.chargeZero, true);
+    assert.ok(deploying.opening.every((pct) => pct >= 0 && pct <= 100));
+    assert.ok(deploying.opening.some((pct) => pct > 0));
     assert.equal(deploying.visible, 0); // Raid deployment never reveals the other army.
     assert.deepEqual(deploying.boss, [[preparedBoss.id, 4, 3, 350]]);
     assert.equal(await page.locator('#start').isDisabled(), true);
@@ -353,7 +354,17 @@ try {
     assert.equal(live.materialCount, ready.materialCount);
     assert.equal(live.sceneDraws, 1);
     const charges = await page.evaluate(async () => {
-        const { STEP_MS, TICK_RATE, TIME } = await import('/src/game.js');
+        const {
+            STEP_MS,
+            TICK_RATE,
+            TIME,
+            ATTACK_COST,
+            MOVE_COST,
+            gaugePct,
+            moveReadyAtMs,
+            spendCharge,
+        } = await import('/src/game.js');
+        const surplus = (MOVE_COST - ATTACK_COST) / 2;
         const g = window.__game;
         function resetTimingFixture() {
             g.reset(11, false, 7); // Isolate PvP charge behavior from the PvE rounds.
@@ -370,18 +381,36 @@ try {
             single.deployedRound = g.state.round;
             g.state.units = [single];
             g.startBattle();
-            if (g.cdState(single).progress !== 0) throw Error('Initial gauge is not empty');
+            const opening = gaugePct(single);
+            if (opening < 0 || opening > 100) throw Error('First charge outside 0–100%');
             const rolledMs = single.chargeDurationMs;
-            const expectedMs = atTick(rolledMs);
+            const expectedMs = atTick(single.readyAtMs);
             while (!g.cdState(single).ready && g.state.timeMs < 3000) g.step();
             firstCharges.push({
                 type,
                 baseMs: spec.cooldownMs,
                 rolledMs,
+                opening,
                 expectedMs,
                 observedMs: g.state.timeMs,
             });
         }
+        // First contacts are staggered per side without depending on roster iteration order.
+        function openingSpread(reverse) {
+            resetTimingFixture();
+            const units = [0, 1].flatMap((side) =>
+                ['p', 'r', 'h', 'e', 'c'].map((t, x) => {
+                    const u = g.unit(t, side, 1, x, side ? 3 : 6);
+                    u.deployedRound = g.state.round;
+                    return u;
+                }),
+            );
+            g.state.units = reverse ? units.slice().reverse() : units;
+            g.startBattle();
+            return units.map((u) => gaugePct(u));
+        }
+        const spread = openingSpread(false);
+        const reversed = openingSpread(true);
         // A stationary attacker gets a fresh roll per action, with the same sequence on replay.
         function rookSequence() {
             resetTimingFixture();
@@ -395,13 +424,16 @@ try {
             const rolls = [rook.chargeDurationMs];
             while (s.timeMs < 7000) {
                 const deadline = rook.readyAtMs;
+                const balance = gaugePct(rook, s.timeMs + STEP_MS);
+                const expectedStart = Math.max(s.timeMs + STEP_MS, atTick(deadline));
                 g.step();
-                if (rook.act?.kind === 'windup' && rook.act.startMs === s.timeMs) {
+                if (rook.act?.kind === 'attack' && rook.act.startMs === s.timeMs) {
                     if (
-                        s.timeMs !== atTick(deadline) ||
-                        rook.readyAtMs !== s.timeMs + rook.chargeDurationMs
+                        s.timeMs !== expectedStart ||
+                        rook.act.impactMs !== s.timeMs + g.types.r.windupMs ||
+                        Math.abs(gaugePct(rook) - (balance - ATTACK_COST)) > 0.1
                     )
-                        throw Error('Rook did not use the rolled deadline');
+                        throw Error('Rook did not honor windup or preserve its excess gauge');
                     rolls.push(rook.chargeDurationMs);
                 } else if (rook.readyAtMs !== deadline)
                     throw Error('Rook rerolled before its next action');
@@ -411,17 +443,43 @@ try {
         const sequences = [rookSequence(), rookSequence()];
         resetTimingFixture();
         let s = g.state;
+        const runner = g.unit('r', 0, 1, 4, 5);
+        s.units = [g.king(0), g.king(1), runner];
+        g.startBattle();
+        s.tick = 20;
+        runner.chargeDurationMs = 1000;
+        runner.readyAtMs = s.timeMs;
+        const q = { x: 4, y: 6 };
+        if (!g.canStart(runner) || g.move(runner, q))
+            throw Error('At 100% only an attack or counter may start');
+        runner.readyAtMs -= (runner.chargeDurationMs * surplus) / ATTACK_COST;
+        spendCharge(runner, 'counter');
+        if (Math.abs(gaugePct(runner) - surplus) > 0.1)
+            throw Error('A counter must preserve surplus');
+        runner.readyAtMs = s.timeMs - runner.chargeDurationMs;
+        if (gaugePct(runner) !== MOVE_COST || !g.cdState(runner).moveReady)
+            throw Error('Charge must cap at the movement cost');
+        runner.readyAtMs =
+            s.timeMs -
+            Math.round((runner.chargeDurationMs * (MOVE_COST - ATTACK_COST)) / ATTACK_COST);
+        if (moveReadyAtMs(runner) !== s.timeMs || !g.move(runner, q) || gaugePct(runner) !== 0)
+            throw Error('A move must consume the full gauge');
+        resetTimingFixture();
+        s = g.state;
         const defender = g.unit('e', 0);
         const enemy = g.unit('r', 1, 1, 4, 4);
-        s.units = [g.king(0), g.king(1), defender, enemy];
+        // Give the defender a legal attack at 100%, independently of its move gate.
+        const target = g.unit('p', 1, 1, 7, 3);
+        s.units = [g.king(0), g.king(1), defender, enemy, target];
         if (!g.place(defender, 4, 5)) throw Error('New elephant placement blocked');
         const before = g.cdState(defender);
         g.startBattle();
-        const allInitiallyEmpty = g.visibleBoard().every((u) => g.cdState(u).progress === 0);
-        // Align the incoming hit with the first tick on which the defender may act.
-        const defenderFirstMs = atTick(defender.readyAtMs);
-        const enemyFirstMs = defenderFirstMs - 500;
+        // Align the hit with the defender's first attack tick regardless of the opening roll.
+        const defenderFirstMs = 1000;
+        defender.readyAtMs = defenderFirstMs;
+        const enemyFirstMs = defenderFirstMs - g.types.r.windupMs;
         enemy.readyAtMs = enemyFirstMs;
+        target.readyAtMs = 20000;
         while (s.timeMs + STEP_MS < enemyFirstMs) g.step();
         const noPrematureAction = g.visibleBoard().every((u) => !u.act);
         while (s.timeMs + STEP_MS < defenderFirstMs) g.step();
@@ -444,7 +502,12 @@ try {
         g.startBattle();
         // A controlled survivor with 500ms remaining when the PvP round ends.
         survivor.readyAtMs = 10500;
+        const banked = g.king(0);
+        banked.chargeDurationMs = 2000;
+        const bankedPct = ATTACK_COST + surplus;
+        banked.readyAtMs = 10000 - (banked.chargeDurationMs * surplus) / ATTACK_COST;
         while (s.phase === 'battle') g.step();
+        if (gaugePct(banked) !== bankedPct) throw Error('Lost banked gauge in the shop');
         const benchCharge = g.cdState(bench);
         const survivingCharge = g.cdState(survivor);
         const survivorReadyAtMs = survivor.readyAtMs;
@@ -458,17 +521,20 @@ try {
         const deadlines = preserved.map((u) => u.readyAtMs);
         const aiChargeZero = secretCharges.every((u) => g.cdState(u).progress === 0);
         g.startBattle();
-        const survivorsPreserved = preserved.every((u, i) => u.readyAtMs === deadlines[i]);
+        const survivorsPreserved =
+            gaugePct(banked) === bankedPct &&
+            preserved.every((u, i) => u.readyAtMs === deadlines[i]);
         const newcomers = g.visibleBoard().filter((u) => u.deployedRound === s.round);
-        const newChargeZero = newcomers.every((u) => g.cdState(u).progress === 0);
+        const newcomerPct = newcomers.map((u) => gaugePct(u));
         return {
             firstCharges,
             defenderFirstMs,
             sequences,
-            allInitiallyEmpty,
+            spread,
+            reversed,
             noPrematureAction,
             survivorsPreserved,
-            newChargeZero,
+            newcomerPct,
             before,
             exposed,
             beforeReady,
@@ -500,12 +566,17 @@ try {
     assert.deepEqual(rolls, replay);
     assert.ok(rolls.length >= 7 && Math.min(...rolls) < 1000 && Math.max(...rolls) > 1000);
     assert.ok(rolls.every((ms) => Number.isInteger(ms) && ms >= 900 && ms <= 1100));
-    assert.equal(charges.allInitiallyEmpty, true);
+    assert.deepEqual(charges.spread, charges.reversed);
+    for (const side of [0, 1]) {
+        const sorted = charges.spread.slice(5 * side, 5 * side + 5).sort((a, b) => a - b);
+        assert.ok(sorted.every((pct, i) => pct >= 20 * i - 0.1 && pct <= 20 * (i + 1) + 0.1));
+    }
     assert.equal(charges.noPrematureAction, true);
     assert.equal(charges.survivorsPreserved, true);
-    assert.equal(charges.newChargeZero, true);
+    assert.ok(charges.newcomerPct.every((pct) => pct >= 0 && pct <= 100));
+    assert.ok(charges.newcomerPct.some((pct) => pct > 0));
     assert.equal(charges.before.progress, 0);
-    // Rook spends 300ms winding up, then 200ms reaching the elephant.
+    // Rook contact includes the lunge in its 300ms windup.
     assert.equal(charges.attackingBeforeHit, 'attack');
     assert.equal(charges.exposed.hp, 250);
     assert.equal(charges.hpAfterHit, 210);
@@ -643,6 +714,7 @@ try {
             duplicateRejected,
             counts,
             firstWater,
+            moveCost: model.MOVE_COST,
             firstWaterBase,
             dmg,
             counter,
@@ -671,7 +743,12 @@ try {
     assert.deepEqual(progression.counts, { fire: 3, water: 2, wood: 2, earth: 0, metal: 2 });
     assert.equal(progression.firstWaterBase, 727);
     assert.ok(Math.abs(progression.firstWater.durationMs - progression.firstWaterBase) <= 72);
-    assert.equal(progression.firstWater.progress, 0);
+    assert.ok(progression.firstWater.pct >= 0 && progression.firstWater.pct <= 100);
+    assert.ok(
+        Math.abs(
+            progression.firstWater.progress * progression.moveCost - progression.firstWater.pct,
+        ) < 0.1,
+    );
     assert.equal(progression.dmg, 39); // 40 * 1.30 * 0.75, rounded once.
     assert.equal(progression.counter, 38); // 25 * 1.50, rounded once.
     assert.equal(progression.noCounterBonus, 25);
@@ -743,7 +820,8 @@ try {
             g.startBattle();
             for (const u of s.units) u.readyAtMs = u === rook ? 100 : 40000;
             g.step();
-            if (rook.act?.kind !== 'windup') throw Error('Expected a rook attack');
+            if (rook.act?.kind !== 'attack' || rook.act.impactMs !== 400)
+                throw Error('Rook travel must fit within the 300ms attack');
             // Isolate one charge so a follow-up cannot masquerade as collision damage.
             rook.readyAtMs = 40000;
             let launched = false;
@@ -787,7 +865,7 @@ try {
         s.units.push(g.unit('p', 1, 1, 4, 5, 'wood'), g.unit('e', 1, 1, 5, 5, 'metal'));
         g.startBattle();
         for (const v of s.units) v.readyAtMs = v === rook ? 100 : 40000;
-        while (s.timeMs < 1000) g.step();
+        while (s.timeMs < 900) g.step();
         const followUp = [rook.x, rook.act?.critical, rook.act?.locomotive];
         const raids = [1, 2, 3].map((round) => {
             const { s, rook } = fixture(round, 4, 4, 2);
@@ -797,7 +875,7 @@ try {
             g.step();
             const due = boss.act?.impactMs;
             if (!due) throw Error('Expected boss windup');
-            while (s.timeMs < 700) g.step();
+            while (s.timeMs < 400) g.step();
             if (boss.act?.kind !== 'airborne' || rook.y !== 3 || rook.x !== 4)
                 throw Error('Rook did not displace boss');
             while (s.timeMs < due) g.step();
@@ -807,7 +885,8 @@ try {
     });
     assert.deepEqual(trainCombo, { followUp: [4, true, true], raids: [false, false, false] });
 
-    const unitTactics = await page.evaluate(() => {
+    const unitTactics = await page.evaluate(async () => {
+        const { resetCharge } = await import('/src/game.js');
         const g = window.__game;
         function reset(owned) {
             g.reset(11, false, 4);
@@ -828,13 +907,14 @@ try {
             reset(['guardian', 'judgment']);
             const guard = g.unit('g', 0, star, 3, 7, 'fire');
             const ally = g.unit('p', 0, 1, 4, 7, 'wood');
-            const rook = g.unit('r', 1, 2, 4, 5, 'fire');
-            const rear = g.unit('p', 1, 2, 5, 5, 'metal');
+            // An adjacent attack leaves one full move between recovery and the bolt.
+            const rook = g.unit('r', 1, 2, 4, 6, 'fire');
+            const rear = g.unit('p', 1, 2, 5, 6, 'metal');
             const s = battle(guard, ally, rook, rear);
             const hp = rook.hp,
                 adjacent = rear.hp;
             guard.readyAtMs = rook.readyAtMs = 100;
-            advance(s, 700);
+            advance(s, 400);
             const defender = s.currentRound.sides[0].units.find((u) => u.id === guard.id);
             if (
                 defender.protections !== 1 ||
@@ -842,10 +922,10 @@ try {
                 rook.hp !== hp ||
                 ally.hp !== 20 ||
                 s.judgments.length ||
-                guard.act?.contactMs !== 900
+                guard.act?.contactMs !== 600
             )
                 throw Error('Counter damage and healing must wait for the guard to make contact');
-            advance(s, 900);
+            advance(s, 600);
             const mark = s.judgments[0];
             const counter = star === 2 ? 60 : 120;
             if (
@@ -858,35 +938,41 @@ try {
                         r.hits === 1 &&
                         r.healed === (star === 2 ? 10 : 20),
                 ) ||
-                mark?.startMs !== 900 ||
-                mark.endMs !== 1400 ||
+                mark?.startMs !== 600 ||
+                mark.endMs !== 1100 ||
                 mark.x !== 4 ||
-                mark.y !== 5 ||
+                mark.y !== 6 ||
                 mark.cells.length !== (star === 2 ? 1 : 5) ||
                 hp - rook.hp !== counter ||
                 ally.hp !== (star === 2 ? 30 : 40) ||
-                !s.fx.some((e) => e.kind === 'counter' && e.timeMs === 900)
+                !s.fx.some((e) => e.kind === 'counter' && e.timeMs === 600)
             )
                 throw Error('Counter, healing and fixed warning must coincide');
             if (escape) {
+                advance(s, 800);
+                if (rook.act) throw Error('The rook must finish attack recovery before escaping');
                 rook.readyAtMs = s.timeMs;
-                if (!g.move(rook, { x: 2, y: 5 }))
-                    throw Error('Failed to dodge the announced square');
+                const safe = { x: 2, y: 6 };
+                if (g.move(rook, safe)) throw Error('100% charge must not fund an escape');
+                resetCharge(rook);
+                if (!g.move(rook, safe) || rook.x !== 4 || rook.y !== 6)
+                    throw Error('Escape must start at full charge and retain the original square');
             }
-            advance(s, 1300);
+            advance(s, 1000);
             if (
+                (escape && (rook.x !== 2 || rook.y !== 6)) ||
                 hp - rook.hp !== counter ||
                 rear.hp !== adjacent ||
                 s.fx.some((e) => e.kind === 'judgment')
             )
                 throw Error('Judgment hit before the end of its warning');
-            advance(s, 1400);
+            advance(s, 1100);
             const bolt = s.fx.filter((e) => e.kind === 'judgment');
             if (
                 s.judgments.length ||
                 bolt.length !== 1 ||
                 bolt[0].x !== 4 ||
-                bolt[0].y !== 5 ||
+                bolt[0].y !== 6 ||
                 JSON.stringify(mark.cells) !== JSON.stringify(bolt[0].cells) ||
                 (rook.act?.kind === 'airborne') === escape
             )
@@ -1267,24 +1353,39 @@ try {
             if (spec.cooldownMs !== 1500 || spec.windupMs !== 1000 || spec.strikeMs !== 300)
                 throw Error('Unexpected turtle timing');
             const atTick = (ms) => model.TIME.tickToMs(model.TIME.ceilTicks(ms));
-            const checkedDeadline = () => {
-                if (
-                    Math.abs(boss.chargeDurationMs - spec.cooldownMs) > spec.cooldownMs * 0.1 ||
-                    boss.readyAtMs !== s.timeMs + boss.chargeDurationMs
-                )
+            const checkPeriod = () => {
+                if (Math.abs(boss.chargeDurationMs - spec.cooldownMs) > spec.cooldownMs * 0.1)
                     throw Error('Invalid boss cooldown roll');
-                return boss.readyAtMs;
             };
-            const initialDeadline = checkedDeadline();
-            while (s.timeMs < initialDeadline) g.step();
-            if (boss.act?.kind !== 'move' || boss.act.startMs !== atTick(initialDeadline))
-                throw Error('Approach must spend the same cooldown as a boss attack');
-            const approachDeadline = checkedDeadline();
+            checkPeriod();
+            const initialDeadline = model.moveReadyAtMs(boss);
+            if (model.gaugePct(boss) > model.ATTACK_COST || initialDeadline <= boss.readyAtMs)
+                throw Error('A fresh boss must still charge before approaching');
+            while (s.timeMs < initialDeadline) {
+                if (boss.act) throw Error('The boss moved before reaching the movement threshold');
+                g.step();
+            }
+            if (
+                boss.act?.kind !== 'move' ||
+                boss.act.startMs !== atTick(initialDeadline) ||
+                boss.y !== 3 ||
+                model.gaugePct(boss) !== 0
+            )
+                throw Error('Approach must spend full charge without vacating the origin');
+            checkPeriod();
+            const approachDeadline = atTick(boss.readyAtMs);
+            const carried = model.gaugePct(boss, approachDeadline) - model.ATTACK_COST;
             while (boss.act?.kind !== 'windup' && s.tick < 60) g.step();
-            if (boss.act?.kind !== 'windup' || s.timeMs !== atTick(approachDeadline))
-                throw Error('Wrong boss telegraph timing');
+            if (
+                boss.act?.kind !== 'windup' ||
+                s.timeMs !== approachDeadline ||
+                boss.y !== 4 ||
+                Math.abs(model.gaugePct(boss) - carried) > 0.1
+            )
+                throw Error('The boss must attack at 100% and retain any excess charge');
+            checkPeriod();
             const { cells, endMs, impactMs: deadline } = boss.act;
-            const readyAtMs = checkedDeadline();
+            const readyAtMs = boss.readyAtMs;
             const cast = actionDisplay(boss);
             if (
                 !cast.cast ||
@@ -1301,8 +1402,9 @@ try {
                 const safe = model
                     .legal(rook, model.occFor(rook))
                     .find((q) => !q.v && !cells.some(([x, y]) => q.x === x && q.y === y));
-                rook.readyAtMs = s.timeMs;
-                if (!safe || !g.move(rook, safe)) throw Error('Legal dodge failed');
+                model.resetCharge(rook);
+                if (!safe || !g.move(rook, safe) || rook.x !== 4 || rook.y !== 5)
+                    throw Error('A dodge must begin without instantly changing squares');
                 rook.readyAtMs = 20000;
             }
             const rookDeadline = rook.readyAtMs;
@@ -1341,7 +1443,8 @@ try {
                 glError,
             });
             if (escape) {
-                if (rook.act) throw Error('Dodging the slam must avoid the impulse');
+                if (rook.act || cells.some(([x, y]) => x === rook.x && y === rook.y))
+                    throw Error('The dodge must finish outside the slam and avoid the impulse');
                 continue;
             }
             const flight = rook.act;
@@ -1649,11 +1752,19 @@ try {
                 g.step();
                 ticks++;
                 const alive = s.units.filter((u) => !u.dead && u.hp > 0 && u.x !== null);
-                const cells = alive.map((u) => {
+                const cells = new Set();
+                for (const u of alive) {
                     const arena = s.raid ? (u.raidFor ?? u.s) : 0;
-                    return arena + ':' + u.x + ',' + u.y;
-                });
-                if (new Set(cells).size !== alive.length) throw Error('duplicate coordinate');
+                    const cell = arena + ':' + u.x + ',' + u.y;
+                    if (cells.has(cell)) throw Error('duplicate coordinate');
+                    cells.add(cell);
+                    const a = u.act;
+                    if (a?.kind !== 'move') continue;
+                    const destination = arena + ':' + a.toX + ',' + a.toY;
+                    if (u.x !== a.fromX || u.y !== a.fromY || cells.has(destination))
+                        throw Error('Moving piece lost its origin or reservation');
+                    cells.add(destination);
+                }
                 if (s.timeMs > 300000) throw Error('battle time budget');
             }
             results.push({ seed, phase: s.phase, round: s.round, winner: s.winner, ticks });
@@ -1740,9 +1851,10 @@ try {
         JSON.stringify(dense.samples),
     );
     console.log('PBR dense scene:', JSON.stringify(dense));
-    const targetChoices = await page.evaluate(() => {
+    const targetChoices = await page.evaluate(async () => {
         const g = window.__game;
-        function firstAttack(kingReadyMs, pawnReadyMs) {
+        const { moveReadyAtMs } = await import('/src/game.js');
+        function firstAttack(kingMoveMs, pawnMoveMs) {
             g.reset(11, false, 7);
             const s = g.state;
             const rook = g.unit('r', 0, 1, 4, 3);
@@ -1750,18 +1862,20 @@ try {
             const pawn = g.unit('p', 1, 1, 2, 3);
             s.units = [g.king(0), king, rook, pawn];
             g.startBattle();
-            // Both targets are two squares away. The 100ms start lands on the 700ms tick.
+            // A one-cell step lasts two ticks. Starting at 100ms escapes; starting
+            // at 200ms ties the rook's impact at 400ms, so damage resolves first.
             rook.readyAtMs = 100;
-            king.readyAtMs = kingReadyMs;
-            pawn.readyAtMs = pawnReadyMs;
+            king.readyAtMs += kingMoveMs - moveReadyAtMs(king);
+            pawn.readyAtMs += pawnMoveMs - moveReadyAtMs(pawn);
             g.step();
-            if (rook.act?.kind !== 'windup') throw Error('Expected a committed rook attack');
+            if (rook.act?.kind !== 'attack' || rook.act.impactMs !== 400)
+                throw Error('Expected a committed rook attack');
             const target = rook.act.target === king.id ? 'king' : 'pawn';
             const hp = king.hp + pawn.hp;
-            while (s.timeMs < 700) g.step();
+            while (s.timeMs < 400) g.step();
             return [target, hp - king.hp - pawn.hp];
         }
-        return [firstAttack(600, 700), firstAttack(700, 700), firstAttack(600, 600)];
+        return [firstAttack(100, 200), firstAttack(200, 200), firstAttack(100, 100)];
     });
     assert.deepEqual(targetChoices, [
         ['pawn', 40],
@@ -1793,34 +1907,31 @@ try {
             for (const u of s.units) if (u !== cannon) u.readyAtMs = 10000;
             const firstDeadline = cannon.readyAtMs;
             while (s.timeMs < firstDeadline) g.step();
-            const windup = cannon.act;
+            const shot = cannon.act;
             const readyAtMs = s.timeMs + cannon.chargeDurationMs;
             if (
-                windup?.kind !== 'windup' ||
-                windup.startMs !== TIME.tickToMs(TIME.ceilTicks(firstDeadline)) ||
-                windup.endMs !== s.timeMs + 100 ||
+                shot?.kind !== 'attack' ||
+                shot.startMs !== TIME.tickToMs(TIME.ceilTicks(firstDeadline)) ||
+                shot.toX !== 4 ||
+                shot.toY !== 3 ||
+                shot.impactMs !== s.timeMs + 100 ||
                 Math.abs(cannon.chargeDurationMs - g.actionCooldownMs(cannon)) >
                     g.actionCooldownMs(cannon) * 0.1 ||
-                cannon.readyAtMs !== readyAtMs
-            )
-                throw Error('Cannon must spend its action once at windup start');
-            if (g.canStart(cannon, readyAtMs) || g.move(cannon, { x: 4, y: 4 }))
-                throw Error('A committed windup cannot be interrupted by movement');
-            // Leave the declared point during preparation. The cannon must still fire at it.
-            if (miss) target.x = 5;
-            while (s.timeMs < windup.endMs && s.timeMs < 5000) g.step();
-            if (
-                cannon.act?.kind !== 'attack' ||
-                cannon.act.toX !== 4 ||
-                cannon.act.toY !== 3 ||
-                cannon.act.impactMs !== windup.impactMs ||
                 cannon.readyAtMs !== readyAtMs ||
                 target.hp !== initialHp
             )
-                throw Error('Cannon launch changed target, damage timing or action deadline');
-            for (let i = 0; i < 20 && s.fx.length === 0; i++) g.step();
-            if (cannon.readyAtMs !== readyAtMs)
-                throw Error('Cannon spent a second cooldown on impact');
+                throw Error('Cannon must spend its action once and launch at the locked square');
+            if (g.canStart(cannon, readyAtMs) || g.move(cannon, { x: 4, y: 4 }))
+                throw Error('A committed shot cannot be interrupted by movement');
+            // Isolate the empty-square branch by relocating the target before contact.
+            if (miss) target.x = 5;
+            g.step();
+            if (
+                s.timeMs !== shot.impactMs ||
+                cannon.readyAtMs !== readyAtMs ||
+                !s.fx.some((e) => e.kind === (miss ? 'miss' : 'hit') && e.timeMs === shot.impactMs)
+            )
+                throw Error('Cannon must resolve on the 100ms impact tick without a second spend');
             s.phase = 'shop';
             drawBoard();
             result.push({

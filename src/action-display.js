@@ -1,4 +1,4 @@
-import { S, clamp, raidSide } from './game.js';
+import { S, clamp, raidSide, ATTACK_COST, MOVE_COST } from './game.js';
 import { actionLabel, boundaryMs, cdState } from './combat.js';
 
 // Use the same simulation boundary for the pose, trail and gauge.
@@ -13,22 +13,24 @@ export function actionPhase(a, timeMs) {
     return clamp((timeMs - a.startMs) / (endMs - a.startMs), 0, 1);
 }
 
+export function gaugeLabel(pct) {
+    // Rounding a nearly-ready value must never imply an available action.
+    const maximum =
+        pct < ATTACK_COST ? ATTACK_COST - 1 : pct < MOVE_COST ? MOVE_COST - 1 : MOVE_COST;
+    return Math.min(maximum, Math.round(pct)) + '%';
+}
+
+export const actionEnded = (u) => S.phase === 'battle' && S.raid?.[raidSide(u)].done;
+
 export function actionDisplay(u, timeMs = S.timeMs) {
-    if (S.phase === 'battle' && S.raid?.[raidSide(u)].done)
-        return { label: '전투 종료', progress: 0, color: '#a6b9be' };
+    if (actionEnded(u)) return { label: '전투 종료', ended: true, progress: 0, color: '#a6b9be' };
     const a = u.act;
     if (!a) {
-        const cd = cdState(u);
-        const remainingMs = Math.max(0, cd.remainingMs - (timeMs - S.timeMs));
-        const progress = cd.ready
-            ? 1
-            : clamp(cd.progress + (timeMs - S.timeMs) / cd.durationMs, 0, 1);
+        const cd = cdState(u, timeMs);
         return {
-            label: '행동 게이지',
-            progress,
-            remainingMs,
-            available: cd.available,
-            color: cd.available ? '#65e6ae' : '#f5b24d',
+            ...cd,
+            label: cd.moveReady ? '이동 가능' : cd.ready ? '공격 가능' : '충전 중',
+            color: cd.moveReady ? '#83c9ff' : cd.ready ? '#65e6ae' : '#f5b24d',
         };
     }
     if (a.kind === 'windup' || a.kind === 'attack') {

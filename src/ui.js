@@ -1,5 +1,5 @@
 import { finishFocus } from './finish-focus.js';
-import { actionDisplay, secondsLeft } from './action-display.js';
+import { actionDisplay, gaugeLabel, secondsLeft } from './action-display.js';
 import {
     S,
     emitPresentation,
@@ -27,7 +27,6 @@ import {
     beginDeployment,
     visibleBoard,
     visibleOcc,
-    occFor,
     isVisible,
     ownUnits,
     get,
@@ -52,6 +51,8 @@ import {
     formatCooldown,
     unitAugments,
     COOLDOWN_VARIATION_PCT,
+    ATTACK_COST,
+    MOVE_COST,
     actionCooldownMs,
     chooseAugment,
     synergyCounts,
@@ -94,6 +95,7 @@ import {
     skinMode,
     setSkin,
     deploymentOptions,
+    forecastActor,
     previewFor,
     clearPreview,
     renderStats,
@@ -112,6 +114,7 @@ import {
 } from './board-art.js';
 import { resetGoldFeedback, renderGoldFeedback } from './gold-feedback.js';
 import { audioStats } from './sound.js';
+const gaugeRule = `공격·반격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`;
 let resetClock;
 function resetGame(seed = Date.now() >>> 0, online = false, round = 1) {
     reset(seed, { online, round });
@@ -160,7 +163,7 @@ function placeFromUI(u, q) {
     }
     if (!command('place', { id: u.id, x: q.x, y: q.y })) return false;
     if (!S.online) {
-        say(`${TYPES[u.t].name} 배치 완료 · 게이지가 찰 때까지 행동 불가`);
+        say(`${TYPES[u.t].name} 배치 완료 · 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`);
         select(u.id);
     }
     return true;
@@ -215,7 +218,7 @@ cv.addEventListener('pointerdown', (e) => {
     const b = visibleOcc();
     let target = q ? at(b, q.x, q.y) : null;
     if (
-        skinMode === 'cute' &&
+        (skinMode === 'cute' || S.phase === 'battle') &&
         !(S.phase === 'shop' && u?.s === localSide && u.x === null && !mergePending)
     ) {
         const r = cv.getBoundingClientRect(),
@@ -229,6 +232,18 @@ cv.addEventListener('pointerdown', (e) => {
             const c = proj(p.x, p.y),
                 scale = unitViewScale(p.y) * ART_SCALE[v.star];
             const boss = v.raidFor != null;
+            if (skinMode !== 'cute' && !boss) {
+                const radius =
+                    unitViewScale(p.y) * (v.t === 'k' ? 24 : 22) * (1 + 0.065 * (v.star - 1));
+                if (
+                    Math.abs(mx - c.x) <= radius &&
+                    Math.abs(my - c.y + 8 * unitViewScale(p.y) + p.z) <= radius * 0.7
+                ) {
+                    target = v;
+                    break;
+                }
+                continue;
+            }
             if (
                 Math.abs(mx - c.x) < (boss ? 45 : 23) * scale &&
                 my > c.y - (boss ? 87 : 42) * scale - p.z &&
@@ -258,18 +273,6 @@ cv.addEventListener('pointerdown', (e) => {
     } else select(null);
     invalidate();
 });
-function cdText(u, v) {
-    if (u.x === null) return '배치 후 충전';
-    if (v.remainingMs === undefined) return '종료';
-    if (v.available) {
-        if (S.phase === 'battle' && u.raidFor == null) {
-            const plan = decide(u, occFor(u));
-            if (plan.kind === 'wait') return plan.reason;
-        }
-        return '준비 완료';
-    }
-    return (v.cast ? '타격까지 ' : '') + secondsLeft(v.remainingMs);
-}
 // The compact line describes the path; the full rules stay in the piece details.
 const movementSummary = {
     p: '앞·좌우 1칸',
@@ -283,7 +286,14 @@ const movementSummary = {
     bb: '돌진·근접 휩쓸기',
     bg: '도약·근접 휩쓸기',
 };
-function renderCooldownHUD(u) {
+function projectedUnit(u) {
+    if (S.phase !== 'shop' || !u) return u;
+    const board = visibleOcc();
+    // Opening charge depends on the roster, not the chosen intersection.
+    if (u.x === null) return deploymentOptions(u, board)?.[0]?.candidate ?? u;
+    return forecastActor(u, board);
+}
+function renderCooldownHUD(u, shown) {
     const hud = $('cdHud'),
         chip = $('hud-action'),
         label = $('hud-action-label'),
@@ -296,28 +306,35 @@ function renderCooldownHUD(u) {
 HP ${u.hp}/${unitStat(u, 'hp')}`
         : '행동';
     name.classList.toggle('critical-hp', !!u && isCriticalHp(u));
-    const fresh =
-        S.phase === 'shop' &&
-        u?.s === localSide &&
-        u.raidFor == null &&
-        (u.x === null || S.round === 1 || u.deployedRound === S.round);
-    const v = u && actionDisplay(u);
+    const fresh = u !== shown;
+    const v = shown && actionDisplay(shown);
+    const gauge = shown && !v.ended ? cdState(shown) : null;
+    const cast = v?.cast && u.raidFor != null;
     chip.classList.toggle('is-ready', !!v?.available);
     chip.classList.toggle('is-active', !!u?.act);
     chip.style.setProperty('--c', v?.color ?? '');
     chip.classList.toggle('fresh', fresh);
-    label.textContent = fresh
-        ? '기본 ' + secondsLeft(TYPES[u.t].cooldownMs)
-        : v
-          ? u.act || v.remainingMs === undefined
-              ? v.label
-              : '주기 · ' + secondsLeft(u.chargeDurationMs)
-          : '행동 게이지';
-    value.textContent = fresh ? '전투 시 충전' : u ? cdText(u, v) : '기물 선택 시 충전량 표시';
-    bar.style.width = 100 * (v?.progress ?? 0) + '%';
-    chip.title = u
-        ? label.textContent + ' · ' + value.textContent
-        : '공격 또는 이동 중 한 수 · 기물별 행동 쿨타임';
+    chip.classList.toggle('charging', !!gauge && gauge.pct < ATTACK_COST);
+    chip.classList.toggle('casting', !!cast);
+    const split = ATTACK_COST / MOVE_COST;
+    chip.style.setProperty('--attack-edge', split * 100 + '%');
+    const fill = cast ? v.progress : (gauge?.progress ?? 0);
+    bar.style.setProperty('--attack-fill', Math.min(1, split / (fill || 1)) * 100 + '%');
+    bar.style.width = 100 * fill + '%';
+    label.textContent = gauge ? (fresh ? '시작 ' : '') + gaugeLabel(gauge.pct) : '행동 게이지';
+    if (!u || fresh) value.textContent = '공격' + ATTACK_COST + ' 이동' + MOVE_COST;
+    else if (v.remainingMs === undefined) value.textContent = '전투 종료';
+    else if (u.act) value.textContent = v.label + ' ' + secondsLeft(v.remainingMs);
+    else if (u.x === null) value.textContent = '배치 대기';
+    else
+        value.textContent = v.moveReady
+            ? '이동 가능'
+            : v.ready
+              ? '이동 ' + secondsLeft(v.moveRemainingMs)
+              : '공격 ' + secondsLeft(v.remainingMs);
+    chip.title = v?.ended
+        ? v.label
+        : label.textContent + ' · ' + value.textContent + ' · ' + gaugeRule;
     chip.setAttribute('aria-label', chip.title);
     const movement = $('selectedMove');
     movement.hidden = !u || S.phase !== 'shop';
@@ -667,7 +684,8 @@ function renderUI() {
     renderTutorial();
     if (mergePending) $('boardHint').textContent = '전장·버튼에서 남길 기물 선택';
     $('boardHint').title = $('boardHint').textContent;
-    renderCooldownHUD(picked);
+    const shown = projectedUnit(picked || king(localSide));
+    renderCooldownHUD(picked, picked ? shown : null);
     renderRoundReport(picked, glyph, skinMode);
     const sellable =
         shop &&
@@ -680,7 +698,10 @@ function renderUI() {
     $('quickSell').hidden = !sellable;
     const u = picked || king(localSide);
     if (u) {
-        const gauge = actionDisplay(u);
+        const gauge = actionDisplay(shown);
+        const gaugeInfo = gauge.ended
+            ? gauge.label
+            : (shown !== u ? '시작 예상 ' : '게이지 ') + gaugeLabel(cdState(shown).pct);
         const abilityText = unitAugments(u)
             .map((trait) => {
                 const tier = trait.tiers[u.star];
@@ -696,7 +717,7 @@ function renderUI() {
         let type = TYPES[u.t],
             canSell =
                 shop && !mergePending && u.s === localSide && u.t !== 'k' && u.raidFor == null;
-        const info = `${glyph(u)}<div><strong>${u.summoned ? '지원군 · 이번 전투만 · ' : ''}${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')} · 선딜 ${type.melee ? '근접 ' + secondsLeft(type.melee.windupMs) + ' / 특수 ' : ''}${secondsLeft(type.windupMs)}<br>기본 행동쿨 ${formatCooldown(u.t)} · 충전마다 ±${COOLDOWN_VARIATION_PCT}%${abilityText ? '<br>' + abilityText : ''}</div><div class="cooldowns"><span class="cd"><b style="color:${gauge.color}">${gauge.label}</b> ${cdText(u, gauge)}${!u.act && gauge.remainingMs !== undefined ? ' / ' + secondsLeft(u.chargeDurationMs) : ''}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
+        const info = `${glyph(u)}<div><strong>${u.summoned ? '지원군 · 이번 전투만 · ' : ''}${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')} · 선딜 ${type.melee ? '근접 ' + secondsLeft(type.melee.windupMs) + ' / 특수 ' : ''}${secondsLeft(type.windupMs)}<br>${ATTACK_COST}% 충전 ${formatCooldown(u.t)} · 충전마다 ±${COOLDOWN_VARIATION_PCT}%${abilityText ? '<br>' + abilityText : ''}</div><div class="cooldowns"><span class="cd"><b style="color:${gauge.color}">${gaugeInfo}</b>${gauge.ended ? '' : ' · ' + gaugeRule}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
         if ($('inspect').innerHTML !== info) {
             $('inspect').innerHTML = info;
             if ($('sellBtn'))
@@ -933,6 +954,9 @@ export function initUI(resetTiming, { seed, side = 0, online = null } = {}) {
         exit: () => $('resetBtn').click(),
     });
     setLocalSide(side);
+    $('cdHud').setAttribute('aria-label', gaugeRule);
+    $('gaugeGuide').textContent =
+        `공격·반격은 ${ATTACK_COST}%, 이동은 ${MOVE_COST}%를 써요. ${MOVE_COST}%에서 공격하면 ${MOVE_COST - ATTACK_COST}%가 남아요. 첫 배치는 0~${ATTACK_COST}%로 시작하고 생존자는 충전량을 유지해요. 이동이 끝나야 피할 수 있어요.`;
     initTutorial();
     if (online) viewState.tutorialActive = false;
     resetGame(seed, !!online);

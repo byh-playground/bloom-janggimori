@@ -1,4 +1,4 @@
-import { TIME, TYPES, W, H, at, key, palace, clamp } from './game.js';
+import { TIME, TYPES, W, H, at, key, palace, clamp, moveReserved } from './game.js';
 import { ObstacleField, SurfaceMotion } from '../vendor/geometry.js';
 import {
     ACTIVE,
@@ -65,7 +65,7 @@ function nearest(u, x, y, board, vacate = false) {
                 cy = u.s ? H - 1 - row : row;
             if (home && !palace(cx, cy, u.s)) continue;
             const other = at(board, cx, cy);
-            if (other && (vacate || other !== u)) continue;
+            if ((other && (vacate || other !== u)) || moveReserved(board, cx, cy)) continue;
             const cost = (cx - x) ** 2 + (cy - y) ** 2;
             if (cost < score) {
                 best = { x: cx, y: cy };

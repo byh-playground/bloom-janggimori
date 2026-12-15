@@ -1,4 +1,4 @@
-import { S, ownUnits, invalidate } from './game.js';
+import { S, ownUnits, invalidate, ATTACK_COST, MOVE_COST } from './game.js';
 import { $, viewState } from './view-state.js';
 
 const STORAGE_KEY = 'janggimori.tutorial.completed';
@@ -45,7 +45,7 @@ export function renderTutorial() {
             label = '4/5 상대 전투 대기 중';
         } else {
             target = 'cdHud';
-            label = '4/5 보스 HP 20%당 1G';
+            label = `4/5 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`;
         }
     } else if (own.some((u) => u.x !== null)) {
         target = 'start';
