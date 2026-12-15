@@ -627,6 +627,38 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
         #ffdc858c calc(20% - 1px) 20%
     );
 }
+#gameScreen #reroll.free-reroll {
+    color: #3b2508;
+    background: linear-gradient(#fff1ac, #efbd53);
+    border-color: #fff0ae;
+    box-shadow: 0 0 8px #ffc84455;
+    font-weight: 900;
+}
+#gameScreen #start:has(small) {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    line-height: 15px;
+    padding: 0 3px;
+    font-size: 12px;
+}
+#gameScreen #start small {
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 12px;
+    color: #70400a;
+}
+.reroll-spark {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    margin: -6px;
+    border-radius: 50%;
+    background: #fffcd8;
+    box-shadow:
+        0 0 3px 2px #ffe782,
+        0 0 12px 6px #f8ad34;
+}
 #goldFxLayer {
     position: fixed;
     inset: 0;

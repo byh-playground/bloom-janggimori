@@ -591,17 +591,25 @@ try {
         g.chooseAugment(0, 'fusion');
         // Mixed-element same-type pieces still merge and the chosen on-board anchor keeps its element.
         state.units = [g.king(0), g.king(1)];
-        const anchor = add('p', 0, 0, 5, 'wood');
+        // Buy in reverse board order and keep the left piece through the comparison UI.
         add('p', 0, 1, 5, 'fire');
+        const anchor = add('p', 0, 0, 5, 'wood');
         add('p', 0, null, null, 'water');
         g.resolveMerges(0);
+        g.renderUI();
+        const firstCandidate = document.querySelector('#mergeMsg button');
+        if (Number(firstCandidate.dataset.mergeId) !== anchor.id) throw Error('Wrong merge order');
+        firstCandidate.click();
         const merge =
-            g.chooseMerge(anchor.id) &&
+            !g.pending &&
+            document.querySelector('#start small')?.textContent.includes('무료 리롤') &&
             anchor.star === 2 &&
             anchor.element === 'wood' &&
             anchor.hp === 250;
         const gold = state.gold[0];
-        const free = model.rerollCost(0) === 0 && g.reroll(0) && state.gold[0] === gold;
+        const awarded = model.rerollCost(0) === 0 && document.querySelector('#reroll.free-reroll');
+        document.querySelector('#reroll').click();
+        const free = !!awarded && !document.querySelector('#start small') && state.gold[0] === gold;
         const paid = model.rerollCost(0) === 2 && g.reroll(0) && state.gold[0] === gold - 2;
         const elementOffers = state.shops[0].every((offer) => ELEMENT_IDS.includes(offer.element));
         state.augmentOffers[0] = ['supply'];

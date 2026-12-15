@@ -1,4 +1,4 @@
-import { W, H, diagonals, localSide } from './game.js';
+import { W, H, diagonals, get, localSide } from './game.js';
 // The albedo is authored once. Only its board plane gains depth as the field gets taller.
 // World sprites, text and input stay in the same undistorted logical viewport.
 export const CW = 760,
@@ -33,6 +33,11 @@ export const viewX = (x) => (localSide === 0 ? x : W - 1 - x);
 export const viewY = (y) => (localSide === 0 ? y : H - 1 - y);
 export const viewTeam = (side) => (side === localSide ? 0 : 1);
 export const viewCell = ({ x, y }) => String.fromCharCode(65 + viewX(x)) + (H - viewY(y));
+// Keep the simulation's merge order intact. Both surfaces use the local player's columns.
+export function viewMergeCandidates(ids) {
+    return ids.map(get).sort((a, b) => viewX(a.x) - viewX(b.x) || viewY(a.y) - viewY(b.y));
+}
+export const MERGE_COLORS = ['#bce8ff', '#ffb06d', '#fff0a0'];
 export const viewProj = (x, y) => proj(viewX(x), viewY(y));
 
 // A uniform art scale; the renderer and character hit test share the same scale.
