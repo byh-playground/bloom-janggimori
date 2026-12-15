@@ -1,13 +1,17 @@
 import { $ } from './view-state.js';
 import { tutorialCompleted } from './tutorial.js';
 import { initPwa } from './pwa-ui.js';
+import { initSound } from './sound.js';
 
 const params = new URLSearchParams(location.search);
 const showcase = params.has('showcase');
 const playing = showcase || params.has('play') || params.has('tutorial');
 const screen = $('gameScreen');
 
-if (!showcase && window.self === window.top) initPwa();
+if (!showcase && window.self === window.top) {
+    initPwa();
+    void initSound();
+}
 
 if (playing) {
     $('mainMenu').hidden = true;

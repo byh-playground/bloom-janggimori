@@ -1,6 +1,7 @@
 import { MultiplayerController } from '../vendor/multiplayer.js';
 import { hashBytes } from '../vendor/deterministic.js';
-import { S, TICK_RATE, TIME, dirty, invalidate } from './game.js';
+import { S, TICK_RATE, TIME, dirty, invalidate, withoutPresentation } from './game.js';
+import { flushSound, resetSoundPresentation } from './sound.js';
 import { drawBoard, initRenderer } from './render.js';
 import { initUI, renderUI } from './ui.js';
 import { $, viewState } from './view-state.js';
@@ -76,6 +77,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         unsubscribeRoom?.();
         unsubscribeApp?.();
         room.close();
+        resetSoundPresentation();
         window.removeEventListener('pagehide', dispose);
     }
     function leave(again = false) {
@@ -114,7 +116,18 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         sessionId: room.sessionId,
         seed,
         inputSize: neutral.length,
-        adapter: matchAdapter,
+        adapter: {
+            ...matchAdapter,
+            step(frame) {
+                if (frame.resimulating || frame.maintenance || frame.predicted)
+                    return withoutPresentation(() => matchAdapter.step(frame));
+                return matchAdapter.step(frame);
+            },
+            load(bytes, context) {
+                matchAdapter.load(bytes, context);
+                if (!context?.maintenance) resetSoundPresentation();
+            },
+        },
         link: room.transport,
         onEvent(event) {
             record(event.type, event.reason ?? event.code ?? '');
@@ -201,6 +214,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         getInput: () => neutral,
         canAdvance: () => !disposed && !failure && room.state === 'open' && !document.hidden,
         onAdvance(result) {
+            flushSound(result.status === 'advanced' && healthy() && !session.resimulating);
             if (
                 result.status === 'advanced' &&
                 pendingSequence !== null &&

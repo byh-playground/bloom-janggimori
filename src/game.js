@@ -234,6 +234,7 @@ export function chooseAugment(side, id) {
     S.augments[side].push(id);
     S.augmentOffers[side] = [];
     if (side === localSide) say(`전술 증강 · ${AUGMENTS[id].name} 선택 완료`);
+    emitPresentation({ kind: 'augment', side });
     invalidate();
     return true;
 }
@@ -298,6 +299,26 @@ const diagonals = [
 ];
 let uid = 0,
     seed = 1;
+// Non-authoritative presentation signal. Consumers never participate in game decisions.
+const presentationListeners = new Set();
+let presentationSilenced = false;
+export function observePresentation(listener) {
+    presentationListeners.add(listener);
+    return () => presentationListeners.delete(listener);
+}
+export function emitPresentation(event) {
+    if (presentationSilenced) return;
+    for (const listener of presentationListeners) listener(event);
+}
+export function withoutPresentation(callback) {
+    const previous = presentationSilenced;
+    presentationSilenced = true;
+    try {
+        return callback();
+    } finally {
+        presentationSilenced = previous;
+    }
+}
 export let localSide = 0;
 export function setLocalSide(side) {
     if (side !== 0 && side !== 1) throw new RangeError('Invalid player side');
@@ -318,6 +339,7 @@ export function consumeDirty() {
     dirty = false;
 }
 export function select(id) {
+    if (id !== null && selection !== id) emitPresentation({ kind: 'selection', side: localSide });
     selection = id;
     invalidate();
 }
@@ -331,6 +353,7 @@ function setPending(s, pending) {
 export function toggleLock(s) {
     if (!editable(s)) return false;
     S.lock[s] = !S.lock[s];
+    emitPresentation({ kind: 'selection', side: s });
     invalidate();
     return true;
 }
@@ -562,6 +585,7 @@ function creditGold(side, amount, source, point = null) {
         y: point?.y ?? null,
     });
     if (receipts.length > GOLD_RECEIPT_LIMIT) receipts.shift();
+    emitPresentation({ kind: 'gold', side, amount, x: point?.x ?? null });
     invalidate();
 }
 function price(u) {
@@ -605,6 +629,7 @@ function place(u, x, y) {
     u.deployedRound = S.round;
     chargeAction(u, true);
     u.prev = null;
+    emitPresentation({ kind: 'place', side: u.s, x });
     dirty = true;
     return true;
 }
@@ -635,6 +660,7 @@ function mergeGroup(g, anchor) {
     }
     anchor.freeCopies += other.reduce((sum, u) => sum + u.freeCopies, 0);
     anchor.star++;
+    emitPresentation({ kind: 'merge', side: anchor.s, star: anchor.star, x: anchor.x });
     const uses = S.augmentUses[anchor.s];
     if (!uses.mergeReward && hasAugment(anchor.s, 'mergeReroll')) {
         uses.mergeReward = true;
@@ -702,6 +728,7 @@ function buy(s, i) {
         selection = u.id;
         say(`${TYPES[t].name} 구매 · 내 진영의 빈자리를 선택`);
     }
+    emitPresentation({ kind: 'buy', side: s });
     resolveMerges(s);
     dirty = true;
     return true;
@@ -729,6 +756,7 @@ function reroll(s) {
     S.augmentUses[s].freeReroll = false;
     S.shops[s] = rollShop(s, first);
     S.lock[s] = false;
+    emitPresentation({ kind: 'reroll', side: s });
     dirty = true;
     return true;
 }
@@ -864,6 +892,7 @@ function reset(useSeed = 1, { online = false, round = 1 } = {}) {
     prepareAugments();
     if (!S.online) aiShop();
     say('첫 상점에서 병력을 구매하고 배치하세요.');
+    emitPresentation({ kind: 'reset' });
     dirty = true;
 }
 function beginDeployment() {
@@ -876,6 +905,7 @@ function beginDeployment() {
     if (S.online && !S.ready.every(Boolean)) return false;
     freezeRoundSynergies();
     S.phase = 'deploy';
+    emitPresentation({ kind: 'phase', phase: S.phase });
     S.deployElapsedMs = 0;
     selection = null;
     say(
@@ -897,6 +927,7 @@ function startBattle() {
     // Existing survivors retain both the current deadline and the original charge duration.
     if (S.phase === 'shop') freezeRoundSynergies();
     S.phase = 'battle';
+    emitPresentation({ kind: 'phase', phase: S.phase });
     S.roundStartTick = S.tick;
     S.fx = [];
     if (S.raid) beginRaid();
@@ -920,6 +951,7 @@ function endRound() {
     }
     S.fx = [];
     S.phase = 'shop';
+    emitPresentation({ kind: 'phase', phase: S.phase });
     S.ready = [false, false];
     S.deployElapsedMs = 0;
     S.round++;
@@ -1046,6 +1078,7 @@ function endRaid() {
 function finish(w) {
     S.winner = w;
     S.phase = 'end';
+    emitPresentation({ kind: 'phase', phase: S.phase, winner: w });
     for (const u of allBoard()) u.act = null;
     S.fx = [];
     say('전투 종료');

@@ -1,0 +1,263 @@
+import { AudioPlayer, audioSettings } from '../vendor/audio.js';
+import { createSave, localStorageAdapter } from '../vendor/save.js';
+import { S, W, localSide, observePresentation } from './game.js';
+import { AUDIO_ASSETS, MIX, PIECE_CUE, BOSS_CUE, MUSIC_LEVEL, DUCK } from './sound-config.js';
+
+const EVENT_LIMIT = 128;
+const PAN_LIMIT = 0.75;
+const EFFECT_CATEGORIES = Object.keys(MIX.categories).filter((name) => name !== 'music');
+let player;
+let settings;
+let unsubscribe;
+let bed;
+let ready = false;
+let disposed = false;
+let duckUntil = 0;
+let duckTimer;
+let loading;
+let abort;
+let phase = 'menu';
+let pending = [];
+let soundError = '';
+const $ = (id) => document.getElementById(id);
+
+function report(message, error) {
+    soundError = message;
+    $('soundStatus').textContent = message;
+    console.warn(message, error);
+}
+
+function panAt(x) {
+    if (!Number.isFinite(x)) return 0;
+    const relative = localSide === 0 ? x : W - 1 - x;
+    return Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, (relative / (W - 1) * 2 - 1) * PAN_LIMIT));
+}
+
+function musicLevel() {
+    return MUSIC_LEVEL[phase] ?? MUSIC_LEVEL.menu;
+}
+
+function syncMusic() {
+    if (!ready || disposed || document.hidden || player.context?.state !== 'running') return;
+    bed ??= player.startBed('bgm', { level: musicLevel(), fadeMs: 500 });
+    bed?.setLevel(musicLevel() * (performance.now() < duckUntil ? 0.3 : 1), 250);
+}
+
+async function unlockMusic() {
+    if (!player || disposed || document.hidden) return;
+    if (await player.unlock()) syncMusic();
+}
+
+function duck(id) {
+    const duration = DUCK[id];
+    if (!duration || !bed) return;
+    duckUntil = Math.max(duckUntil, performance.now() + duration);
+    bed.setLevel(musicLevel() * 0.3, 35);
+    clearTimeout(duckTimer);
+    duckTimer = setTimeout(() => {
+        duckUntil = 0;
+        syncMusic();
+    }, Math.max(0, duckUntil - performance.now()));
+}
+
+function play(id, strength = 1, x = null, variant = 0) {
+    if (!id || !ready || disposed || document.hidden) return;
+    const detune = variant ? ((variant % 7) - 3) * 12 : 0;
+    const voice = player.start(id, strength, { pan: panAt(x), detune });
+    if (voice) duck(id);
+}
+
+function receive(event) {
+    if (event.kind === 'reset') pending = [];
+    if (pending.length >= EVENT_LIMIT) pending.shift();
+    pending.push(event);
+}
+
+function effectCue(event) {
+    const e = event.effect;
+    if (e.arena !== null && e.arena !== localSide) return;
+    const variation = (e.sourceId ?? 0) + Math.round(e.timeMs / 100);
+    const strength = Math.min(1, 0.75 + (e.sourceStar ?? 1) * 0.08);
+    if (e.kind === 'raidImpact') play(BOSS_CUE[e.sourceType], 1, e.x);
+    else if (e.kind === 'counter') play('counter', strength, e.x, variation);
+    else if (e.kind === 'hit' && !BOSS_CUE[e.sourceType]) {
+        play(event.critical ? 'critical' : PIECE_CUE[e.sourceType], strength, e.x, variation);
+    } else if (e.kind === 'death') play('death', 0.8, e.x, variation);
+    else if (e.kind === 'miss') play('miss', 0.65, e.x, variation);
+}
+
+function present(event) {
+    if (event.kind === 'reset') {
+        player?.stopAll();
+        clearTimeout(duckTimer);
+        duckUntil = 0;
+        phase = S?.phase ?? 'menu';
+        syncMusic();
+        return;
+    }
+    if (event.kind === 'phase') {
+        phase = event.phase;
+        syncMusic();
+        if (phase === 'deploy') play('deploy');
+        else if (phase === 'battle') play('start');
+        else if (phase === 'end') play(event.winner === localSide ? 'victory' : 'defeat');
+        return;
+    }
+    if (event.kind === 'effect') {
+        effectCue(event);
+        return;
+    }
+    if (event.kind === 'action') {
+        if (event.arena !== null && event.arena !== localSide) return;
+        const cue = { move: 'move', attack: 'swing', raidWindup: 'warning' }[event.action];
+        play(cue, event.action === 'raidWindup' ? 1 : 0.65, event.x, event.variant);
+        return;
+    }
+    // The opponent's hidden shop, placements, merges and PvE rewards stay silent.
+    if (event.side !== localSide) return;
+    if (event.kind === 'merge') play(event.star === 3 ? 'merge3' : 'merge2', 1, event.x);
+    else if (event.kind === 'gold') play('gold', Math.min(1, 0.65 + event.amount * 0.07), event.x);
+    else {
+        const cue = { selection: 'select', buy: 'buy', place: 'place', reroll: 'reroll',
+            augment: 'augment', denied: 'deny' }[event.kind];
+        play(cue, 1, event.x);
+    }
+}
+
+// Only the presentation boundary calls this after a real model advance or local UI command.
+// No replay queue: a blocked/muted/hidden cue is discarded, never played later.
+export function flushSound(confirmed = true) {
+    const batch = pending;
+    pending = [];
+    if (!confirmed || disposed || document.hidden) return;
+    for (const event of batch) present(event);
+}
+
+export function resetSoundPresentation() {
+    pending = [];
+    player?.stopAll();
+    phase = S?.phase ?? 'menu';
+    clearTimeout(duckTimer);
+    duckUntil = 0;
+    syncMusic();
+}
+
+async function loadSettings() {
+    try {
+        settings = createSave({
+            ...audioSettings(MIX),
+            adapter: localStorageAdapter({ prefix: 'janggimori:' }),
+        });
+        await settings.load();
+        return settings;
+    } catch (error) {
+        settings?.dispose();
+        settings = null;
+        report('소리 설정을 저장할 수 없어 이번 실행에서만 적용됩니다.', error);
+        return null;
+    }
+}
+
+async function preloadBuffers() {
+    // Decode before gameplay with an offline context. The actual output context
+    // is still created/resumed exclusively by GameKit on a real gesture.
+    const Decoder = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+    if (!Decoder) throw new Error('OfflineAudioContext unavailable');
+    const decoder = new Decoder(1, 1, 44100);
+    const buffers = await Promise.all(
+        AUDIO_ASSETS.map(async (id) => {
+            const url = new URL('../assets/audio/' + id + '.mp3', import.meta.url);
+            const response = await fetch(url, { signal: abort.signal });
+            if (!response.ok) throw new Error('Audio asset ' + id + ': ' + response.status);
+            return [id, await decoder.decodeAudioData(await response.arrayBuffer())];
+        }),
+    );
+    if (disposed) return;
+    for (const [id, buffer] of buffers) player.setBuffer(id, buffer);
+    ready = true;
+    $('soundStatus').textContent = soundError || '동양풍 전장 · A안';
+    syncMusic();
+}
+
+function refreshControls() {
+    if (!player) return;
+    const state = player.snapshot();
+    $('soundVolume').value = String(Math.round(state.volume * 100));
+    $('musicVolume').value = String(Math.round(state.categoryVolumes.music * 100));
+    $('effectsVolume').value = String(
+        Math.round(state.categoryVolumes.impact / MIX.categories.impact.volume * 100),
+    );
+    $('soundMute').checked = state.muted;
+}
+
+function bindControls() {
+    const dialog = $('soundDialog');
+    const open = () => {
+        refreshControls();
+        if (!dialog.open) dialog.showModal();
+        void unlockMusic();
+    };
+    $('menuSound').onclick = open;
+    $('soundBtn').onclick = open;
+    $('soundClose').onclick = () => dialog.close();
+    $('soundVolume').onchange = () => player?.setVolume(Number($('soundVolume').value) / 100);
+    $('musicVolume').onchange = () => {
+        player?.setCategoryVolume('music', Number($('musicVolume').value) / 100);
+        syncMusic();
+    };
+    $('effectsVolume').onchange = () => {
+        const scale = Number($('effectsVolume').value) / 100;
+        for (const category of EFFECT_CATEGORIES)
+            player?.setCategoryVolume(category, MIX.categories[category].volume * scale);
+        play('select');
+    };
+    $('soundMute').onchange = () => player?.setMuted($('soundMute').checked);
+}
+
+export function audioStats() {
+    return { ready, assets: ready ? AUDIO_ASSETS.length : 0, error: soundError,
+        ...player?.snapshot(), meter: player?.meter() };
+}
+
+export function initSound() {
+    if (loading) return loading;
+    abort = new AbortController();
+    unsubscribe = observePresentation(receive);
+    bindControls();
+    document.addEventListener('pointerdown', unlockMusic, true);
+    document.addEventListener('keydown', unlockMusic, true);
+    window.addEventListener('pagehide', (event) => {
+        if (!event.persisted) disposeSound();
+    });
+    loading = (async () => {
+        const saved = await loadSettings();
+        if (disposed) {
+            saved?.dispose();
+            return;
+        }
+        player = new AudioPlayer({
+            ...MIX,
+            settings: saved,
+            onSaveError: (error) => report('소리 설정 저장 실패', error),
+        });
+        refreshControls();
+        await preloadBuffers();
+    })().catch((error) => {
+        if (!disposed) report('소리를 준비하지 못했습니다. 게임은 계속할 수 있어요.', error);
+    });
+    return loading;
+}
+
+function disposeSound() {
+    if (disposed) return;
+    disposed = true;
+    abort?.abort();
+    unsubscribe?.();
+    pending = [];
+    clearTimeout(duckTimer);
+    document.removeEventListener('pointerdown', unlockMusic, true);
+    document.removeEventListener('keydown', unlockMusic, true);
+    player?.dispose();
+    settings?.dispose();
+    bed = null;
+}
