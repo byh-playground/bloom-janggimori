@@ -56,15 +56,18 @@ function duck(id) {
     duckUntil = Math.max(duckUntil, performance.now() + duration);
     bed.setLevel(musicLevel() * 0.3, 35);
     clearTimeout(duckTimer);
-    duckTimer = setTimeout(() => {
-        duckUntil = 0;
-        syncMusic();
-    }, Math.max(0, duckUntil - performance.now()));
+    duckTimer = setTimeout(
+        () => {
+            duckUntil = 0;
+            syncMusic();
+        },
+        Math.max(0, duckUntil - performance.now()),
+    );
 }
 
 function play(id, strength = 1, x = null, variant = 0) {
     if (!id || !ready || disposed || document.hidden) return;
-    const pitchStep = variant % 7 - 3;
+    const pitchStep = (variant % 7) - 3;
     const detune = variant ? pitchStep * 12 : 0;
     const voice = player.start(id, strength, { pan: panAt(x), detune });
     if (voice) duck(id);

@@ -22,10 +22,6 @@ function check(command, args) {
     if (args.length === 0) return;
     execFileSync('npm', ['exec', '--', command, ...args], { stdio: 'inherit' });
 }
-// Temporary read-only formatting diagnostic for PR #19; remove after extracting the diff.
-console.log('SOUND_PRETTIER_BEGIN');
-check('prettier', ['src/sound.js']);
-console.log('SOUND_PRETTIER_END');
 if (prettier.length) check('prettier', ['--check', '--ignore-unknown', ...prettier]);
 if (eslint.length) check('eslint', ['--no-warn-ignored', ...eslint]);
 console.log('Changed files: ' + changed.length);
