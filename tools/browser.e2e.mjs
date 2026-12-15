@@ -59,6 +59,69 @@ try {
     await page.locator('#mainMenu').waitFor({ state: 'visible' });
     await page.locator('#pwaInstall').waitFor({ state: 'visible' });
     await page.locator('#showcaseHost iframe').waitFor({ state: 'attached' });
+    const showcaseFrame = () =>
+        page.evaluate(() =>
+            document.querySelector('#showcaseHost iframe').contentWindow.__game?.renderStats().frame,
+        );
+    await page.waitForFunction(
+        () =>
+            document.querySelector('#showcaseHost iframe').contentWindow.__game?.renderStats()
+                .frame > 0,
+    );
+    for (const [width, height] of [
+        [320, 568],
+        [667, 375],
+        [390, 844],
+    ]) {
+        await page.setViewportSize({ width, height });
+        assert.equal(await page.locator('#soundDialog').isVisible(), false);
+        assert.deepEqual(
+            await page.locator('.menu-actions > button').evaluateAll((buttons) =>
+                buttons.map((button) => button.id),
+            ),
+            ['menuStart', 'menuTutorial', 'pwaInstall'],
+        );
+        const layout = await page.evaluate(() => {
+            const rect = (id) => document.getElementById(id).getBoundingClientRect();
+            return {
+                stage: document.querySelector('.menu-stage').getBoundingClientRect().height,
+                start: rect('menuStart').width,
+                settings: rect('menuSettings').width,
+                footerBottom: rect('menuSettings').bottom,
+                screen: innerHeight,
+                scroll: document.documentElement.scrollHeight,
+            };
+        });
+        assert.ok(layout.stage > 100 && layout.start > layout.settings);
+        assert.ok(layout.footerBottom <= layout.screen && layout.scroll <= layout.screen + 1);
+        await page.locator('#menuSettings').click();
+        await page.locator('#soundDialog').waitFor({ state: 'visible' });
+        await page.waitForFunction(() => !document.getElementById('soundControls').disabled);
+        const dialog = await page.locator('#soundDialog').evaluate((el) => ({
+            fits: el.scrollHeight <= el.clientHeight + 1,
+            sliders: [...el.querySelectorAll('input[type="range"]')].map(
+                (input) => input.getBoundingClientRect().height,
+            ),
+            checkbox: el.querySelector('input[type="checkbox"]').getBoundingClientRect().width,
+        }));
+        assert.ok(dialog.fits && dialog.sliders.every((height) => height >= 44));
+        assert.ok(dialog.checkbox <= 24);
+        const frame = await showcaseFrame();
+        await page.waitForTimeout(250);
+        assert.equal(await showcaseFrame(), frame);
+        await page.locator('#soundClose').click();
+        await page.locator('#soundDialog').waitFor({ state: 'hidden' });
+        await page.waitForFunction(
+            () => document.activeElement === document.getElementById('menuSettings'),
+        );
+        await page.waitForFunction(
+            (frame) =>
+                document.querySelector('#showcaseHost iframe').contentWindow.__game?.renderStats()
+                    .frame > frame,
+            frame,
+        );
+        console.log('FTUE settings geometry:', JSON.stringify({ width, height, layout, dialog }));
+    }
     await page.locator('#menuStart').click();
     await page.locator('#modeSolo').click();
     await page.waitForURL('**/?tutorial=1');

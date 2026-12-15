@@ -45,10 +45,12 @@
             <div class="menu-actions">
                 <button id="menuStart" class="primary" type="button">게임 시작</button>
                 <button id="menuTutorial" type="button">튜토리얼</button>
-                <button id="menuSound" type="button">사운드</button>
                 <button id="pwaInstall" class="pwa-install" type="button" hidden>앱 설치</button>
                 <p id="pwaNotice" class="pwa-notice" role="status" hidden></p>
-                <span id="menuVersion" class="menu-version"></span>
+                <div class="menu-footer">
+                    <button id="menuSettings" class="menu-settings" type="button">설정</button>
+                    <span id="menuVersion" class="menu-version"></span>
+                </div>
             </div>
         </section>
         <div class="wrap" id="gameScreen" hidden inert>
@@ -78,10 +80,10 @@
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.5.1</span></strong>
+                        <strong>장기모리 <span id="version">v0.5.2</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
                         <button class="small" id="helpBtn">기물·규칙</button>
-                        <button class="small" id="soundBtn" type="button">사운드</button>
+                        <button class="small" id="settingsBtn" type="button">설정</button>
                         <button class="small" id="resetBtn">메인</button>
                     </div>
                 </details>
@@ -298,16 +300,31 @@
             </div>
         </dialog>
         <dialog class="help duel-dialog" id="soundDialog" aria-labelledby="soundTitle">
-            <div class="duel-card">
-                <h2 id="soundTitle">사운드 설정</h2>
-                <p id="soundStatus" class="duel-caption" role="status">사운드 준비 중…</p>
-                <label for="soundVolume">전체 음량</label>
-                <input id="soundVolume" type="range" min="0" max="100" value="85" />
-                <label for="musicVolume">배경 음악</label>
-                <input id="musicVolume" type="range" min="0" max="100" value="65" />
-                <label for="effectsVolume">효과음</label>
-                <input id="effectsVolume" type="range" min="0" max="100" value="100" />
-                <label><input id="soundMute" type="checkbox" /> 음소거</label>
+            <div class="duel-card settings-card">
+                <h2 id="soundTitle">설정</h2>
+                <p id="soundStatus" class="duel-caption" role="status">소리 준비 중…</p>
+                <fieldset id="soundControls" disabled>
+                    <legend>사운드</legend>
+                    <div class="sound-control">
+                        <label for="soundVolume">전체 음량</label>
+                        <input id="soundVolume" type="range" min="0" max="100" value="85" />
+                        <output id="soundVolumeValue" for="soundVolume">85%</output>
+                    </div>
+                    <div class="sound-control">
+                        <label for="musicVolume">배경 음악</label>
+                        <input id="musicVolume" type="range" min="0" max="100" value="65" />
+                        <output id="musicVolumeValue" for="musicVolume">65%</output>
+                    </div>
+                    <div class="sound-control">
+                        <label for="effectsVolume">효과음</label>
+                        <input id="effectsVolume" type="range" min="0" max="100" value="100" />
+                        <output id="effectsVolumeValue" for="effectsVolume">100%</output>
+                    </div>
+                    <label class="sound-mute">
+                        <span>음소거</span>
+                        <input id="soundMute" type="checkbox" />
+                    </label>
+                </fieldset>
                 <button id="soundClose" class="primary" type="button">확인</button>
             </div>
         </dialog>

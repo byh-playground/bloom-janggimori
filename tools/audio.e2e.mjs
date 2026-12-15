@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 export async function verifyAudio(page) {
     await page.waitForFunction(() => window.__game.audioStats().ready);
     await page.locator('#gameMenu summary').click();
-    await page.locator('#soundBtn').click();
+    await page.locator('#settingsBtn').click();
+    assert.equal(await page.locator('#gameMenu').evaluate((el) => el.open), false);
     await page.waitForFunction(() => {
         const stats = window.__game.audioStats();
         return stats.state === 'running' && stats.beds.includes('bgm') && stats.meter.rms > 0;
@@ -19,11 +20,15 @@ export async function verifyAudio(page) {
     const change = (id, value) =>
         page.locator(id).evaluate((el, value) => {
             el.value = String(value);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
             el.dispatchEvent(new Event('change', { bubbles: true }));
         }, value);
     await change('#soundVolume', 45);
     await change('#musicVolume', 33);
     await change('#effectsVolume', 50);
+    assert.equal(await page.locator('#soundVolumeValue').textContent(), '45%');
+    assert.equal(await page.locator('#musicVolumeValue').textContent(), '33%');
+    assert.equal(await page.locator('#effectsVolumeValue').textContent(), '50%');
     await page.locator('#soundMute').check();
     await page.waitForFunction(() => {
         const data = JSON.parse(localStorage.getItem('janggimori:audio-settings') || 'null');
@@ -40,7 +45,10 @@ export async function verifyAudio(page) {
     await change('#musicVolume', 65);
     await change('#effectsVolume', 100);
     await page.locator('#soundClose').click();
-    await page.locator('#gameMenu summary').click();
+    await page.waitForFunction(
+        () => document.activeElement === document.querySelector('#gameMenu summary'),
+    );
+    assert.equal(await page.locator('#gameMenu').evaluate((el) => el.open), false);
 
     await page.waitForTimeout(100);
     const beforeBuy = (await read()).bySound.buy ?? 0;
