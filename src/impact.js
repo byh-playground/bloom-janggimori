@@ -145,6 +145,11 @@ function fill(b, i, u, t) {
 function solve(units) {
     while (solver.next(contact)) {
         const { j } = contact;
+        // Palace defenders stop at the rim even where it meets the outer wall.
+        if (j < 0 && !contact.stuck && TYPES[units[contact.i].t].palaceBound) {
+            solver.reflect(contact, 0);
+            continue;
+        }
         const other = units[j];
         if (
             j >= 0 &&
