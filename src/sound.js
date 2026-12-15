@@ -3,7 +3,7 @@ import { createSave, localStorageAdapter } from '../vendor/save.js';
 import { S, W, localSide, observePresentation } from './game.js';
 import { AUDIO_ASSETS, MIX, PIECE_CUE, BOSS_CUE, MUSIC_LEVEL, DUCK } from './sound-config.js';
 
-const EVENT_LIMIT = 128;
+const EVENT_LIMIT = 256;
 const PAN_LIMIT = 0.75;
 const EFFECT_CATEGORIES = Object.keys(MIX.categories).filter((name) => name !== 'music');
 let player;
@@ -30,7 +30,7 @@ function report(message, error) {
 function panAt(x) {
     if (!Number.isFinite(x)) return 0;
     const relative = localSide === 0 ? x : W - 1 - x;
-    return Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, (relative / (W - 1) * 2 - 1) * PAN_LIMIT));
+    return Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, ((relative / (W - 1)) * 2 - 1) * PAN_LIMIT));
 }
 
 function musicLevel() {
@@ -69,7 +69,18 @@ function play(id, strength = 1, x = null, variant = 0) {
 
 function receive(event) {
     if (event.kind === 'reset') pending = [];
-    if (pending.length >= EVENT_LIMIT) pending.shift();
+    if (event.kind === 'effect' || event.kind === 'action') {
+        const arena = event.effect?.arena ?? event.arena ?? null;
+        if (arena !== null && arena !== localSide) return;
+    } else if (event.side != null && event.side !== localSide) return;
+    if (pending.length >= EVENT_LIMIT) {
+        const expendable = pending.findIndex(
+            (item) => item.kind === 'action' && item.action !== 'raidWindup',
+        );
+        if (expendable >= 0) pending.splice(expendable, 1);
+        else if (event.kind === 'action' && event.action !== 'raidWindup') return;
+        else pending.shift();
+    }
     pending.push(event);
 }
 
@@ -118,8 +129,14 @@ function present(event) {
     if (event.kind === 'merge') play(event.star === 3 ? 'merge3' : 'merge2', 1, event.x);
     else if (event.kind === 'gold') play('gold', Math.min(1, 0.65 + event.amount * 0.07), event.x);
     else {
-        const cue = { selection: 'select', buy: 'buy', place: 'place', reroll: 'reroll',
-            augment: 'augment', denied: 'deny' }[event.kind];
+        const cue = {
+            selection: 'select',
+            buy: 'buy',
+            place: 'place',
+            reroll: 'reroll',
+            augment: 'augment',
+            denied: 'deny',
+        }[event.kind];
         play(cue, 1, event.x);
     }
 }
@@ -127,6 +144,7 @@ function present(event) {
 // Only the presentation boundary calls this after a real model advance or local UI command.
 // No replay queue: a blocked/muted/hidden cue is discarded, never played later.
 export function flushSound(confirmed = true) {
+    if (!pending.length) return;
     const batch = pending;
     pending = [];
     if (!confirmed || disposed || document.hidden) return;
@@ -215,8 +233,13 @@ function bindControls() {
 }
 
 export function audioStats() {
-    return { ready, assets: ready ? AUDIO_ASSETS.length : 0, error: soundError,
-        ...player?.snapshot(), meter: player?.meter() };
+    return {
+        ready,
+        assets: ready ? AUDIO_ASSETS.length : 0,
+        error: soundError,
+        ...player?.snapshot(),
+        meter: player?.meter(),
+    };
 }
 
 export function initSound() {

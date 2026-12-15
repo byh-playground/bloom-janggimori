@@ -1,5 +1,6 @@
 import {
     S,
+    emitPresentation,
     localSide,
     setLocalSide,
     W,
@@ -97,7 +98,6 @@ import { renderMovementGuide } from './movement-guide.js';
 import { unitViewScale, viewY, viewTeam } from './board-art.js';
 import { resetGoldFeedback, renderGoldFeedback } from './gold-feedback.js';
 import { audioStats } from './sound.js';
-import { emitPresentation } from './game.js';
 let resetClock;
 function resetGame(seed = Date.now() >>> 0, online = false, round = 1) {
     reset(seed, { online, round });

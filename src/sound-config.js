@@ -75,5 +75,15 @@ export const PIECE_CUE = {
 };
 export const BOSS_CUE = { bt: 'turtle', bb: 'boar', bg: 'tiger' };
 export const MUSIC_LEVEL = { menu: 0.9, shop: 0.65, deploy: 0.8, battle: 1, end: 0.3 };
-export const DUCK = { merge2: 600, merge3: 1000, augment: 700, start: 650, warning: 550,
-    turtle: 700, boar: 700, tiger: 700, victory: 1800, defeat: 1400 };
+export const DUCK = {
+    merge2: 600,
+    merge3: 1000,
+    augment: 700,
+    start: 650,
+    warning: 550,
+    turtle: 700,
+    boar: 700,
+    tiger: 700,
+    victory: 1800,
+    defeat: 1400,
+};
