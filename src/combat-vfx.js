@@ -1,6 +1,6 @@
 import { actionPhase } from './action-display.js';
 import { statelessRandom } from '../vendor/deterministic.js';
-import { CW, CH, viewProj as proj, unitViewScale } from './board-art.js';
+import { CW, CH, viewProj as proj, unitViewScale, viewTeam } from './board-art.js';
 import { BOSS_TYPES } from './raid.js';
 import { W, H, get } from './game.js';
 
@@ -427,6 +427,79 @@ function drawProc(world, e, p, t) {
         fx(world, 'star', color, x, p.y - 24 * d, 11 + 9 * fade, 18 + 12 * fade, 0, fade, 2 * fade);
     }
 }
+// The long axis is the first, orthogonal step of a committed horse/elephant leg.
+export function jumpElbow(from, to) {
+    const dx = to.x - from.x,
+        dy = to.y - from.y;
+    return Math.abs(dx) > Math.abs(dy)
+        ? { x: from.x + Math.sign(dx), y: from.y }
+        : { x: from.x, y: from.y + Math.sign(dy) };
+}
+
+function jumpWake(world, from, to, color, intensity) {
+    const bend = jumpElbow(from, to);
+    const edge = proj(bend.x, bend.y);
+    const tint = color === 'jade' ? '#126846' : '#2777aa';
+    world.line(proj(from.x, from.y), edge, tint, 5, null, intensity);
+    world.line(edge, proj(to.x, to.y), tint, 5, null, intensity);
+    fx(world, 'ring', color, edge.x, edge.y, 24, 17, 0, intensity, 0.65);
+}
+
+// Airborne effects are submitted after the rigs so a shell clears its screen visibly.
+export function drawContactMotion(world, u, time) {
+    const a = u.act;
+    if (u.t === 'c' && a?.kind === 'attack') {
+        const phase = actionPhase(a, time);
+        const from = proj(a.fromX, a.fromY),
+            to = proj(a.toX, a.toY);
+        from.y -= 23 * unitViewScale(a.fromY);
+        to.y -= 12;
+        const height = Math.min(
+            105,
+            52 + 0.12 * Math.hypot(to.x - from.x, to.y - from.y),
+            Math.min(from.y, to.y) - 14,
+        );
+        // Tilt the vertical arc toward the board center so it clears the marked screen on tall phones.
+        const tilt = a.fromX === a.toX ? (from.x < CW / 2 ? 0.42 : -0.42) : 0;
+        const arc = (t) => {
+            const lift = 4 * height * t * (1 - t);
+            return {
+                x: from.x + (to.x - from.x) * t + tilt * lift,
+                y: from.y + (to.y - from.y) * t - lift,
+            };
+        };
+        let point = arc(phase);
+        for (let i = 1; i <= 7; i++) {
+            const tail = arc(phase * (1 - i / 7));
+            world.line(tail, point, '#bc681b', 7, null, (8 - i) / 10);
+            world.line(tail, point, '#fff3c4', 3, null, (8 - i) / 7);
+            point = tail;
+        }
+        const ball = arc(phase);
+        fx(world, 'flare', 'flame', ball.x, ball.y, 47, 47, 0, 0.95, 1.4);
+        fx(world, 'star', 'gold', ball.x, ball.y, 27, 27, phase * Math.PI, 1, 1.5);
+        shape(
+            world,
+            'smoke',
+            from.x,
+            from.y - phase * 24,
+            35 + 30 * phase,
+            25 + 18 * phase,
+            0,
+            0.75 * (1 - phase),
+        );
+    }
+    if (u.t === 'g' && a?.kind === 'counter') {
+        const phase = actionPhase(a, time);
+        const target = proj(a.toX, a.toY);
+        const pulse = Math.sin(Math.PI * phase);
+        const sc = unitViewScale(a.toY) * (0.58 + 0.22 * pulse);
+        const x = target.x + (target.x < CW / 2 ? 1 : -1) * 27 * sc,
+            y = target.y - 23 * sc;
+        fx(world, 'flare', 'azure', x, y, 83 * sc, 83 * sc, 0, 0.48 * pulse, pulse);
+        world.sprite(world.get('shield' + viewTeam(u.s)), sc, 0, 0, sc, x, y, 0.95 * pulse, 0.2);
+    }
+}
 export function drawAttackMotion(world, u, pos, timeMs) {
     const a = u.act;
     if (!a) return;
@@ -454,6 +527,13 @@ export function drawAttackMotion(world, u, pos, timeMs) {
         );
         fx(world, 'star', 'gold', p.x, p.y - pos.z - 6, 17, 17, phase * Math.PI, swing, 1.15);
         return;
+    }
+    if ((u.t === 'h' || u.t === 'e') && (a.kind === 'attack' || a.kind === 'windup')) {
+        const from = { x: a.fromX, y: a.fromY },
+            to = { x: a.toX, y: a.toY };
+        const strength = a.kind === 'windup' ? 0.7 * phase : 0.7 * (1 - phase ** 2);
+        jumpWake(world, from, a.via ?? to, style.color, strength);
+        if (a.via) jumpWake(world, a.via, to, style.color, strength);
     }
     if (a.via && (a.kind === 'attack' || a.kind === 'return')) {
         const via = proj(a.via.x, a.via.y);
@@ -508,6 +588,47 @@ export function drawAttackMotion(world, u, pos, timeMs) {
     if (a.locomotive && (a.kind === 'windup' || a.kind === 'attack')) {
         drawLocomotive(world, a, p, phase, angle);
         return;
+    }
+    if (a.kind === 'attack') {
+        if (u.t === 'c') return;
+        const origin = proj(a.fromX, a.fromY);
+        if (u.t === 'r') {
+            const length = Math.min(150, Math.hypot(p.x - origin.x, p.y - origin.y));
+            const dx = Math.cos(angle),
+                dy = Math.sin(angle);
+            const x = p.x - (dx * length) / 2,
+                y = p.y - (dy * length) / 2 - 12;
+            fx(world, 'spark', 'gold', x, y, length, 24, angle, 0.95, 1.2);
+            for (const side of [-1, 1])
+                fx(
+                    world,
+                    'spark',
+                    'gold',
+                    x - side * dy * 13,
+                    y + side * dx * 13,
+                    length,
+                    6,
+                    angle,
+                    0.8,
+                    1,
+                );
+            return;
+        }
+        if (u.t === 'p') {
+            fx(
+                world,
+                'spark',
+                'gold',
+                p.x - 13 * Math.cos(angle),
+                p.y - 15 - 13 * Math.sin(angle),
+                57,
+                18,
+                angle,
+                swing,
+                1,
+            );
+            return;
+        }
     }
     const attacking = a.kind === 'attack' || a.kind.startsWith('counter');
     const move = a.kind === 'move' || a.kind === 'return';
@@ -1065,6 +1186,33 @@ export function drawImpactEffects(world, events, timeMs, layer) {
                         0.4 * (1 - wave),
                     );
             }
+            if (e.sourceType === 'e' && e.kind === 'hit') {
+                const fall = (1 - wave) ** 2;
+                for (const sign of [-1, 1]) {
+                    shape(
+                        world,
+                        'dust',
+                        p.x + sign * (22 + 32 * wave),
+                        p.y - 8 * wave,
+                        40 + 23 * wave,
+                        25,
+                        -sign * 0.3,
+                        0.8 * fall,
+                    );
+                }
+                fx(
+                    world,
+                    'ring',
+                    'jade',
+                    p.x,
+                    p.y,
+                    64 + 94 * wave,
+                    24 + 51 * wave,
+                    0,
+                    fall,
+                    1.5 * fall,
+                );
+            }
             if (st.kind === 'burst') {
                 const f = sat(age / 520);
                 for (let i = 0; i < 5; i++) {
@@ -1104,7 +1252,9 @@ export function drawImpactEffects(world, events, timeMs, layer) {
             fx(world, 'star', color, cx, cy, 56, 48, angle + Math.PI / 4, flash, 2 * flash);
         }
         fx(world, 'star', color, cx, cy, 23 * power, 23 * power, angle, flash, 2.0 * flash);
-        if (st.kind === 'slash' || st.kind === 'thrust' || e.kind === 'counter') {
+        if (e.sourceType === 'p' && e.kind === 'hit') {
+            fx(world, 'spark', 'gold', cx, cy, 69, 12, angle, 1 - sat(age / 190), 1.35);
+        } else if (st.kind === 'slash' || e.kind === 'counter') {
             fx(
                 world,
                 'slash',

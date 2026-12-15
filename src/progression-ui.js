@@ -9,6 +9,7 @@ import {
     synergyLevel,
 } from './progression.js';
 import { $ } from './view-state.js';
+import { updateSynergyFeedback } from './synergy-feedback.js';
 
 // One roster per render, shared by offered and owned augments. Transient
 // summons, dead pieces and the opponent's hidden units never enter ownUnits.
@@ -73,7 +74,9 @@ export function initProgressionUI(options) {
     $('synergyRule').textContent =
         '전장에 같은 속성 기물이 ' +
         SYNERGY_THRESHOLDS.join('·') +
-        '기 모이면 강화돼요. 같은 병종도 각각 세며 대기석과 지원군은 제외합니다. 전투 중에는 시작 시점의 수를 유지해요.';
+        '기 모이면 해당 속성의 아군만 강화돼요. 최대 ' +
+        SYNERGY_THRESHOLDS.at(-1) +
+        '기 효과까지 적용합니다. 대기석과 지원군은 세지 않으며 전투 시작 시 단계가 고정됩니다.';
     $('augmentDialog').addEventListener('cancel', (event) => event.preventDefault());
     $('augmentExit').onclick = options.exit;
     $('synergyBar').onclick = () => {
@@ -88,6 +91,7 @@ export function renderProgressionUI() {
     const side = localSide;
     const counts = S.phase === 'shop' ? synergyCounts(side) : S.roundSynergies[side];
     const owned = S.augments[side];
+    updateSynergyFeedback(counts);
     const bar = $('synergyBar');
     const roster =
         $('synergyDialog').open || S.augmentOffers[side].length ? augmentRoster(side) : {};
@@ -97,13 +101,16 @@ export function renderProgressionUI() {
         bar.innerHTML =
             ELEMENT_IDS.map((id) => {
                 const e = ELEMENTS[id];
-                return `<span class="synergy-chip ${synergyLevel(counts[id]) ? 'active' : ''}" style="--element-color:${e.color}" title="${e.name} ${counts[id]}기"><b>${e.glyph}</b><span>${counts[id]}</span></span>`;
+                const level = synergyLevel(counts[id]);
+                const max = level === SYNERGY_THRESHOLDS.length;
+                const effect = level ? describeEffect(e.effect, e.values[level - 1]) : '비활성';
+                return `<span class="synergy-chip${level ? ' active' : ''}${max ? ' max' : ''}" style="--element-color:${e.color};--tier-fill:${(100 * level) / SYNERGY_THRESHOLDS.length}%" title="${e.name} ${counts[id]}기 · ${effect}"><b>${e.glyph}</b><span>${counts[id]}</span></span>`;
             }).join('') +
             `<span class="augment-count" title="증강 ${owned.length}개"><b>증</b><span>${owned.length}</span></span>`;
         $('synergyDetail').innerHTML = ELEMENT_IDS.map((id) => {
             const e = ELEMENTS[id];
             const level = synergyLevel(counts[id]);
-            return `<div class="trait-detail" style="--element-color:${e.color}"><b>${e.glyph} ${e.name} · ${counts[id]}기</b><div>${SYNERGY_THRESHOLDS.map((n, i) => `<span class="${i < level ? 'active' : ''}">${n}기 · ${describeEffect(e.effect, e.values[i])}</span>`).join('')}</div></div>`;
+            return `<div class="trait-detail" style="--element-color:${e.color}"><b>${e.glyph} ${e.name} · ${counts[id]}기</b><div>${SYNERGY_THRESHOLDS.map((n, i) => `<span class="${i === level - 1 ? 'active' : ''}">${n}기 · ${describeEffect(e.effect, e.values[i])}${i === level - 1 ? '<strong>' + (level === SYNERGY_THRESHOLDS.length ? '최대 적용' : '현재 적용') + '</strong>' : ''}</span>`).join('')}</div></div>`;
         }).join('');
         $('ownedAugments').innerHTML = owned.length
             ? owned.map((id) => `<div>${augmentContent(id, roster, true)}</div>`).join('')

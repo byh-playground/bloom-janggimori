@@ -133,6 +133,21 @@
     background: #f4d38a;
     color: #38280e;
 }
+#gameScreen .offer.chain-merge {
+    border-color: #ffdb69;
+    background: linear-gradient(150deg, #614120, #252d29 75%);
+    box-shadow:
+        inset 0 0 0 1px #efad43,
+        0 0 6px #f3b03866;
+}
+#gameScreen .offer.chain-merge .owned {
+    color: #321d07;
+    background: #ffe88a;
+    font-weight: 900;
+}
+#gameScreen .offer.chain-merge .owned::before {
+    content: '★';
+}
 #gameScreen .slot.augmented {
     border-color: var(--green);
 }

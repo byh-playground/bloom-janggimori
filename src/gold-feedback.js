@@ -1,3 +1,4 @@
+import { collectRank, renderRank, clearRank } from './rank-feedback.js';
 import { S, localSide, observePresentation } from './game.js';
 import { $ } from './view-state.js';
 import { viewProj, CW, CH } from './board-art.js';
@@ -6,10 +7,10 @@ let pendingReroll = null;
 let pendingRecovery = null;
 // Consume only the local grant signal, after the new board and bench have been laid out.
 observePresentation((event) => {
-    if (event.kind === 'merge' && event.grantsReroll && event.side === localSide)
-        pendingReroll = event;
-    if (event.kind === 'merge' && event.side === localSide && event.restored)
-        pendingRecovery = event.star + '성 합성 · 체력 완전 회복';
+    if (event.kind === 'merge' && event.side === localSide) {
+        if (event.grantsReroll) pendingReroll = event;
+        collectRank(event);
+    }
     if (event.kind === 'effect' && event.effect.kind === 'rescue' && event.effect.s === localSide)
         pendingRecovery = '긴급 구조 · HP 1로 대기석 복귀';
 });
@@ -21,6 +22,7 @@ const center = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.he
 const limit = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export function resetGoldFeedback() {
+    clearRank();
     pendingRecovery = null;
     pendingReroll = null;
     seen = S.goldReceipts[localSide].at(-1)?.seq ?? 0;
@@ -153,7 +155,7 @@ function showNotice(message, source, top) {
     appendFx(chip);
     animate(chip, [{ opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 1600 });
 }
-function renderRerollGrant() {
+function renderRerollGrant(noticeOffset) {
     const grant = pendingReroll;
     pendingReroll = null;
     if (S.phase !== 'shop' || !S.augmentUses[localSide].freeReroll) {
@@ -162,7 +164,7 @@ function renderRerollGrant() {
         return;
     }
     if (!grant) return;
-    showNotice('합성 보급 · 무료 리롤 +1', 'reroll', pendingRecovery ? 42 : 12);
+    showNotice('합성 보급 · 무료 리롤 +1', 'reroll', noticeOffset);
     if (reducedMotion()) return;
     const benchUnit = $('bench').querySelector('[data-u="' + grant.id + '"]');
     const destination = center($('reroll').getBoundingClientRect());
@@ -196,7 +198,16 @@ function renderRerollGrant() {
 
 export function renderGoldFeedback() {
     if (document.body.classList.contains('showcase-mode')) return;
-    if (pendingReroll || $('goldFxLayer').childElementCount) renderRerollGrant();
+    const rank = renderRank(receiptOrigin, appendFx);
+    if (rank) {
+        if (pendingReroll) pendingReroll = rank.rank;
+        $('goldFxLayer').querySelector('[data-source="rank"]')?.remove();
+        $('goldFxLayer').querySelector('[data-source="recovery"]')?.remove();
+        showNotice(rank.message, rank.restored ? 'recovery' : 'rank', 12);
+        const reroll = $('goldFxLayer').querySelector('.gold-gain-chip[data-source="reroll"]');
+        if (reroll) reroll.style.top = $('arenaCamera').getBoundingClientRect().top + 58 + 'px';
+    }
+    if (pendingReroll || $('goldFxLayer').childElementCount) renderRerollGrant(rank ? 58 : 12);
     if (pendingRecovery) {
         showNotice(pendingRecovery, 'recovery', 12);
         pendingRecovery = null;

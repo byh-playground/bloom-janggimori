@@ -562,6 +562,15 @@ try {
         g.startBattle();
         const firstWater = g.cdState(water);
         const firstWaterBase = model.actionCooldownMs(water);
+        // Same type, different element: only the matching pawn gets each effect.
+        if (
+            model.attackDamage(partner, g.king(1)) !== 39 ||
+            model.attackDamage(waterPartner, g.king(1)) !== 30 ||
+            model.actionCooldownMs(partner) !== 1200 ||
+            model.actionCooldownMs(waterPartner) !== 1091 ||
+            model.attackDamage(g.king(0), g.king(1)) !== 25
+        )
+            throw Error('A synergy must apply only to its own element');
         const dmg = model.attackDamage(fire, earth);
         const counter = model.attackDamage(metal, g.king(1), true);
         const noCounterBonus = model.attackDamage(metal, g.king(1));

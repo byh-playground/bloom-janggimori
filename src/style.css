@@ -2070,7 +2070,73 @@ body.showcase-mode .wrap {
 .synergy-chip.active {
     background: #506754;
     color: #fff5dc;
-    box-shadow: inset 0 -2px var(--element-color);
+    background-image: linear-gradient(var(--element-color), var(--element-color));
+    background-repeat: no-repeat;
+    background-position: left bottom;
+    background-size: var(--tier-fill) 2px;
+}
+.synergy-chip.max {
+    background-color: #4b4026;
+    color: #ffefba;
+    box-shadow: inset 0 0 0 1px var(--gold);
+}
+.synergy-gain {
+    position: absolute;
+    top: 4px;
+    left: 34px;
+    z-index: 3;
+    background: #122620;
+    border: 1px solid var(--element-color);
+    border-radius: 5px;
+    padding: 4px 7px;
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 800;
+    color: var(--element-color);
+    pointer-events: none;
+}
+@media (orientation: portrait) {
+    .synergy-gain {
+        top: 2px;
+        left: 3px;
+        min-width: min(214px, 68%);
+        text-align: center;
+    }
+    #synergyBar:has(+ .synergy-gain:not([hidden])) {
+        opacity: 0;
+    }
+    #synergyBar .synergy-chip.max::after {
+        content: 'MAX';
+        color: var(--gold);
+        font-size: 8px;
+        font-weight: 900;
+    }
+    #synergyBar:has(.max ~ .max ~ .max) .synergy-chip.max::after {
+        display: none;
+    }
+}
+@media (max-width: 359px) and (orientation: portrait) {
+    #synergyBar:has(.max ~ .max) .synergy-chip.max::after {
+        display: none;
+    }
+}
+@media (max-height: 640px) {
+    #synergyDialog .duel-card {
+        padding: 10px 12px;
+        gap: 6px;
+    }
+    #synergyDetail {
+        gap: 3px;
+    }
+    #synergyDetail .trait-detail {
+        padding: 2px 0;
+    }
+}
+@media (min-width: 820px) and (orientation: landscape) {
+    .synergy-gain {
+        left: 50%;
+        transform: translateX(-50%);
+    }
 }
 .augment-count {
     flex: none;
@@ -2155,8 +2221,18 @@ body.showcase-mode .wrap {
     color: var(--muted);
 }
 .trait-detail div span.active {
-    color: #ecf5dd;
-    font-weight: 700;
+    color: #fff6da;
+    background: #30453d;
+    border-radius: 4px;
+    border-left: 3px solid var(--element-color);
+    padding: 3px 5px;
+    font-weight: 800;
+}
+.trait-detail .active strong {
+    margin-left: 5px;
+    font-size: 10px;
+    color: var(--element-color);
+    white-space: nowrap;
 }
 #ownedAugments {
     display: grid;

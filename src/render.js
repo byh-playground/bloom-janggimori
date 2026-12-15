@@ -1,8 +1,12 @@
+import { crestSpread } from './rank-feedback.js';
 import { finishFocus } from './finish-focus.js';
+import { drawSynergyPulse } from './synergy-feedback.js';
 import { actionDisplay, actionPhase, secondsLeft } from './action-display.js';
 import { sampleFlight } from './impact.js';
 import {
     drawAttackMotion,
+    drawContactMotion,
+    jumpElbow,
     drawKingAim,
     drawKingWarning,
     drawKingDefeat,
@@ -82,11 +86,20 @@ function recoveryStep(a, time) {
     return clamp((time - a.walkStartMs) / (a.endMs - a.walkStartMs), 0, 1);
 }
 // Parabolas use the same fractional clock as the attack and its return.
-function leap(u, from, to, phase, height) {
+function leap(u, from, to, phase, height, arc = phase) {
     const x = from.x + (to.x - from.x) * phase;
     const y = from.y + (to.y - from.y) * phase;
     const headroom = Math.max(0, proj(x, y).y - 52 * unitViewScale(y) * ART_SCALE[u.star]);
-    return { x, y, z: Math.min(height, headroom) * 4 * phase * (1 - phase), leaping: true };
+    return { x, y, z: Math.min(height, headroom) * 4 * arc * (1 - arc), leaping: true };
+}
+// Replay the same blocked-leg geometry in reverse when a leap returns home.
+function mountedLeap(u, from, to, phase, height) {
+    const bend = jumpElbow(from, to);
+    const distance = Math.hypot(to.x - bend.x, to.y - bend.y);
+    const turn = 1 / (1 + distance);
+    return phase < turn
+        ? leap(u, from, bend, phase / turn, height, phase)
+        : leap(u, bend, to, (phase - turn) / (1 - turn), height, phase);
 }
 function visual(u, t) {
     const deploymentMs = S.online ? S.deployElapsedMs : viewState.deployment?.elapsedMs;
@@ -145,23 +158,46 @@ function visual(u, t) {
         flight.z = offsetZ + flight.z * liftScale;
         return flight;
     }
-    if (a.kind === 'summon' || a.quake || a.via) {
-        const from = { x: a.fromX, y: a.fromY },
-            to = { x: a.toX, y: a.toY };
+    if (a.kind === 'summon')
+        return leap(u, { x: a.fromX, y: a.fromY }, { x: a.toX, y: a.toY }, p, 44);
+    if (u.t === 'c') {
+        // A shell carries the strike. Only a confirmed capture moves the carriage.
+        if (a.kind === 'attack' || a.kind === 'return') return { x: u.x, y: u.y, z: 0 };
+        if (a.kind === 'settle' && u.prev) return leap(u, u.prev, u, p, 32);
+    }
+    if (
+        (u.t === 'h' || u.t === 'e') &&
+        ['attack', 'return', 'move', 'counter', 'counterCapture'].includes(a.kind)
+    ) {
+        const returning = a.kind === 'return';
+        const from = returning ? { x: a.toX, y: a.toY } : { x: a.fromX, y: a.fromY };
+        const to = returning ? { x: a.fromX, y: a.fromY } : { x: a.toX, y: a.toY };
+        const progress = returning ? 1 - p : a.kind === 'counter' ? Math.sin(Math.PI * p) : p;
         if (a.via) {
             const leg =
-                p < 0.5 ? leap(u, from, a.via, p * 2, 45) : leap(u, a.via, to, p * 2 - 1, 45);
+                progress < 0.5
+                    ? mountedLeap(u, from, a.via, progress * 2, 45)
+                    : mountedLeap(u, a.via, to, progress * 2 - 1, 45);
             // Step off the ally's shoulders at the midpoint, not through its body.
             leg.z +=
                 Math.min(54, Math.max(0, proj(leg.x, leg.y).y - 55 - leg.z)) *
                 Math.sin(Math.PI * p);
             return leg;
         }
-        return leap(u, from, to, p, a.kind === 'summon' ? 44 : a.kind === 'attack' ? 85 : 26);
+        const lift = u.t === 'h' ? 40 : a.quake ? 85 : 64;
+        return mountedLeap(u, from, to, progress, lift * (returning ? 0.5 : 1));
     }
     const bossMotion = isBoss(u) ? bossVisualMotion(u, a, p) : null;
     if (bossMotion) return bossMotion;
-    if (a.locomotive && a.kind === 'attack') {
+    if (u.t === 'p' && a.kind === 'attack') {
+        const travel = 1 - (1 - p) ** 1.4;
+        return {
+            x: a.fromX + (a.toX - a.fromX) * travel,
+            y: a.fromY + (a.toY - a.fromY) * travel,
+            z: 4 * Math.sin(p * Math.PI),
+        };
+    }
+    if (u.t === 'r' && a.kind === 'attack') {
         // Roll into contact at speed, on the same deadline as the damage.
         const travel = p * (0.25 + 0.75 * p);
         return {
@@ -328,6 +364,11 @@ function artPose(u, time, wall) {
             lean = 0.07 * brace;
             stretch = 1 + 0.07 * brace;
             squash = 1 - 0.15 * brace;
+        } else if (u.t === 'c' && kind === 'attack') {
+            const recoil = Math.sin(Math.PI * Math.sqrt(phase));
+            lean = -0.12 * recoil;
+            stretch = 1 - 0.1 * recoil;
+            squash = 1 + 0.06 * recoil;
         } else if (kind === 'windup' && !isBoss(u)) {
             lean = -0.12 * phase;
             stretch = 1 + 0.08 * phase;
@@ -391,6 +432,7 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
             sx = part.s,
             sy = part.s;
         const tag = part.tag;
+        if (part.name === 'wingedCirclet' && S.phase === 'shop') sx *= crestSpread(u.id, wall);
         if (tag.startsWith('leg')) {
             let sign = tag.includes('Back') ? -1 : 1;
             if (tag.endsWith('2')) sign *= -1;
@@ -864,6 +906,7 @@ function previewFor(u, spot = null) {
                 ? readinessText(delayMs) + ' ' + target + ' 예상'
                 : (delayMs ? '충전 ' + secondsLeft(delayMs) + ' · ' : '') + p.reason) +
             (p.q?.via ? ' · 징검다리' : '') +
+            (p.q?.screen ? ' · ' + viewCell(p.q.screen) + ' 발판' : '') +
             (risk.length ? ' · 반격 위험' : '');
         const result = {
             ...p,
@@ -880,6 +923,41 @@ function previewFor(u, spot = null) {
         previewCache = { key: sig, value: result };
         return result;
     }
+}
+// Recheck an open firing line once per simulation tick. The screen can move
+// during windup, and a different piece can legally take its place.
+const cannonLines = new WeakMap();
+function liveScreen(u, board) {
+    const a = u.act;
+    if (!a || u.t !== 'c') return null;
+    if (a.kind === 'counter' || a.kind === 'counterCapture') return a.screen;
+    if (a.kind !== 'windup' && a.kind !== 'attack') return null;
+    let line = cannonLines.get(a);
+    if (line?.tick !== S.tick) {
+        const shot = legal(u, board).find((q) => q.x === a.toX && q.y === a.toY);
+        line = { tick: S.tick, screen: shot?.screen };
+        cannonLines.set(a, line);
+    }
+    return line.screen;
+}
+
+function markCannonScreen(screen, label) {
+    const p = proj(screen.x, screen.y);
+    const sc = unitViewScale(screen.y);
+    world.ring(p.x, p.y, 30 * sc, 15 * sc, '#fff0a0');
+    const y = p.y - 43 * sc;
+    for (const sign of [-1, 1]) {
+        const from = { x: p.x + sign * 10, y: y + 6 };
+        const tip = { x: p.x, y: y - 2 };
+        world.line(from, tip, '#775a29', 9);
+        world.line(from, tip, '#ffbd61', 5);
+    }
+    if (label)
+        drawLabel('발판', p.x, y - 16, 19, '#fff1ab', {
+            weight: 900,
+            stroke: '#55371c',
+            strokeWidth: 6,
+        });
 }
 function drawIntent(p) {
     if (!p) return;
@@ -902,7 +980,9 @@ function drawIntent(p) {
             world.line(z, t, '#bc681b', 3, [5, 5]);
         }
     let origin = a;
-    const waypoints = p.q?.via ? [p.q.via, p.q] : p.q ? [p.q] : [];
+    const relay = p.q?.via ?? p.q?.screen;
+    if (p.q?.screen) markCannonScreen(p.q.screen, true);
+    const waypoints = relay ? [relay, p.q] : p.q ? [p.q] : [];
     for (const point of waypoints) {
         const z = proj(point.x, point.y),
             start = origin;
@@ -1043,6 +1123,12 @@ function drawFinalBlow(focus, time, wall) {
         if (skinMode === 'cute') drawRig(unit, pos, time + ageMs, wall);
         else drawPiece(unit, pos);
     };
+    if (finish.screen) {
+        const piece = get(finish.screen.id);
+        markCannonScreen(finish.screen, true);
+        if (piece && piece.x === finish.screen.x && piece.y === finish.screen.y)
+            drawActor(piece, piece.x, piece.y);
+    }
     if (attacker) drawActor(attacker, attacker.x, attacker.y);
     drawKingDefeat(world, finish, progress);
     drawActor(defeated, finish.toX, finish.toY);
@@ -1145,6 +1231,10 @@ function drawBoard() {
         }
         if (u.star === 3 && !isBoss(u))
             drawRankAura(world, u, proj(p.x, p.y), unitViewScale(p.y), wall);
+        if (S.phase === 'battle' && u.t === 'c') {
+            const screen = liveScreen(u, b);
+            if (screen) markCannonScreen(screen, false);
+        }
         drawAttackMotion(world, u, p, time);
     }
     if (skinMode === 'cute') {
@@ -1170,11 +1260,13 @@ function drawBoard() {
             drawKingWarning(world, p, viewTeam(u.s), skinMode, wall, reducedKingMotion.matches);
         }
     }
+    if (!focus) for (const { u } of arr) drawContactMotion(world, u, time);
     if (focus) drawFinalBlow(focus, time, wall);
     // World-space FX belong to the same ordered sprite pass; UI is emitted after resolve.
     drawFragments(world, S.fragments, time, S.raid ? localSide : null);
     drawImpactEffects(world, effects, time, 'air');
     world.render();
+    drawSynergyPulse(ctx, arr, wall);
     labelBounds.length = 0;
     for (const { u, p } of arr) {
         if (focus || p.arriving) continue;
