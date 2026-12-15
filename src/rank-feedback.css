@@ -1,0 +1,125 @@
+#goldFxLayer .gold-gain-chip:is([data-source='rank'], [data-source='recovery']) {
+    text-align: center;
+    white-space: pre-line;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    line-height: 16px;
+}
+.rank-effect {
+    position: absolute;
+    pointer-events: none;
+    filter: drop-shadow(0 1px 2px #a15e00) drop-shadow(0 0 3px #ffc83c);
+}
+.rank-effect > i {
+    position: absolute;
+    border-radius: 50%;
+    animation-duration: var(--rank-time);
+    animation-fill-mode: both;
+    animation-timing-function: ease-out;
+}
+.rank-light {
+    width: 10px;
+    height: 10px;
+    margin: -5px;
+    background: #ffffe2;
+    box-shadow: 0 0 6px 3px #ffba30;
+    animation-name: rank-gather;
+}
+.rank-wave {
+    width: 72px;
+    height: 56px;
+    margin: -28px -36px;
+    background: radial-gradient(ellipse, transparent 47%, #ffce6040 65%, #fff09f);
+    border: 2px solid #ffebad;
+    animation-name: rank-burst;
+}
+.rank-elite .rank-wave {
+    width: 130px;
+    height: 98px;
+    margin: -49px -65px;
+}
+.rank-spark,
+.rank-star {
+    width: 9px;
+    height: 12px;
+    margin: -6px -4.5px;
+    background: #fff4a7;
+    clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%);
+    animation-name: rank-spray;
+}
+.rank-star {
+    width: 15px;
+    height: 15px;
+    margin: -7.5px;
+    background: linear-gradient(#fffdcc, #ffc324);
+    clip-path: polygon(
+        50% 0,
+        65% 33%,
+        100% 37%,
+        74% 63%,
+        80% 100%,
+        50% 81%,
+        20% 100%,
+        26% 63%,
+        0 37%,
+        35% 33%
+    );
+    animation-name: rank-rise;
+}
+@keyframes rank-gather {
+    from {
+        transform: translate(var(--dx), var(--dy)) scale(0.6);
+    }
+    28% {
+        transform: translate(0, 0) scale(1.6);
+        opacity: 1;
+    }
+    42%,
+    to {
+        transform: scale(3);
+        opacity: 0;
+    }
+}
+@keyframes rank-burst {
+    0%,
+    24% {
+        transform: scale(0.1);
+        opacity: 0;
+    }
+    36% {
+        opacity: 1;
+    }
+    to {
+        transform: scale(1);
+        opacity: 0;
+    }
+}
+@keyframes rank-spray {
+    0%,
+    26% {
+        transform: scale(0.2);
+        opacity: 0;
+    }
+    46% {
+        opacity: 1;
+    }
+    to {
+        transform: translate(var(--dx), var(--dy)) scale(0.6);
+        opacity: 0;
+    }
+}
+@keyframes rank-rise {
+    0%,
+    28% {
+        transform: scale(0.3);
+        opacity: 0;
+    }
+    63% {
+        transform: translate(var(--dx), var(--dy)) scale(1.18);
+        opacity: 1;
+    }
+    to {
+        transform: translate(var(--dx), calc(var(--dy) - 6px));
+        opacity: 1;
+    }
+}

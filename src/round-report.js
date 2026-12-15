@@ -99,6 +99,7 @@ export function recordDamage(state, source, target, beforeHp, rescued, origin) {
             if (target.hp === 0)
                 state.currentRound.finish = {
                     sourceId: source.id,
+                    screen: origin.screen ?? null,
                     fromX: origin.x,
                     fromY: origin.y,
                     toX: target.x,
@@ -164,6 +165,15 @@ export function endReport(state, income, winner = null) {
 }
 
 const integer = (n) => Number.isSafeInteger(n) && n >= 0;
+export const validScreen = (screen, uid, inside) =>
+    screen === null ||
+    (!!screen &&
+        integer(screen.id) &&
+        screen.id > 0 &&
+        screen.id <= uid &&
+        integer(screen.x) &&
+        integer(screen.y) &&
+        inside(screen.x, screen.y));
 function validSupport(team) {
     const members = new Set(team.units.map((u) => u.id));
     return team.units.every((u) => {
@@ -279,6 +289,7 @@ export function validReports(state, uid, types, inside, maxStar) {
             (!hit ||
                 ![hit.fromX, hit.fromY, hit.toX, hit.toY, hit.amount].every(integer) ||
                 !hit.amount ||
+                !validScreen(hit.screen, uid, inside) ||
                 !inside(hit.fromX, hit.fromY) ||
                 !inside(hit.toX, hit.toY))
         )

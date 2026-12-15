@@ -763,7 +763,7 @@ function areaStrike(source, kind, x, y, b, ability, cells, primary) {
     }
 }
 
-function splitShell(u, a, b, count) {
+function splitShell(u, a, b, count, screen) {
     const seed = statelessRandom(S.matchSeed ^ 0x46524147, u.id);
     const points = adjacent(a.toX, a.toY, true)
         .map(([x, y], i) => ({
@@ -780,6 +780,7 @@ function splitShell(u, a, b, count) {
             sourceId: u.id,
             side: u.s,
             excludeId: a.target,
+            screen: screen ?? null,
             fromX: a.toX,
             fromY: a.toY,
             x,
@@ -803,12 +804,13 @@ function resolveFragments() {
         damage(source, v, f.x, f.y, 'hit', abilityFor(source).fragmentPct / 100, false, null, {
             x: f.fromX,
             y: f.fromY,
+            screen: f.screen,
         });
         if (S.phase !== 'battle') return;
         if (battleActive(source) && onBoard(v)) nudge(v, f.x - f.fromX, f.y - f.fromY, S.timeMs);
     }
 }
-function pierce(u, a, b, ability) {
+function pierce(u, a, b, ability, origin) {
     const dx = Math.sign(a.toX - a.fromX),
         dy = Math.sign(a.toY - a.fromY);
     let remaining = ability.pierceCount;
@@ -816,7 +818,7 @@ function pierce(u, a, b, ability) {
         const v = at(b, x, y);
         if (!v || v.s === u.s || !onBoard(v)) continue;
         if (remaining === ability.pierceCount) augmentProc(u, 'piercing', a.toX, a.toY);
-        damage(u, v, x, y, 'hit', ability.piercePct / 100);
+        damage(u, v, x, y, 'hit', ability.piercePct / 100, false, null, origin);
         remaining--;
         if (!battleActive(u) || remaining === 0) break;
     }
@@ -837,6 +839,10 @@ function counterAt(u, a, target) {
         toX: a.toX,
         toY: a.toY,
     };
+    if (guard.t === 'c') {
+        const { b: land, entrant } = landingBoard(u, a.toX, a.toY, b);
+        lunge.screen = legal(guard, land).find((q) => q.v === entrant).screen;
+    }
     const ability = abilityFor(guard);
     if (ability.judgmentPct) {
         lunge.contactMs = boundaryMs(S.timeMs + len);
@@ -852,7 +858,18 @@ function counterAt(u, a, target) {
 function counterHit(guard, attacker, target, lunge, ability) {
     const { x, y } = attacker;
     recordCounter(S, guard, lunge.protectedId ?? target?.id);
-    const outcome = damage(guard, attacker, lunge.toX, lunge.toY, 'counter');
+    const origin = lunge.screen ? { x: guard.x, y: guard.y, screen: lunge.screen } : guard;
+    const outcome = damage(
+        guard,
+        attacker,
+        lunge.toX,
+        lunge.toY,
+        'counter',
+        1,
+        false,
+        null,
+        origin,
+    );
     if (!battleActive(guard)) return 'killed';
     if (ability.judgmentPct) {
         S.judgments.push({
@@ -931,12 +948,24 @@ function impact(u) {
     let vacated = false;
     if (target) {
         const multiplier = a.critical ? ability.critMultiplier : 1;
-        vacated = damage(u, target, a.toX, a.toY, 'hit', multiplier, a.critical).vacated;
+        // Resolve the screen from the same landing check as the hit; the opening one may have moved.
+        const origin = landing.screen ? { x: u.x, y: u.y, screen: landing.screen } : u;
+        vacated = damage(
+            u,
+            target,
+            a.toX,
+            a.toY,
+            'hit',
+            multiplier,
+            a.critical,
+            null,
+            origin,
+        ).vacated;
         if (!battleActive(u)) return;
-        if (ability.pierceCount) pierce(u, a, b, ability);
+        if (ability.pierceCount) pierce(u, a, b, ability, origin);
         if (!battleActive(u)) return;
     } else fx('miss', a.toX, a.toY, '빗나감', u.s, raidSide(u));
-    if (ability.fragmentCount) splitShell(u, a, b, ability.fragmentCount);
+    if (ability.fragmentCount) splitShell(u, a, b, ability.fragmentCount, landing?.screen);
     if (a.quake)
         areaStrike(
             u,

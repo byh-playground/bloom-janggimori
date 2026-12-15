@@ -4,6 +4,7 @@ import {
     recordHealing,
     endReport,
     validReports,
+    validScreen,
 } from './round-report.js';
 import { statelessRandom, tickTime } from '../vendor/deterministic.js';
 import {
@@ -651,7 +652,7 @@ function legal(u, b, viaId = null) {
             })
             .concat(palLines(x, y));
         for (const line of lines) {
-            let screen = false;
+            let screen = null;
             for (const [a, z] of line) {
                 const v = at(b, a, z);
                 if (t === 'r') {
@@ -660,12 +661,12 @@ function legal(u, b, viaId = null) {
                 } else if (!screen) {
                     if (v) {
                         if (v.t === 'c' || !grounded(v)) break;
-                        screen = true;
+                        screen = { id: v.id, x: a, y: z };
                     }
                 } else {
-                    if (!v) out.push({ x: a, y: z, v: null });
+                    if (!v) out.push({ x: a, y: z, v: null, screen });
                     else {
-                        if (v.s !== s && v.t !== 'c') out.push({ x: a, y: z, v });
+                        if (v.s !== s && v.t !== 'c') out.push({ x: a, y: z, v, screen });
                         break;
                     }
                 }
@@ -815,6 +816,8 @@ function mergeGroup(g, anchor) {
         x: anchor.x,
         y: anchor.y,
         id: anchor.id,
+        t: anchor.t,
+        materials: other.map(({ id, x, y }) => ({ id, x, y })),
         grantsReroll,
         restored,
     });
@@ -1472,6 +1475,7 @@ function validFragments(state, byId, nextUid) {
             target = byId.get(f?.excludeId);
         if (
             !source ||
+            !validScreen(f.screen, nextUid, inside) ||
             !Number.isSafeInteger(f.excludeId) ||
             f.excludeId < 1 ||
             f.excludeId > nextUid ||
@@ -1632,6 +1636,8 @@ export function validMatchState(snapshot) {
             !Number.isFinite(u.hp) ||
             u.hp < 0 ||
             !Number.isFinite(u.readyAtMs) ||
+            (u.act?.screen !== undefined &&
+                (u.t !== 'c' || !validScreen(u.act.screen, nextUid, inside))) ||
             !validChargeDuration(u.t, u.chargeDurationMs) ||
             !(u.t === 'k' || Object.hasOwn(BOSS_TYPES, u.t)
                 ? u.element === null

@@ -59,6 +59,54 @@ export async function verifyRoundReport(page) {
     await page.locator('#shop [data-i="0"]').click();
     await page.locator('#bench .slot.augmented').waitFor();
     console.log('Round report, MVP, augment choice and shop:', result);
+    // The ninth copy chains two ranks; an unrelated offer stays ordinary.
+    await page.evaluate(() => {
+        const g = window.__game;
+        g.reset(11, false, 4);
+        const s = g.state;
+        s.units = [
+            g.king(0),
+            g.king(1),
+            g.unit('r', 0, 2, 4, 5, 'earth'),
+            g.unit('r', 0, 2, 2, 6, 'fire'),
+            g.unit('r', 0, 1, null, null, 'metal'),
+            g.unit('r', 0, 1, null, null, 'water'),
+        ];
+        s.shops[0] = [{ t: 'r', element: 'earth' }, { t: 'h', element: 'earth' }, null, null, null];
+        g.renderUI();
+    });
+    assert.equal(await page.locator('#shop .chain-merge').count(), 1);
+    await page.locator('#shop .chain-merge').click();
+    await page.locator('#mergeMsg button').first().click();
+    assert.equal(
+        await page.evaluate(() => window.__game.visibleBoard().find((u) => u.t === 'r').star),
+        3,
+    );
+
+    // The firing screen can change while charging. Report the one actually crossed.
+    const shot = await page.evaluate(() => {
+        const g = window.__game;
+        g.reset(11, false, 4);
+        const s = g.state;
+        const cannon = g.unit('c', 0, 2, 4, 6, 'fire');
+        const screen = g.unit('p', 0, 1, 4, 4, 'wood');
+        const other = g.unit('p', 0, 1, 5, 3, 'earth');
+        s.units = [g.king(0), g.king(1), cannon, screen, other];
+        g.king(1).hp = 60;
+        const initial = g.previewFor(cannon).q.screen.id;
+        g.startBattle();
+        for (const u of s.units) u.readyAtMs = u === cannon ? 100 : 40000;
+        g.step();
+        screen.x = 3;
+        other.x = 4;
+        while (s.phase === 'battle' && s.tick < 20) g.step();
+        return [
+            initial === screen.id,
+            s.lastRound.finish.screen.id === other.id,
+            s.lastRound.finish.amount,
+        ];
+    });
+    assert.deepEqual(shot, [true, true, 60]);
     // The largest hit and the final hit belong to different rooks. The latter
     // must only receive credit for the 25 remaining HP.
     await page.evaluate(() => {

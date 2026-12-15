@@ -475,7 +475,11 @@ function renderUI() {
     const roster = ownUnits(localSide);
     const pending = roster.filter((u) => u.x === null);
     const starters = {};
-    for (const u of roster) if (u.star === 1) starters[u.t] = (starters[u.t] ?? 0) + 1;
+    const pairs = {};
+    for (const u of roster) {
+        if (u.star === 1) starters[u.t] = (starters[u.t] ?? 0) + 1;
+        if (u.star === 2) pairs[u.t] = (pairs[u.t] ?? 0) + 1;
+    }
     const owned = S.augments[localSide];
     $('shopStatus').textContent = shop ? '구매 → 대기석 → 배치' : '전투 중';
     const counts = phaseShop ? synergyCounts(localSide) : null;
@@ -490,6 +494,7 @@ function renderUI() {
         !!mergePending,
         pending.length,
         starters,
+        pairs,
     ]);
     if ($('shop').dataset.sig !== shopSig) {
         $('shop').dataset.sig = shopSig;
@@ -502,6 +507,7 @@ function renderUI() {
                     cost = buyCost(localSide, t);
                 const count = starters[t] ?? 0;
                 const merge = count >= MERGE_COUNT - 1;
+                const chain = merge && (pairs[t] ?? 0) >= MERGE_COUNT - 1;
                 const disabled =
                     !shop ||
                     mergePending ||
@@ -522,6 +528,7 @@ function renderUI() {
                     ...(threshold
                         ? ['배치 시 ' + ELEMENTS[element].name + ' ' + threshold + '기 시너지']
                         : []),
+                    ...(chain ? ['구매 시 3성 연쇄 합성'] : []),
                     type.role,
                     type.movement,
                     '체력 ' + type.hp,
@@ -531,13 +538,14 @@ function renderUI() {
                     ...(augmented ? ['선택한 증강 ' + bonuses.join(', ')] : []),
                 ].join(' · ');
                 const copies = count
-                    ? `<span class="owned">${merge ? '합성' : count + '/' + MERGE_COUNT}</span>`
+                    ? `<span class="owned">${chain ? '3성' : merge ? '합성' : count + '/' + MERGE_COUNT}</span>`
                     : '';
                 const badge = augmented
                     ? '<span class="shop-augment">증<span>강</span></span>'
                     : '';
                 const classes = ['offer'];
                 if (merge) classes.push('ready');
+                if (chain) classes.push('chain-merge');
                 if (threshold) classes.push('synergy-up');
                 if (augmented) classes.push('augmented');
                 return `<button class="${classes.join(' ')}" data-cost="${cost}" data-i="${i}" ${disabled ? 'disabled' : ''} title="${title}">
