@@ -305,8 +305,11 @@ function renderUI() {
                 ? '등장'
                 : '비밀 배치';
     $('timerBar').style.width =
-        (S.phase === 'battle' ? 100 * (1 - S.elapsedMs / durationMs) : S.phase === 'end' ? 0 : 100) +
-        '%';
+        (S.phase === 'battle'
+            ? 100 * (1 - S.elapsedMs / durationMs)
+            : S.phase === 'end'
+              ? 0
+              : 100) + '%';
     for (let s = 0; s < 2; s++) {
         const k = s === 1 && raid ? bossFor(localSide) : king(s === 0 ? localSide : 1 - localSide);
         const max = k ? unitStat(k, 'hp') : raid.hp;
@@ -320,9 +323,7 @@ function renderUI() {
         : S.online
           ? '상대'
           : '한 · AI';
-    $('enemyTeam').title = raid
-        ? `보스 체력 ${100 / RAID_REWARD_GOLD}% 감소마다 1G 획득`
-        : '';
+    $('enemyTeam').title = raid ? `보스 체력 ${100 / RAID_REWARD_GOLD}% 감소마다 1G 획득` : '';
     const pending = ownUnits(localSide).filter((u) => u.x === null);
     $('shopStatus').textContent = shop ? '구매 → 대기석 → 배치' : '전투 중';
     const shopSig = JSON.stringify([

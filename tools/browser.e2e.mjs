@@ -615,12 +615,30 @@ try {
     });
     console.log('Raid time, milestone gold, isolation and restore:', JSON.stringify(raid));
     assert.deepEqual(raid.schedule, [
-        'bt', 'bb', 'bg', null, null, 'bt', null, null, 'bb', null, null, 'bg',
+        'bt',
+        'bb',
+        'bg',
+        null,
+        null,
+        'bt',
+        null,
+        null,
+        'bb',
+        null,
+        null,
+        'bg',
     ]);
     assert.equal(raid.full.isolated, true);
     assert.deepEqual(raid.full.steps, [
-        [310, 0, 0], [270, 1, 1], [230, 1, 1], [190, 2, 2], [150, 2, 2],
-        [110, 3, 3], [70, 4, 4], [30, 4, 4], [0, 5, 5],
+        [310, 0, 0],
+        [270, 1, 1],
+        [230, 1, 1],
+        [190, 2, 2],
+        [150, 2, 2],
+        [110, 3, 3],
+        [70, 4, 4],
+        [30, 4, 4],
+        [0, 5, 5],
     ]);
     assert.ok(raid.full.finishedAt < 150 && raid.full.waiting);
     assert.equal(raid.full.otherBossHp, 350);
@@ -641,9 +659,16 @@ try {
     assert.equal(raid.early.phase, 'shop');
     assert.deepEqual(raid.early.general, [4, 8, 500, false]);
     assert.equal(raid.early.gold, 7);
-    assert.deepEqual(raid.boundaries, Array.from({ length: 4 }, () => [
-        [0, 1], [1, 2], [2, 3], [3, 4], [4, 5],
-    ]));
+    assert.deepEqual(
+        raid.boundaries,
+        Array.from({ length: 4 }, () => [
+            [0, 1],
+            [1, 2],
+            [2, 3],
+            [3, 4],
+            [4, 5],
+        ]),
+    );
 
     // A real telegraph resolves once, regardless of whether its marked cells are occupied.
     const strikeCases = await page.evaluate(async () => {

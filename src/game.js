@@ -804,9 +804,9 @@ function reset(useSeed = 1, { online = false } = {}) {
         },
         get elapsedMs() {
             return Math.min(
-                    roundDurationMs(this.round),
-                    TIME.tickToMs(this.tick - this.roundStartTick),
-                );
+                roundDurationMs(this.round),
+                TIME.tickToMs(this.tick - this.roundStartTick),
+            );
         },
         gold: [10, 10],
         shops: [[], []],

@@ -78,7 +78,9 @@ try {
             steps++;
             const alive = g.allBoard();
             assert.equal(
-                new Set(alive.map((u) => (s.raid ? g.raidSide(u) * g.W * g.H : 0) + g.key(u.x, u.y))).size,
+                new Set(
+                    alive.map((u) => (s.raid ? g.raidSide(u) * g.W * g.H : 0) + g.key(u.x, u.y)),
+                ).size,
                 alive.length,
             );
             assert.ok(alive.every((u) => Number.isFinite(u.hp) && u.hp > 0));

@@ -277,7 +277,12 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
             : { kind: 'wait', reason: '위험 범위 · 회피 충전 대기' };
     }
     // The king makes ordinary safety moves on its own turn, not a hit reaction.
-    if (u.t === 'k' && ready(u, now) && elapsed < roundDurationMs(S.round) - 180 && threats(u, b) > 0) {
+    if (
+        u.t === 'k' &&
+        ready(u, now) &&
+        elapsed < roundDurationMs(S.round) - 180 &&
+        threats(u, b) > 0
+    ) {
         const q = chooseMove(u, b, mov);
         if (q) return { kind: 'move', q, reason: '장군 안전 확보' };
     }
@@ -323,7 +328,8 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
             reason: '이동 대기',
             remainingMs: Math.max(0, u.readyAtMs - now),
         };
-    if (elapsed >= roundDurationMs(S.round) - 180) return { kind: 'wait', reason: '라운드 종료 대기' };
+    if (elapsed >= roundDurationMs(S.round) - 180)
+        return { kind: 'wait', reason: '라운드 종료 대기' };
     return { kind: 'move', q, reason: '이동' };
 }
 function planActions(
