@@ -1,6 +1,6 @@
 import { S, localSide, TYPES, H, W } from './game.js';
 import { AUGMENTS, ELEMENTS } from './progression.js';
-import { $ } from './view-state.js';
+import { $, viewState } from './view-state.js';
 
 const metrics = {
     dealt: '가한 피해',
@@ -11,7 +11,8 @@ const metrics = {
 };
 const dialog = $('roundReport');
 const body = $('reportBody');
-let current, player, skin, icon;
+let current, player, skin, icon, highlight;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const count = (u, k) =>
     k === 'procs' ? Object.values(u.procs).reduce((sum, n) => sum + n, 0) : u[k];
 const bestFirst = (a, b) =>
@@ -19,6 +20,44 @@ const bestFirst = (a, b) =>
 const nameOf = (u) =>
     (u.summoned ? '지원 ' : '') + TYPES[u.t].name + (u.t === 'k' ? '' : ' ' + u.star + '성');
 const number = (n) => n.toLocaleString('ko-KR');
+// Use the frozen report: the shop may have merged or sold the original piece.
+function roundHighlight(units) {
+    const ranked = units.slice().sort(bestFirst);
+    const survivor = ranked.find(
+        (u) =>
+            !u.dead && !u.summoned && !u.rescued && u.taken && u.hp > 0 && u.hp * 10 <= u.startHp,
+    );
+    if (survivor)
+        return {
+            unit: survivor,
+            metric: 'taken',
+            label: nameOf(survivor) + ' · HP ' + survivor.hp + ' 생존',
+        };
+    let streak = null;
+    for (const unit of ranked) {
+        for (const [id, n] of Object.entries(unit.procs)) {
+            if (n >= 2 && (!streak || n > streak.n))
+                streak = {
+                    unit,
+                    metric: 'procs',
+                    n,
+                    label: nameOf(unit) + ' · ' + AUGMENTS[id].name + ' ' + n + '회',
+                };
+        }
+    }
+    if (streak) return streak;
+    const unit = ranked[0];
+    if (!unit) return null;
+    const metric = ['dealt', 'healed', 'kills'].find((key) => unit[key] > 0);
+    if (!metric) return null;
+    const stat = metric === 'dealt' ? '피해' : metrics[metric];
+    return {
+        unit,
+        metric,
+        label: 'MVP ' + nameOf(unit) + ' · ' + stat + ' ' + number(unit[metric]),
+    };
+}
+
 function headline(report, side) {
     if (report.raid)
         return side.won
@@ -42,7 +81,7 @@ function unitRow(u, key, max, leader) {
     const procs = Object.entries(u.procs)
         .map(([id, n]) => AUGMENTS[id].name + ' ' + n + '회')
         .join(' · ');
-    return `<details class="report-row">
+    return `<details class="report-row" data-participant="${u.id}">
     <summary>
     ${icon({ ...u, s: player })}
     <span class="report-unit"><b>${nameOf(u)}${leader ? ' <em>MVP</em>' : ''}</b><small>${tags}</small></span>
@@ -74,7 +113,7 @@ function renderRanking(key) {
         .map((u) => unitRow(u, key, max, u === leader && !!(u.dealt || u.healed || u.kills)))
         .join('');
 }
-function showReport() {
+function showReport(focus = null) {
     if (!current) return;
     $('gameMenu').open = false;
     const side = current.sides[player];
@@ -94,7 +133,7 @@ function showReport() {
     <div class="report-subline"><b id="reportTotal" aria-live="polite"></b><span>기물 선택 시 상세</span></div>
     <div id="reportRows"></div>
     <p class="report-note">시작 위치는 내 왼쪽 아래가 A1입니다. 피해는 보호막과 초과 피해를 뺀 HP 감소량입니다. MVP는 가한 피해, 회복, 처치 순으로 정합니다.</p>`;
-    renderRanking('dealt');
+    renderRanking(focus?.metric ?? 'dealt');
     $('returnReport').textContent = $('augmentDialog').open
         ? '증강 선택으로'
         : S.phase === 'end'
@@ -102,13 +141,19 @@ function showReport() {
           : '상점으로';
     if (!dialog.open) dialog.showModal();
     body.scrollTop = 0;
+    if (focus) {
+        const row = body.querySelector('[data-participant="' + focus.unit.id + '"]');
+        row.open = true;
+        row.querySelector('summary').focus({ preventScroll: true });
+        row.scrollIntoView({ block: 'nearest' });
+    }
 }
 body.addEventListener('click', (e) => {
     const button = e.target.closest('[data-metric]');
     if (button) renderRanking(button.dataset.metric);
 });
-for (const id of ['roundRecap', 'augmentRecap', 'reportMenu', 'fieldReport', 'endReport'])
-    $(id).onclick = showReport;
+for (const id of ['roundRecap', 'augmentRecap']) $(id).onclick = () => showReport(highlight);
+for (const id of ['reportMenu', 'fieldReport', 'endReport']) $(id).onclick = () => showReport();
 $('returnReport').onclick = $('closeReport').onclick = () => dialog.close();
 
 export function renderRoundReport(picked, glyph, skinMode) {
@@ -125,22 +170,49 @@ export function renderRoundReport(picked, glyph, skinMode) {
     $('augmentRecap').hidden = $('fieldReport').hidden = !shop || !canView;
     $('endReport').hidden = !canView || S.phase !== 'end';
     $('reportMenu').hidden = !canView;
-    if (current === report && player === localSide && skin === skinMode) return;
+    const changed = current !== report || player !== localSide;
+    if (!changed && viewState.spotlight?.startMs === null && !$('augmentDialog').open)
+        viewState.spotlight.startMs = viewState.frameTimeMs;
+    if (canView && !changed && skin === skinMode) return;
     current = canView ? report : null;
     player = localSide;
     skin = skinMode;
     icon = glyph;
-    if (!canView) return;
+    if (!canView) {
+        viewState.spotlight = null;
+        return;
+    }
     const side = current.sides[player];
+    highlight = roundHighlight(side.units);
+    if (changed) {
+        viewState.spotlight =
+            shop && highlight && !highlight.unit.dead && !reducedMotion.matches
+                ? {
+                      id: highlight.unit.id,
+                      startMs: $('augmentDialog').open ? null : viewState.frameTimeMs,
+                  }
+                : null;
+    }
     const result = current.raid
         ? (side.won ? '보스 처치 ' : '보상 ') + '+' + side.raidGold + 'G'
         : '처치 ' + side.kills;
-    const summary = `<strong>${report.round}R</strong><span>${result} · 손실 ${side.losses} · 장군 피해 ${side.kingDamage}</span><b>기록 ›</b>`;
+    const outcome = [
+        result,
+        side.losses && '손실 ' + side.losses,
+        side.kingDamage && '장군 피해 ' + side.kingDamage,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+    const summary = `<strong>${report.round}R</strong><span>${outcome}</span><b>${highlight?.label ?? '전투 기록'} ›</b>`;
     for (const id of ['roundRecap', 'augmentRecap']) {
         $(id).innerHTML = summary;
         $(id).setAttribute(
             'aria-label',
-            report.round + '라운드 전투 기록 열기, ' + $(id).innerText,
+            report.round +
+                '라운드 전투 기록 열기, ' +
+                outcome +
+                ', ' +
+                (highlight?.label ?? '전체 기록'),
         );
     }
     if (dialog.open) showReport();

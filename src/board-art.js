@@ -32,6 +32,7 @@ export function proj(x, y) {
 export const viewX = (x) => (localSide === 0 ? x : W - 1 - x);
 export const viewY = (y) => (localSide === 0 ? y : H - 1 - y);
 export const viewTeam = (side) => (side === localSide ? 0 : 1);
+export const viewCell = ({ x, y }) => String.fromCharCode(65 + viewX(x)) + (H - viewY(y));
 export const viewProj = (x, y) => proj(viewX(x), viewY(y));
 
 // A uniform art scale; the renderer and character hit test share the same scale.

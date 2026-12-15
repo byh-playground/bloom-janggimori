@@ -21,6 +21,8 @@ const server = spawn(
         '-c',
         'from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer\n' +
             'import sys\n' +
+            // Queue simultaneous module and asset requests on Windows as well.
+            'ThreadingHTTPServer.request_queue_size = 128\n' +
             'class Handler(SimpleHTTPRequestHandler):\n' +
             '    def end_headers(self):\n' +
             '        self.send_header("Cache-Control", "public, max-age=600")\n' +

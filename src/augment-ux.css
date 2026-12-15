@@ -46,6 +46,38 @@
 #ownedAugments strong {
     color: var(--gold);
 }
+#gameScreen .offer.synergy-up .element-badge {
+    color: #11291d;
+    background: var(--element-color);
+}
+#gameScreen .offer .next-tier {
+    position: absolute;
+    top: 17px;
+    left: 2px;
+    color: #a1f7cd;
+    background: #13332d;
+    border-radius: 3px;
+    padding: 0 1px;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 11px;
+    pointer-events: none;
+}
+#gameScreen .merge-msg.show {
+    display: flex;
+    justify-content: space-evenly;
+    gap: 3px;
+    flex-wrap: wrap;
+}
+#gameScreen .merge-choice {
+    white-space: nowrap;
+}
+#gameScreen .merge-choice .keep {
+    color: #a1f7cd;
+}
+#gameScreen .merge-choice .loss {
+    color: #ffb8a3;
+}
 #gameScreen .offer.augmented {
     border-color: var(--green);
     box-shadow: inset 0 0 0 1px #68dfac8c;
@@ -106,6 +138,17 @@
     }
 }
 @media (max-width: 350px), (orientation: landscape) and (max-height: 540px) {
+    #gameScreen .offer.synergy-up .element-badge {
+        top: 1px;
+        left: 1px;
+        padding: 1px;
+    }
+    #gameScreen .offer .next-tier {
+        top: 13px;
+        left: 0;
+        font-size: 9px;
+        line-height: 10px;
+    }
     #gameScreen .offer .owned {
         top: 0;
         right: 0;

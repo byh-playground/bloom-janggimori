@@ -146,21 +146,21 @@ function validChargeDuration(type, durationMs) {
     );
 }
 const BASE_REROLL_COST = 2;
-function bonus(u, effect) {
+function bonus(u, effect, counts = S.roundSynergies[u.s]) {
     if (u.raidFor != null) return 0;
-    return unitBonus(S.augments[u.s], S.roundSynergies[u.s], u.element, effect);
+    return unitBonus(S.augments[u.s], counts, u.element, effect);
 }
-function actionCooldownMs(u) {
+function actionCooldownMs(u, counts) {
     if (typeof u === 'string') return TYPES[u].cooldownMs;
     return Math.max(
         MIN_ACTION_COOLDOWN_MS,
-        Math.round((TYPES[u.t].cooldownMs * 100) / (100 + bonus(u, 'hastePct'))),
+        Math.round((TYPES[u.t].cooldownMs * 100) / (100 + bonus(u, 'hastePct', counts))),
     );
 }
 // One charge per actor per combat tick. Prediction and commitment read the
 // same roll without consuming the shop, ability or AI random streams.
-export function nextChargeMs(u) {
-    const baseMs = actionCooldownMs(u);
+export function nextChargeMs(u, counts) {
+    const baseMs = actionCooldownMs(u, counts);
     const spreadMs = cooldownSpreadMs(baseMs);
     const lowMs = Math.max(MIN_ACTION_COOLDOWN_MS, baseMs - spreadMs);
     const highMs = baseMs + spreadMs;

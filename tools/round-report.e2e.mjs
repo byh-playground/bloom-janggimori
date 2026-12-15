@@ -40,10 +40,12 @@ export async function verifyRoundReport(page) {
     await page
         .locator('#augmentChoices [data-augment="judgment"] .augment-stock[data-state="empty"]')
         .waitFor();
+    assert.match(await page.locator('#augmentRecap').innerText(), /MVP 상 2성 · 피해 100/);
     await page.locator('#augmentRecap').click();
     await page.locator('#roundReport').waitFor({ state: 'visible' });
     assert.match(await page.locator('#reportTotal').textContent(), /100/);
     assert.equal(await page.locator('.report-row').count(), 3);
+    assert.match(await page.locator('.report-row[open] .report-info').innerText(), /대지 강타 1회/);
     assert.match(await page.locator('.report-row').first().textContent(), /MVP/);
     await page.locator('[data-metric="procs"]').click();
     await page.locator('.report-row summary').first().click();
