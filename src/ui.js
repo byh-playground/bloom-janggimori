@@ -49,7 +49,7 @@ import {
     say,
     aiShop,
     formatCooldown,
-    unitAugment,
+    unitAugments,
     COOLDOWN_VARIATION_PCT,
     actionCooldownMs,
     chooseAugment,
@@ -475,13 +475,16 @@ function renderUI() {
     const u = picked || king(localSide);
     if (u) {
         const gauge = actionDisplay(u);
-        const trait = unitAugment(u);
-        const tier = trait?.tiers[u.star];
-        const abilityText = trait
-            ? trait.name +
-              ' · ' +
-              (tier ? trait.condition + ' · ' + trait.describe(tier) : '2성부터 활성화')
-            : '';
+        const abilityText = unitAugments(u)
+            .map((trait) => {
+                const tier = trait.tiers[u.star];
+                return (
+                    trait.name +
+                    ' · ' +
+                    (tier ? trait.condition + ' · ' + trait.describe(tier) : '2성부터 활성화')
+                );
+            })
+            .join('<br>');
         let type = TYPES[u.t],
             canSell =
                 shop && !mergePending && u.s === localSide && u.t !== 'k' && u.raidFor == null;

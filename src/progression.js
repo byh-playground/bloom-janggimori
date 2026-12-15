@@ -29,6 +29,7 @@ export const ELEMENTS = Object.freeze({
 });
 export const ELEMENT_IDS = Object.freeze(Object.keys(ELEMENTS));
 export const AUGMENT_ROUNDS = Object.freeze([1, 5, 9]);
+const RAM = Object.freeze({ direction: 'forward', push: 8, lift: 5 });
 export const AUGMENTS = Object.freeze({
     recruits: { name: '신병 엄호', effects: { spawnShieldPct: 25 } },
     fusion: { name: '합성 보급', effects: { mergeReroll: 1 } },
@@ -82,6 +83,16 @@ export const AUGMENTS = Object.freeze({
             3: { killReset: true, followCritPct: 100, critMultiplier: 2 },
         },
         describe: (a) => '치명타 확률 ' + a.followCritPct + '% (' + a.critMultiplier + '배 피해)',
+    },
+    locomotive: {
+        unit: 'r',
+        name: '폭주 기관차',
+        condition: '공격으로 적을 밀고 그 칸을 차지',
+        tiers: { 2: { locomotive: RAM }, 3: { locomotive: RAM, chainPct: 50 } },
+        describe: (a) =>
+            a.chainPct
+                ? '충돌한 추가 적마다 공격력 ' + a.chainPct + '% 피해 1회'
+                : '보스도 밀어내고 띄우기',
     },
 });
 export const STAR_MULTIPLIERS = Object.freeze({ hp: 2.5, atk: 2 });

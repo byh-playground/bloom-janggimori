@@ -250,6 +250,37 @@ function drawRaidMotion(world, u, pos, timeMs) {
         shape(world, 'dust', p.x - Math.cos(angle) * 18, p.y + 3, 45, 21, angle, pulse * 0.35);
     }
 }
+// Keep the twin wheel wakes on the board, including for token skins.
+function drawLocomotive(world, a, p, phase, angle) {
+    const dx = Math.cos(angle),
+        dy = Math.sin(angle);
+    const start = proj(a.fromX, a.fromY);
+    const rushing = a.kind === 'attack';
+    const distance = Math.hypot(p.x - start.x, p.y - start.y);
+    const length = Math.min(108, distance);
+    const heat = rushing ? 1 : phase;
+    for (const side of [-1, 1]) {
+        const x = p.x - side * dy * 13,
+            y = p.y + side * dx * 10;
+        const drift = rushing ? 15 + length * 0.6 : 12 + 29 * phase;
+        shape(
+            world,
+            'smoke',
+            x - dx * drift,
+            y - dy * drift - heat * 4,
+            27 + heat * 25,
+            16 + heat * 15,
+            angle,
+            heat * 0.72,
+        );
+        fx(world, 'spark', 'flame', x - dx * 21, y - dy * 21, 28, 9, angle, heat, heat);
+        if (!rushing) continue;
+        const midX = x - (dx * length) / 2,
+            midY = y - (dy * length) / 2;
+        fx(world, 'spark', 'flame', midX, midY, length, 18, angle, 0.72, 0.9);
+        fx(world, 'spark', 'gold', midX, midY, length, 7, angle, 0.9, 1.4);
+    }
+}
 export function drawAttackMotion(world, u, pos, timeMs) {
     const a = u.act;
     if (!a) return;
@@ -262,6 +293,10 @@ export function drawAttackMotion(world, u, pos, timeMs) {
     const p = proj(pos.x, pos.y),
         angle = poseAngle(a),
         swing = Math.sin(phase * Math.PI);
+    if (a.locomotive && (a.kind === 'windup' || a.kind === 'attack')) {
+        drawLocomotive(world, a, p, phase, angle);
+        return;
+    }
     const attacking = a.kind === 'attack' || a.kind.startsWith('counter');
     const move = a.kind === 'move' || a.kind === 'return';
     if (attacking) {
@@ -689,9 +724,11 @@ export function drawImpactEffects(world, events, timeMs, layer) {
         if (st.kind === 'burst') {
             fx(world, 'flare', color, cx, cy, 24 * power, 22 * power, 0, 0.62 * flash, 2.1 * flash);
         }
+        // Use the actual incoming vector. Each secondary contact has its own origin.
+        const crash = (e.locomotive || e.chain) && (p.x !== from.x || p.y !== from.y);
         const f = sat(age / 460);
         for (let i = 0; i < st.sparks; i++) {
-            const a = random(seed, i) * Math.PI * 2,
+            const a = crash ? angle + (random(seed, i) - 0.5) * 2.4 : random(seed, i) * Math.PI * 2,
                 speed = 20 + random(seed, i + 32) * 34;
             const dist = 17 + (1 - (1 - f) ** 2) * speed * power;
             const xx = cx + Math.cos(a) * dist,
@@ -699,10 +736,10 @@ export function drawImpactEffects(world, events, timeMs, layer) {
             fx(
                 world,
                 'spark',
-                color,
+                crash && i % 2 ? 'flame' : color,
                 xx,
                 yy,
-                (9 + random(seed, i + 64) * 13) * (1 - f * 0.7),
+                (crash ? 2 : 1) * (9 + random(seed, i + 64) * 13) * (1 - f * 0.7),
                 3.0 * (1 - f * 0.5),
                 a,
                 0.86 * (1 - f),

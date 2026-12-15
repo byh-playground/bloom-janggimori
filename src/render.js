@@ -125,6 +125,15 @@ function visual(u, t) {
     }
     const bossMotion = isBoss(u) ? bossVisualMotion(u, a, p) : null;
     if (bossMotion) return bossMotion;
+    if (a.locomotive && a.kind === 'attack') {
+        // Roll into contact at speed, on the same deadline as the damage.
+        const travel = p * (0.25 + 0.75 * p);
+        return {
+            x: a.fromX + (a.toX - a.fromX) * travel,
+            y: a.fromY + (a.toY - a.fromY) * travel,
+            z: 0,
+        };
+    }
     let v =
         a.kind === 'counter'
             ? Math.sin(p * Math.PI)
@@ -259,6 +268,11 @@ function artPose(u, time, wall) {
             lean = -0.3 * clamp(dx, -1, 1) * face * swing - 0.12 * Math.sin(phase * Math.PI * 2);
             stretch = 1 - 0.06 * swing;
             squash = 1 + 0.08 * swing;
+        } else if (a.locomotive && (kind === 'windup' || kind === 'attack')) {
+            const brace = kind === 'windup' ? phase : 1 - phase;
+            lean = 0.07 * brace;
+            stretch = 1 + 0.07 * brace;
+            squash = 1 - 0.15 * brace;
         } else if (kind === 'windup' && !isBoss(u)) {
             lean = -0.12 * phase;
             stretch = 1 + 0.08 * phase;
@@ -375,7 +389,10 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
                   ? -0.48 * swing
                   : Math.sin(wall * 0.003 + u.id) * 0.07;
         }
-        if (tag.startsWith('wheel')) rot += (pos.x * 2.1 + pos.y * 2.0) * pose.face;
+        if (tag.startsWith('wheel')) {
+            rot += (pos.x * 2.1 + pos.y * 2.0) * pose.face;
+            if (u.act?.locomotive && pose.kind === 'windup') rot += 2 * Math.PI * pose.phase ** 2;
+        }
         if (tag === 'barrel') {
             const recoil =
                 pose.kind === 'return' || pose.kind === 'settle'
