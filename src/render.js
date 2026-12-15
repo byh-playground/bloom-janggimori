@@ -1,7 +1,7 @@
 import { crestSpread } from './rank-feedback.js';
 import { finishFocus } from './finish-focus.js';
 import { drawSynergyPulse } from './synergy-feedback.js';
-import { actionDisplay, actionPhase, secondsLeft } from './action-display.js';
+import { actionDisplay, actionEnded, actionPhase, secondsLeft } from './action-display.js';
 import { sampleFlight } from './impact.js';
 import {
     drawAttackMotion,
@@ -58,7 +58,11 @@ import {
     H,
     localSide,
     STEP_MS,
-    nextChargeMs,
+    openingCharge,
+    ATTACK_COST,
+    MOVE_COST,
+    moveReadyAtMs,
+    gaugePct,
     TYPES,
     clamp,
     unitStat,
@@ -635,6 +639,23 @@ function drawHealth(u, x, y, width, height, radius, color) {
     const life = width * clamp(u.hp / unitStat(u, 'hp'), 0, 1);
     rr(x, y, critical ? Math.max(2, life) : life, height, radius, color);
 }
+const threshold = ATTACK_COST / MOVE_COST;
+function drawGauge(u, time, x, y, width, height, action) {
+    rr(x, y, width, height, 1, '#465354');
+    if (actionEnded(u)) return;
+    if (action?.cast) {
+        if (action.progress > 0) rr(x, y, width * action.progress, height, 1, action.color);
+        return;
+    }
+    const pct = gaugePct(u, time);
+    const main = Math.min(pct, ATTACK_COST) / MOVE_COST;
+    if (main > 0) rr(x, y, width * main, height, 1, pct >= ATTACK_COST ? '#65e6ae' : '#f5b24d');
+    const split = x + width * threshold;
+    if (pct > ATTACK_COST)
+        rr(split, y, (width * (pct - ATTACK_COST)) / MOVE_COST, height, 1, '#73bdff');
+    rr(split - 1, y, 2, height, 0, '#132326');
+}
+
 function drawCuteStatus(u, pos, time) {
     const p = proj(pos.x, pos.y),
         sc = unitViewScale(pos.y),
@@ -643,13 +664,12 @@ function drawCuteStatus(u, pos, time) {
         chargeHeight = (isBoss(u) ? 4 : 2.6) * sc,
         sx = p.x - bw / 2,
         sy = p.y + 1.5 * sc - pos.z;
-    const v = actionDisplay(u, time);
+    const v = isBoss(u) ? actionDisplay(u, time) : null;
     drawElement(u, sx - 8 * sc, sy + 3 * sc, sc);
     rr(sx - 1.5, sy - 1.5, bw + 3, bh + chargeHeight + 5, 2.5, '#182424');
     drawHealth(u, sx, sy, bw, bh, 1.5, viewTeam(u.s) ? '#ff7867' : '#4ae5a4');
-    rr(sx, sy + bh + 2, bw, chargeHeight, 1, '#465354');
-    if (v.progress > 0) rr(sx, sy + bh + 2, bw * v.progress, chargeHeight, 1, v.color);
-    if (isBoss(u) && v.cast)
+    drawGauge(u, time, sx, sy + bh + 2, bw, chargeHeight, v);
+    if (v?.cast)
         drawLabel('타격 ' + secondsLeft(v.remainingMs), p.x, sy - 13 * sc, 15 * sc, '#fff0ce', {
             weight: 900,
             stroke: '#561c16',
@@ -660,16 +680,20 @@ function drawCuteStatus(u, pos, time) {
 
 // Only our own opening roll is knowable. Keep surviving gauges and never sample
 // a private opponent lineup. The copy lives only on the public forecast board.
-function forecastActor(u, board) {
-    if (u.s === localSide && (S.round === 1 || u.deployedRound === S.round)) {
+export function forecastActor(u, board) {
+    if (S.phase !== 'shop') return u;
+    if (
+        u.raidFor === localSide ||
+        (u.s === localSide && (S.round === 1 || u.deployedRound === S.round))
+    ) {
         const counts = countSynergies(board.filter(Boolean), u.s);
-        const durationMs = nextChargeMs(u, counts);
-        return { ...u, readyAtMs: S.timeMs + durationMs, chargeDurationMs: durationMs };
+        return { ...u, ...openingCharge(u, counts, board) };
     }
     return u;
 }
-function forecastDelay(u) {
-    return Math.max(0, boundaryMs(u.readyAtMs) - S.timeMs);
+function forecastDelay(u, moving = false) {
+    const deadline = moving ? moveReadyAtMs(u) : u.readyAtMs;
+    return boundaryMs(Math.max(0, deadline - S.timeMs));
 }
 function readinessText(delayMs) {
     return delayMs ? secondsLeft(delayMs) + ' 후' : '즉시';
@@ -705,11 +729,12 @@ export function deploymentOptions(u, b) {
     return deploymentField(u, b)?.options;
 }
 function deploymentField(u, b) {
-    if (S.phase !== 'shop' || S.ready[localSide]) return null;
+    if (S.phase !== 'shop') return null;
     const placing = u && u.x === null && u.s === localSide;
-    if (!mergePending && !placing && S.raid) return null;
     const sig = JSON.stringify([
         localSide,
+        S.matchSeed,
+        S.ready[localSide],
         S.round,
         S.timeMs,
         S.augments,
@@ -717,11 +742,26 @@ function deploymentField(u, b) {
         u?.id,
         b
             .filter(Boolean)
-            .map((v) => [v.id, v.t, v.s, v.star, v.element, v.x, v.y, v.hp, v.readyAtMs, v.prev]),
+            .map((v) => [
+                v.id,
+                v.t,
+                v.s,
+                v.star,
+                v.element,
+                v.x,
+                v.y,
+                v.hp,
+                v.readyAtMs,
+                v.chargeDurationMs,
+                v.deployedRound,
+                v.prev,
+            ]),
     ]);
     if (fieldCache?.sig === sig) return fieldCache;
-    const defense = kingDefense(b);
-    if (!mergePending && !placing) return (fieldCache = { sig, defense, options: null });
+    const projected = b.map((actor) => actor && forecastActor(actor, b));
+    const defense = S.ready[localSide] ? null : kingDefense(b);
+    if (S.ready[localSide] || (!mergePending && !placing))
+        return (fieldCache = { sig, projected, defense, options: null });
     const options = [];
     function add(candidate, board) {
         const k = key(candidate.x, candidate.y);
@@ -731,7 +771,7 @@ function deploymentField(u, b) {
         const plan = decide(candidate, board, S.timeMs + STEP_MS, STEP_MS);
         // Charging units still have a prospective target on the public board.
         const action = plan.q
-            ? readinessText(forecastDelay(candidate)) + (plan.q.v ? ' 공격' : ' 이동')
+            ? readinessText(forecastDelay(candidate, !plan.q.v)) + (plan.q.v ? ' 공격' : ' 이동')
             : plan.protecting
               ? '보호'
               : '대기';
@@ -753,7 +793,7 @@ function deploymentField(u, b) {
             }
         }
     }
-    fieldCache = { sig, options, defense };
+    fieldCache = { sig, projected, options, defense };
     return fieldCache;
 }
 function drawThreats({ general, threats }) {
@@ -826,11 +866,10 @@ function drawForecast({ candidate, plan }) {
     world.arrow(end.x, end.y, dx, dy, color);
 }
 function drawForecastKey(candidate) {
-    const delayMs = forecastDelay(candidate);
     const parts = [
-        ['첫 행동 ' + readinessText(delayMs), '#ffffff', 190],
-        [delayMs ? '┄ 공격 예상' : '● 즉시 공격', '#78efb2', 135],
-        ['▶ 이동', '#ffda73'],
+        ['공개 기물 기준', '#ffffff', 150],
+        ['공격 ' + readinessText(forecastDelay(candidate)), '#78efb2', 150],
+        ['이동 ' + readinessText(forecastDelay(candidate, true)), '#ffda73', 150],
         ['▪ 대기', '#ffffff'],
         ['┄ 보호', '#90d4ff'],
     ];
@@ -862,6 +901,7 @@ function previewFor(u, spot = null) {
     if (ghost && (!spot || !canPlace(u, spot.x, spot.y, b))) return null;
     const sig = JSON.stringify([
         S.round,
+        S.matchSeed,
         S.timeMs,
         u.id,
         ghost ? spot : null,
@@ -878,6 +918,7 @@ function previewFor(u, spot = null) {
                 v.y,
                 v.hp,
                 v.readyAtMs,
+                v.chargeDurationMs,
                 v.deployedRound,
             ]),
     ]);
@@ -887,12 +928,13 @@ function previewFor(u, spot = null) {
         b[key(u.x, u.y)] = u;
     }
     {
-        u = forecastActor(u, b);
-        b[key(u.x, u.y)] = u;
-        const delayMs = forecastDelay(u);
+        // A candidate affects its allies' opening rolls as well as its own.
+        for (let i = 0; i < b.length; i++) if (b[i]) b[i] = forecastActor(b[i], b);
+        u = b[key(u.x, u.y)];
         const now = S.timeMs + STEP_MS,
             plans = planActions(b, now, STEP_MS, S.tick + 1, u.id),
             p = plans.get(u.id);
+        const delayMs = forecastDelay(u, !!p.q && !p.q.v);
         const hypothetical = { t: 'p', s: 1 - u.s, x: null, y: null, hp: 1, star: 1, dead: false };
         const cover = guardsAt(hypothetical, u.x, u.y, b, now).map((v) => ({ x: v.x, y: v.y }));
         const risk = p.q?.v
@@ -1285,8 +1327,9 @@ function drawBoard() {
                 bottom: baseY + (skinMode === 'cute' ? 12 : 24) * sc,
             });
         }
-        if (skinMode === 'cute' || isBoss(u)) drawCuteStatus(u, anchor, time);
-        else drawClassicStatus(u, anchor, time);
+        const shown = field ? field.projected[key(u.x, u.y)] : u;
+        if (skinMode === 'cute' || isBoss(u)) drawCuteStatus(shown, anchor, time);
+        else drawClassicStatus(shown, anchor, time);
     }
     if (defense) drawDefenseBadges(defense, preview ? null : options);
     if (preview) {
@@ -1304,9 +1347,11 @@ function drawBoard() {
         } else {
             if (defense) {
                 drawForecastLabel(
-                    '첫 행동 ' +
+                    '공격 ' +
                         readinessText(forecastDelay(options[0].candidate)) +
-                        ' · 장군 위협 · 갈색 차단 · 파랑 보호 가능',
+                        ' · 이동 ' +
+                        readinessText(forecastDelay(options[0].candidate, true)) +
+                        ' · 갈색 차단 · 파랑 보호',
                 );
             } else drawForecastKey(options[0].candidate);
         }
@@ -1373,10 +1418,7 @@ function drawClassicStatus(u, pos, time) {
         sx = p.x - dw / 2;
     if (u.star > 1) drawRank(u, p.x, sy, sc);
     rr(sx - 1.9 * sc, sy - 1.5 * sc, dw + 3.8 * sc, dh + 3 * sc, 2.4 * sc, '#152226');
-    rr(sx, sy, dw, dh, 1.3 * sc, '#465354');
-    if (v.progress > 0) rr(sx, sy, dw * v.progress, dh, 1.3 * sc, v.color);
-    if (v.available)
-        rr(sx + dw - 2.5 * sc, sy + 1.2 * sc, 1.4 * sc, dh - 2.4 * sc, 0.7 * sc, '#f9f8e9');
+    drawGauge(u, time, sx, sy, dw, dh);
     if (u.act) rr(sx - 0.5, sy - 0.5, dw + 1, dh + 1, 1.6 * sc, null, v.color);
 }
 

@@ -135,14 +135,17 @@ try {
             u.deployedRound = s.round;
             s.units = [u];
             g.startBattle();
-            assert.equal(c.cdState(u).progress, 0);
+            const openingPct = g.gaugePct(u);
+            assert.ok(openingPct >= 0 && openingPct <= 100);
+            const deadline = u.readyAtMs;
             const rolledMs = u.chargeDurationMs;
             while (!c.cdState(u).ready && !u.act && s.phase === 'battle' && s.timeMs < 3000)
                 c.step();
             first[t] = {
                 base: g.actionCooldownMs(u),
                 rolledMs,
-                expected: g.TIME.tickToMs(g.TIME.ceilTicks(rolledMs)),
+                openingPct,
+                expected: g.TIME.tickToMs(g.TIME.ceilTicks(deadline)),
                 observed: u.act?.startMs ?? s.timeMs,
             };
         }
@@ -165,7 +168,7 @@ try {
         return { rate, first, hitMs, firstActionMs };
     }
     function online(v) {
-        const { g, c, matchAdapter, encodeCommand, matchStateHash } = v;
+        const { g, matchAdapter, encodeCommand, matchStateHash } = v;
         const run = (side) => {
             g.setLocalSide(side);
             g.reset(123, { online: true });
@@ -201,7 +204,9 @@ try {
                 deployTicks++;
             }
             assert.equal(g.S.timeMs, 0);
-            assert.ok(g.allBoard().every((u) => c.cdState(u).progress === 0));
+            const opening = g.allBoard().map((u) => g.gaugePct(u));
+            assert.ok(opening.every((pct) => pct >= 0 && pct <= 100));
+            assert.ok(opening.some((pct) => pct > 0));
             let steps = 0;
             while (g.S.phase === 'battle') {
                 tick();

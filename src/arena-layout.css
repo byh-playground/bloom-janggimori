@@ -228,6 +228,20 @@ body:not(.showcase-mode) #gameScreen .side {
 }
 #gameScreen .arena-context .cd-track {
     height: 3px;
+    position: relative;
+}
+#gameScreen .cd-chip:not(.casting) .cd-track::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 var(--attack-edge);
+    width: 2px;
+    background: #081614;
+}
+#gameScreen .cd-chip:not(.casting) .cd-fill {
+    background: linear-gradient(to right, #65e6ae var(--attack-fill), #73bdff var(--attack-fill));
+}
+#gameScreen .cd-chip.charging:not(.casting) .cd-fill {
+    background: #f5b24d;
 }
 #gameScreen .arena-context .boardhint {
     padding: 0 2px;

@@ -87,7 +87,7 @@
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.22.0</span></strong>
+                        <strong>장기모리 <span id="version">v0.23.0</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
                         <button class="small" id="reportMenu" hidden>이전 전투 기록</button>
                         <button class="small" id="helpBtn">기물·규칙</button>
@@ -159,14 +159,14 @@
                                 class="cd-hud"
                                 id="cdHud"
                                 data-active="false"
-                                aria-label="공용 행동 게이지"
+                                aria-label="행동 게이지"
                             >
                                 <span class="cd-unit" id="cdUnit">행동</span>
                                 <div class="cd-chip" id="hud-action">
                                     <div class="cd-label">
                                         <b id="hud-action-label">한 수</b
                                         ><span class="cd-value" id="hud-action-value"
-                                            >가득 차면 행동 가능</span
+                                            >충전량 표시</span
                                         >
                                     </div>
                                     <div class="cd-track">
@@ -317,9 +317,7 @@
         <dialog class="help" id="help" aria-labelledby="helpTitle">
             <div class="guide-content">
                 <h2 id="helpTitle">기물 이동 한눈에 보기</h2>
-                <p class="guide-intro">
-                    첫 라운드는 모두 0%부터 충전. 다음부터는 신규 기물만 0%에서 시작해요.
-                </p>
+                <p class="guide-intro" id="gaugeGuide"></p>
                 <div class="guide-legend">
                     <span><i class="legend-origin"></i> 내 기물</span>
                     <span><i class="legend-destination"></i> 이동 가능</span>

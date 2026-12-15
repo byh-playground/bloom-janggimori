@@ -134,6 +134,8 @@ const TYPES = {
         movement: palaceMovement,
     },
 };
+export const ATTACK_COST = 100;
+export const MOVE_COST = 135;
 const MIN_ACTION_COOLDOWN_MS = 500;
 export const COOLDOWN_VARIATION_PCT = 10;
 const COOLDOWN_SEED = 0x434f4f4c; // "COOL" separates this stream from other match events.
@@ -176,9 +178,70 @@ const formatCooldown = (u) =>
     ).toFixed(1) + '초';
 const initialReadyAtMs = (u) =>
     S.timeMs + (typeof u === 'string' ? actionCooldownMs(u) : TYPES[u.t].cooldownMs);
+// readyAtMs is the attack threshold. A past deadline represents banked charge.
+// Keep integer millisecond deadlines in the snapshot, including odd-duration rolls.
+const chargeMs = (durationMs, percent) => Math.round((durationMs * percent) / ATTACK_COST);
+const extraChargeMs = (durationMs) => chargeMs(durationMs, MOVE_COST - ATTACK_COST);
+export const moveReadyAtMs = (u) => u.readyAtMs + extraChargeMs(u.chargeDurationMs);
+export function gaugePct(u, now = S.timeMs) {
+    if (u.x === null) return 0;
+    if (now >= moveReadyAtMs(u)) return MOVE_COST;
+    return clamp(
+        ATTACK_COST + ((now - u.readyAtMs) * ATTACK_COST) / u.chargeDurationMs,
+        0,
+        MOVE_COST,
+    );
+}
+function chargeFrom(durationMs, percent) {
+    return {
+        chargeDurationMs: durationMs,
+        readyAtMs: S.timeMs + durationMs - chargeMs(durationMs, percent),
+    };
+}
 export function chargeAction(u, base = false) {
-    u.chargeDurationMs = base ? TYPES[u.t].cooldownMs : nextChargeMs(u);
-    u.readyAtMs = S.timeMs + u.chargeDurationMs;
+    Object.assign(u, chargeFrom(base ? TYPES[u.t].cooldownMs : nextChargeMs(u), 0));
+}
+function afterSpend(u, kind) {
+    const cost = kind === 'move' ? MOVE_COST : ATTACK_COST;
+    return chargeFrom(nextChargeMs(u), Math.max(0, gaugePct(u) - cost));
+}
+export function spendCharge(u, kind) {
+    Object.assign(u, afterSpend(u, kind));
+}
+export function afterSpendMoveReadyAtMs(u, kind = 'attack') {
+    return moveReadyAtMs(afterSpend(u, kind));
+}
+
+// Split the inclusive 0..100 range among this side's new entrants. Random
+// ranking is stable across board iteration order, previews and rollback.
+// Bosses roll separately, and neither roll consumes the combat or shop stream.
+const OPENER_SEED = 0x4f50454e;
+export function openingCharge(u, counts, board) {
+    const seed = statelessRandom(S.matchSeed ^ OPENER_SEED, S.round);
+    const rank = statelessRandom(seed, u.id);
+    let index = 0;
+    let count = 1;
+    if (u.raidFor == null) {
+        for (const other of board) {
+            if (
+                !other ||
+                other.id === u.id ||
+                other.s !== u.s ||
+                other.raidFor != null ||
+                other.summoned ||
+                !onBoard(other) ||
+                (S.round !== 1 && other.deployedRound !== S.round)
+            )
+                continue;
+            count++;
+            const otherRank = statelessRandom(seed, other.id);
+            if (otherRank < rank || (otherRank === rank && other.id < u.id)) index++;
+        }
+    }
+    const edge = (i) => Math.floor(((ATTACK_COST + 1) * i) / count);
+    const low = edge(index);
+    const percent = low + (statelessRandom(rank, S.round) % (edge(index + 1) - low));
+    return chargeFrom(nextChargeMs(u, counts), percent);
 }
 export function attackDamage(u, target, counter = false, multiplier = 1) {
     const attack = bonus(u, 'attackPct') + (counter ? bonus(u, 'counterPct') : 0);
@@ -209,12 +272,12 @@ export function regenerate(u) {
     healHp(u, Math.floor(amount / 100000));
 }
 export function resetCharge(u) {
-    u.readyAtMs = S.timeMs;
+    u.readyAtMs = S.timeMs - extraChargeMs(u.chargeDurationMs);
 }
 export function addCharge(u, percent) {
     u.readyAtMs = Math.max(
-        S.timeMs,
-        u.readyAtMs - Math.round((u.chargeDurationMs * percent) / 100),
+        S.timeMs - extraChargeMs(u.chargeDurationMs),
+        u.readyAtMs - chargeMs(u.chargeDurationMs, percent),
     );
 }
 export function chance(percent) {
@@ -311,10 +374,12 @@ function prepareAugments() {
 }
 function freezeRoundSynergies() {
     S.roundSynergies = [synergyCounts(0), synergyCounts(1)];
-    for (const u of allBoard()) {
-        if (u.raidFor != null) continue;
+    const board = allBoard();
+    for (const u of board) {
         const newcomer = u.deployedRound === S.round;
-        if (S.round === 1 || newcomer) chargeAction(u);
+        if (u.raidFor != null || S.round === 1 || newcomer)
+            Object.assign(u, openingCharge(u, S.roundSynergies[u.s], board));
+        if (u.raidFor != null) continue;
         u.shield =
             newcomer && u.star === 1
                 ? Math.round((unitStat(u, 'hp') * hasAugment(u.s, 'spawnShieldPct')) / 100)
@@ -545,6 +610,10 @@ function addLegal(out, u, b, x, y) {
     let v = at(b, x, y);
     if (!v || v.s !== u.s) out.push({ x, y, v });
 }
+// Reservations prevent another arrival without changing attack occupancy.
+export function moveReserved(board, x, y) {
+    return board.some((v) => v?.act?.kind === 'move' && v.act.toX === x && v.act.toY === y);
+}
 // Reinforcements are combatants only. Reserve each point immediately so two
 // deaths in a single tick cannot place their children on the same square.
 export function summonPawns(v) {
@@ -566,7 +635,12 @@ export function summonPawns(v) {
     ]) {
         const x = v.x + sign * dx,
             y = v.y + sign * dy;
-        if (!inside(x, y) || at(board, x, y) || (bossAction?.toX === x && bossAction.toY === y))
+        if (
+            !inside(x, y) ||
+            at(board, x, y) ||
+            moveReserved(board, x, y) ||
+            (bossAction?.toX === x && bossAction.toY === y)
+        )
             continue;
         const pawn = unit('p', v.s, v.star - 1, x, y, v.element);
         pawn.summoned = true;
@@ -1188,13 +1262,11 @@ function beginRaid() {
                 id: u.id,
                 x: u.x,
                 y: u.y,
-                remainingMs: Math.max(0, u.readyAtMs - S.timeMs),
+                remainingMs: Math.max(-extraChargeMs(u.chargeDurationMs), u.readyAtMs - S.timeMs),
                 chargeDurationMs: u.chargeDurationMs,
                 prev: u.prev,
                 artFace: u.artFace ?? 0,
             }));
-        const boss = bossFor(side);
-        if (boss) chargeAction(boss);
     }
 }
 // Credit each newly crossed HP milestone immediately, once per arena.
@@ -1309,7 +1381,7 @@ export function applyShopCommand(side, command) {
         const applied = !!u && u.s === side && place(u, x, y);
         if (applied && side === localSide) {
             select(id);
-            say(`${TYPES[u.t].name} 배치 완료 · 게이지가 찰 때까지 행동 불가`);
+            say(`${TYPES[u.t].name} 배치 완료 · 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`);
         }
         return applied;
     }
@@ -1669,9 +1741,30 @@ export function validMatchState(snapshot) {
             return false;
         byId.set(u.id, u);
         if (onBoard(u)) {
-            const cell = key(u.x, u.y) + (state.raid ? (u.raidFor ?? u.s) * W * H : 0);
+            const arenaOffset = state.raid ? (u.raidFor ?? u.s) * W * H : 0;
+            const cell = key(u.x, u.y) + arenaOffset;
             if (cells.has(cell)) return false;
             cells.add(cell);
+            if (u.act?.kind === 'move') {
+                const a = u.act;
+                const dest = key(a.toX, a.toY) + arenaOffset;
+                if (
+                    state.phase !== 'battle' ||
+                    a.fromX !== u.x ||
+                    a.fromY !== u.y ||
+                    !Number.isInteger(a.toX) ||
+                    !Number.isInteger(a.toY) ||
+                    !inside(a.toX, a.toY) ||
+                    (TYPES[u.t].palaceBound && !palace(a.toX, a.toY, u.s)) ||
+                    !Number.isFinite(a.startMs) ||
+                    !Number.isFinite(a.endMs) ||
+                    a.startMs > TIME.tickToMs(state.tick) ||
+                    a.endMs <= TIME.tickToMs(state.tick) ||
+                    cells.has(dest)
+                )
+                    return false;
+                cells.add(dest);
+            }
         }
     }
     if (
@@ -1718,9 +1811,10 @@ export function validMatchState(snapshot) {
                         (v) =>
                             byId.has(v.id) &&
                             inside(v.x, v.y) &&
-                            Number.isFinite(v.remainingMs) &&
-                            v.remainingMs >= 0 &&
-                            validChargeDuration(byId.get(v.id).t, v.chargeDurationMs),
+                            validChargeDuration(byId.get(v.id).t, v.chargeDurationMs) &&
+                            Number.isSafeInteger(v.remainingMs) &&
+                            v.remainingMs >= -extraChargeMs(v.chargeDurationMs) &&
+                            v.remainingMs <= v.chargeDurationMs,
                     ),
             )
         )

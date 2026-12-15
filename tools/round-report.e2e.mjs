@@ -83,6 +83,34 @@ export async function verifyRoundReport(page) {
         3,
     );
 
+    // The rook's 300ms includes its lunge. Moving at 100ms clears the cell
+    // before contact; starting at 200ms ties and takes damage before arrival.
+    const races = await page.evaluate(async () => {
+        const g = window.__game;
+        const model = await import('/src/game.js');
+        return [100, 200, 300].map((departure) => {
+            g.reset(11, false, 4);
+            const rook = g.unit('r', 0, 1, 2, 4, 'fire');
+            const pawn = g.unit('p', 1, 1, 2, 6, 'wood');
+            g.state.units = [g.king(0), g.king(1), rook, pawn];
+            g.startBattle();
+            rook.readyAtMs = 100;
+            pawn.readyAtMs = departure - (model.moveReadyAtMs(pawn) - pawn.readyAtMs);
+            while (g.state.timeMs < departure) g.step();
+            const origin = pawn.x;
+            const reserved = model.moveReserved(g.occ(), 3, 6);
+            while (g.state.timeMs < 400) g.step();
+            const contact = [pawn.x, pawn.hp];
+            g.step();
+            return [origin, reserved, ...contact, pawn.x, pawn.hp];
+        });
+    });
+    assert.deepEqual(races, [
+        [2, true, 3, 100, 3, 100],
+        [2, true, 3, 60, 3, 60],
+        [2, true, 2, 60, 3, 60],
+    ]);
+
     // The firing screen can change while charging. Report the one actually crossed.
     const shot = await page.evaluate(() => {
         const g = window.__game;

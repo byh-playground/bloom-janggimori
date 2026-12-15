@@ -9,8 +9,12 @@ import {
     roundDurationMs,
     abilityFor,
     actionCooldownMs,
-    nextChargeMs,
-    chargeAction,
+    MOVE_COST,
+    gaugePct,
+    moveReadyAtMs,
+    afterSpendMoveReadyAtMs,
+    spendCharge,
+    moveReserved,
     attackDamage,
     healPercent,
     regenerate,
@@ -77,9 +81,11 @@ const actionLabel = (k) =>
         windup: '공격 준비',
     })[k] || '대기';
 const canStart = (u, now = S.timeMs) => onBoard(u) && idle(u) && ready(u, now);
+const canMove = (u, now = S.timeMs) => canStart(u, now) && moveReadyAtMs(u) <= now + EPS;
 function startAction(u, act) {
     if (!canStart(u)) return false;
-    chargeAction(u);
+    if (act.kind === 'move' && !canMove(u)) return false;
+    spendCharge(u, act.kind);
     u.shield = 0;
     act.openingReset = u.openingPending;
     u.openingPending = false;
@@ -106,17 +112,33 @@ function transitionAction(u, previous, next) {
     u.act = next;
     return true;
 }
-function releaseCompleted(units, now = S.timeMs) {
+// A moving unit still occupies its source when same-tick hits are resolved.
+// Commit the whole surviving group first, then evaluate on-arrival abilities.
+function arrive(units) {
+    const movers = units.filter(
+        (u) =>
+            onBoard(u) &&
+            battleActive(u) &&
+            u.act?.kind === 'move' &&
+            u.act.endMs <= S.timeMs + EPS,
+    );
+    for (const u of movers) {
+        u.x = u.act.toX;
+        u.y = u.act.toY;
+    }
+    releaseCompleted(movers, true);
+}
+function releaseCompleted(units, arrivals = false) {
+    const now = S.timeMs;
     for (const u of units) {
         if (!battleActive(u)) continue;
         const a = u.act;
-        if (!a || a.kind === 'attack' || a.endMs > now + EPS) continue;
+        if (!a || a.kind === 'attack' || (!arrivals && a.kind === 'move') || a.endMs > now + EPS)
+            continue;
         if (a.kind === 'windup') {
             const strike = { ...a, kind: 'attack', startMs: now, endMs: a.impactMs };
             transitionAction(u, a, strike);
             emitAction(u, strike);
-            if (strike.via) augmentProc(u, 'steppingStone');
-            if (strike.locomotive) augmentProc(u, 'locomotive');
             continue;
         }
         if (a.kind === 'airborne' || a.kind === 'shove') {
@@ -286,7 +308,8 @@ function chooseMove(u, b, moves) {
 // current position and committed actions only, without rolling future abilities.
 function canLeaveBefore(v, b, impactMs) {
     const a = v.act;
-    let freeMs = 0;
+    if (a?.kind === 'move') return boundaryMs(a.endMs) < impactMs;
+    let freeMs = S.timeMs;
     if (a) {
         if (a.kind === 'windup' || a.kind === 'attack') {
             const hitMs = boundaryMs(a.impactMs);
@@ -302,18 +325,27 @@ function canLeaveBefore(v, b, impactMs) {
                         target.hp + (target.shield || 0))
             )
                 return true;
-            freeMs = boundaryMs(hitMs + returnMs(travelMs(v, a.toX, a.toY)));
+            freeMs = boundaryMs(hitMs + recoveryMs(v, a.toX, a.toY));
         } else freeMs = boundaryMs(a.endMs);
     }
     const readyMs =
         a?.openingReset || (a?.killed && abilityFor(v).killReset)
             ? freeMs
-            : boundaryMs(v.readyAtMs);
-    return Math.max(freeMs, readyMs) < impactMs && legal(v, b).some((q) => !q.v);
+            : boundaryMs(moveReadyAtMs(v));
+    const earliest = Math.max(freeMs, readyMs);
+    return (
+        earliest < impactMs &&
+        legal(v, b).some(
+            (q) =>
+                !q.v &&
+                !moveReserved(b, q.x, q.y) &&
+                boundaryMs(earliest + moveTimeMs(v, q)) < impactMs,
+        )
+    );
 }
 function attackRank(u, q, b, now) {
     const v = q.v;
-    const impactMs = boundaryMs(attackTiming(u, q.x, q.y, now).impactMs);
+    const impactMs = boundaryMs(attackTiming(u, now).impactMs);
     const mobile = canLeaveBefore(v, b, impactMs);
     const danger = guardsAt(u, q.x, q.y, b, now).some((guard) => guard !== v);
     const ability = abilityFor(u);
@@ -334,7 +366,7 @@ function attackRank(u, q, b, now) {
 }
 function chooseAttack(u, att, b, now) {
     if (att.length < 2) return att[0] ?? null;
-    const startMs = Math.max(now, boundaryMs(u.readyAtMs));
+    const startMs = boundaryMs(Math.max(now, u.readyAtMs));
     let best = null,
         bestRank = null;
     for (const q of att) {
@@ -348,23 +380,24 @@ function chooseAttack(u, att, b, now) {
 }
 // Resolve each transition on its own simulation boundary, as in step().
 export function boundaryMs(ms) {
-    return TIME.tickToMs(TIME.ceilTicks(Math.ceil(ms - EPS)));
+    return TIME.tickToMs(TIME.ceilTicks(Math.max(0, Math.ceil(ms - EPS))));
 }
-function returnMs(outboundMs) {
-    return clamp(outboundMs * 0.8, 140, 290);
+// Ordinary attacks contact on the listed windup deadline. Distance affects
+// recovery only; keep the capture and return release boundaries independent.
+function recoveryMs(u, x, y, capture = false) {
+    const travel = travelMs(u, x, y);
+    return boundaryMs(travel) + (capture ? 120 : clamp(travel * 0.8, 140, 290));
 }
-// Commit the destination and both deadlines before consuming the shared action.
-function attackTiming(u, x, y, now, def = TYPES[u.t]) {
+function attackTiming(u, now, def = TYPES[u.t]) {
     const endMs = boundaryMs(now + def.windupMs);
-    const flightMs = def.strikeMs ?? travelMs(u, x, y);
-    return { endMs, impactMs: endMs + flightMs };
+    return { endMs, impactMs: endMs + (def.strikeMs ?? 0) };
 }
 function fitsRound(timing, now = S.timeMs, elapsed = S.elapsedMs) {
     return elapsed + boundaryMs(timing.impactMs) - now <= roundDurationMs(S.round);
 }
-function startWindup(u, x, y, timing, details) {
-    return startAction(u, {
-        kind: 'windup',
+function startStrike(u, x, y, timing, details) {
+    const started = startAction(u, {
+        kind: u.raidFor == null ? 'attack' : 'windup',
         windupStartMs: S.timeMs,
         startMs: S.timeMs,
         fromX: u.x,
@@ -374,6 +407,9 @@ function startWindup(u, x, y, timing, details) {
         ...timing,
         ...details,
     });
+    if (started && details.via) augmentProc(u, 'steppingStone');
+    if (started && details.locomotive) augmentProc(u, 'locomotive');
+    return started;
 }
 function planRaidResponse(u, b, now, elapsed, hit, moves, exposed) {
     const boss = bossFor(u.s);
@@ -384,8 +420,7 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, exposed) {
     const relocating = x !== boss.x || y !== boss.y;
     // Player hits resolve before the boss. New moves only commit after its strike.
     if (hit) {
-        const timing = attackTiming(u, hit.x, hit.y, now);
-        const flightMs = timing.impactMs - timing.endMs;
+        const timing = attackTiming(u, now);
         const impactMs = boundaryMs(timing.impactMs);
         const beforeEnd = fitsRound(timing, now, elapsed);
         if (beforeEnd && (!relocating || impactMs <= strikeMs)) {
@@ -397,11 +432,18 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, exposed) {
                 ramDestination(u, boss, b)
             )
                 return { kind: 'attack', q: hit, reason: '보스 공격 차단' };
-            const releasedMs = boundaryMs(impactMs + returnMs(flightMs));
+            const releasedMs = boundaryMs(impactMs + recoveryMs(u, hit.x, hit.y));
             const nextMs = u.openingPending
                 ? releasedMs
-                : Math.max(releasedMs, boundaryMs(now + nextChargeMs(u)));
-            if (!exposed || lethal || !moves.length || nextMs < strikeMs)
+                : Math.max(releasedMs, boundaryMs(afterSpendMoveReadyAtMs(u)));
+            const canEvadeAfter = moves.some(
+                (q) => boundaryMs(nextMs + moveTimeMs(u, q)) < strikeMs,
+            );
+            const startMoveMs = boundaryMs(Math.max(now, moveReadyAtMs(u)));
+            const canEvade = moves.some(
+                (q) => boundaryMs(startMoveMs + moveTimeMs(u, q)) < strikeMs,
+            );
+            if (!exposed || lethal || !canEvade || canEvadeAfter)
                 return {
                     kind: 'attack',
                     q: hit,
@@ -419,9 +461,20 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, exposed) {
     const future = relocating ? landingBoard(boss, x, y, b).b : b;
     if (!exposed && attacksFrom(u, future).length)
         return { kind: 'wait', reason: '보스 착지 대기' };
-    const q = chooseMove(u, future, moves);
+    const timely = exposed
+        ? moves.filter((q) => boundaryMs(now + moveTimeMs(u, q)) < strikeMs)
+        : [];
+    const q = chooseMove(u, future, timely.length ? timely : moves);
     if (q) return { kind: 'move', q, reason: exposed ? '보스 공격 회피' : '공격 위치 선점' };
     return { kind: 'wait', reason: u.t === 'k' ? '장군 위치 유지' : '공격 경로 없음 · 대기' };
+}
+function waitForMove(u, q, now) {
+    return {
+        kind: 'wait',
+        q,
+        reason: '이동 대기',
+        remainingMs: Math.max(0, moveReadyAtMs(u) - now),
+    };
 }
 function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
     if (!idle(u)) return { kind: 'wait', reason: `${actionLabel(u.act.kind)} 중` };
@@ -436,17 +489,20 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
         att = opt.filter((q) => q.v),
         danger = raidDanger(u),
         safe = (x, y) => !danger.some(([dx, dy]) => dx === x && dy === y),
-        mov = opt.filter((q) => !q.v && safe(q.x, q.y)),
+        mov = opt.filter((q) => !q.v && safe(q.x, q.y) && !moveReserved(b, q.x, q.y)),
         hit = chooseAttack(u, att, b, now);
     if (danger.length) {
         if (!ready(u, now))
             return { kind: 'wait', reason: '행동 충전 중', remainingMs: u.readyAtMs - now };
-        return planRaidResponse(u, b, now, elapsed, hit, mov, !safe(u.x, u.y));
+        const response = planRaidResponse(u, b, now, elapsed, hit, mov, !safe(u.x, u.y));
+        return response.kind === 'move' && !canMove(u, now)
+            ? waitForMove(u, response.q, now)
+            : response;
     }
     // The king makes ordinary safety moves on its own turn, not a hit reaction.
     if (
         u.t === 'k' &&
-        ready(u, now) &&
+        canMove(u, now) &&
         elapsed < roundDurationMs(S.round) - 180 &&
         threats(u, b) > 0
     ) {
@@ -461,7 +517,7 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
                 reason: '공격 대기',
                 remainingMs: Math.max(0, u.readyAtMs - now),
             };
-        if (!fitsRound(attackTiming(u, hit.x, hit.y, now), now, elapsed))
+        if (!fitsRound(attackTiming(u, now), now, elapsed))
             return { kind: 'wait', reason: '라운드 종료 대기' };
         return { kind: 'attack', q: hit, reason: '공격' };
     }
@@ -486,13 +542,7 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
                     : '공격 경로 없음 · 대기'
                 : '이동 경로 없음',
         };
-    if (!ready(u, now))
-        return {
-            kind: 'wait',
-            q,
-            reason: '이동 대기',
-            remainingMs: Math.max(0, u.readyAtMs - now),
-        };
+    if (!canMove(u, now)) return waitForMove(u, q, now);
     if (elapsed >= roundDurationMs(S.round) - 180)
         return { kind: 'wait', reason: '라운드 종료 대기' };
     return { kind: 'move', q, reason: '이동' };
@@ -576,14 +626,18 @@ function planActions(
 function travelMs(u, x, y) {
     return clamp(140 + Math.hypot(u.x - x, u.y - y) * 39, 180, 360);
 }
+function moveTimeMs(u, q) {
+    return clamp(120 + Math.hypot(u.x - q.x, u.y - q.y) * 35, 150, 360);
+}
 function move(u, q) {
-    if (!q || !canStart(u) || !inside(q.x, q.y)) return false;
+    if (!q || !canMove(u) || !inside(q.x, q.y)) return false;
     const b = occFor(u);
-    if (raidDanger(u).some(([x, y]) => x === q.x && y === q.y)) return false;
+    if (moveReserved(b, q.x, q.y) || raidDanger(u).some(([x, y]) => x === q.x && y === q.y))
+        return false;
     if (!legal(u, b).some((v) => !v.v && v.x === q.x && v.y === q.y)) return false;
     const ox = u.x,
         oy = u.y,
-        len = clamp(120 + Math.hypot(ox - q.x, oy - q.y) * 35, 150, 360);
+        len = moveTimeMs(u, q);
     if (
         !startAction(u, {
             kind: 'move',
@@ -597,8 +651,6 @@ function move(u, q) {
     )
         return false;
     u.prev = { x: ox, y: oy };
-    u.x = q.x;
-    u.y = q.y;
     return true;
 }
 function beginAttack(u, q) {
@@ -611,14 +663,14 @@ function beginAttack(u, q) {
         )
     )
         return false;
-    const timing = attackTiming(u, q.x, q.y, S.timeMs);
+    const timing = attackTiming(u, S.timeMs);
     if (!fitsRound(timing)) return false;
     const ability = abilityFor(u);
     const critical = q.via
         ? chance(ability.viaCritPct)
         : u.followCrit && chance(ability.followCritPct);
     u.followCrit = false;
-    return startWindup(u, q.x, q.y, timing, {
+    return startStrike(u, q.x, q.y, timing, {
         critical: !!critical,
         target: q.v.id,
         via: q.via ?? null,
@@ -886,7 +938,8 @@ function counterHit(guard, attacker, target, lunge, ability) {
     if (healed) augmentProc(guard, 'guardian', target.x, target.y);
     if (healed) fx('heal', target.x, target.y, '+' + healed, target.s, raidSide(guard));
     if (!outcome.vacated) return 'hit';
-    if (!at(occFor(guard), lunge.toX, lunge.toY)) {
+    const board = occFor(guard);
+    if (!at(board, lunge.toX, lunge.toY) && !moveReserved(board, lunge.toX, lunge.toY)) {
         guard.prev = { x: guard.x, y: guard.y };
         guard.x = lunge.toX;
         guard.y = lunge.toY;
@@ -989,7 +1042,9 @@ function impact(u) {
         target && !vacated && a.locomotive && ram(u, target, b, S.timeMs, abilityFor(u).locomotive);
     if (displaced && abilityFor(u).chainPct && !S.raid)
         S.ramChains.push({ sourceId: u.id, touched: [target.id] });
-    if ((vacated && !a.quake && !a.via) || displaced) {
+    const captured = (vacated && !a.quake && !a.via) || displaced;
+    const releaseMs = S.timeMs + recoveryMs(u, a.toX, a.toY, captured);
+    if (captured) {
         u.prev = { x: u.x, y: u.y };
         u.x = a.toX;
         u.y = a.toY;
@@ -999,7 +1054,7 @@ function impact(u) {
             openingReset: !!a.openingReset,
             killed: !!a.killed,
             startMs: S.timeMs,
-            endMs: S.timeMs + 120,
+            endMs: releaseMs,
             fromX: u.x,
             fromY: u.y,
             toX: u.x,
@@ -1013,7 +1068,7 @@ function impact(u) {
             openingReset: !!a.openingReset,
             killed: !!a.killed,
             startMs: S.timeMs,
-            endMs: S.timeMs + returnMs(a.impactMs - a.startMs),
+            endMs: releaseMs,
             fromX: a.toX,
             fromY: a.toY,
             toX: u.x,
@@ -1048,7 +1103,10 @@ function resolveBossStrike(boss) {
         if (!battleActive(boss)) return;
     }
     const fresh = occFor(boss);
-    if (!at(fresh, a.toX, a.toY) || (a.toX === boss.x && a.toY === boss.y)) {
+    if (
+        (!at(fresh, a.toX, a.toY) && !moveReserved(fresh, a.toX, a.toY)) ||
+        (a.toX === boss.x && a.toY === boss.y)
+    ) {
         boss.x = a.toX;
         boss.y = a.toY;
     }
@@ -1064,7 +1122,6 @@ function resolveBossStrike(boss) {
 function advanceBoss(boss) {
     if (!boss || !onBoard(boss) || !battleActive(boss)) return;
     const now = S.timeMs;
-    if (boss.act?.kind === 'attack' && boss.act.impactMs <= now + EPS) resolveBossStrike(boss);
     if (
         !battleActive(boss) ||
         !canStart(boss, now) ||
@@ -1076,7 +1133,7 @@ function advanceBoss(boss) {
     const plan = raidPlan(boss, players, b, W, H);
     if (!plan) return;
     if (plan.kind === 'move') {
-        if (
+        if (!moveReserved(b, plan.x, plan.y))
             startAction(boss, {
                 kind: 'move',
                 startMs: now,
@@ -1085,16 +1142,12 @@ function advanceBoss(boss) {
                 fromY: boss.y,
                 toX: plan.x,
                 toY: plan.y,
-            })
-        ) {
-            boss.x = plan.x;
-            boss.y = plan.y;
-        }
+            });
         return;
     }
-    const timing = attackTiming(boss, plan.x, plan.y, now, raidAttack(TYPES[boss.t], plan.pattern));
+    const timing = attackTiming(boss, now, raidAttack(TYPES[boss.t], plan.pattern));
     if (!fitsRound(timing)) return;
-    startWindup(boss, plan.x, plan.y, timing, {
+    startStrike(boss, plan.x, plan.y, timing, {
         pattern: plan.pattern,
         cells: plan.cells,
         dx: plan.dx ?? 0,
@@ -1191,6 +1244,17 @@ function step() {
     if (S.phase !== 'battle') return;
     resolveFragments();
     if (S.phase !== 'battle') return;
+    if (S.raid)
+        for (const side of [0, 1]) {
+            const boss = bossFor(side);
+            if (
+                boss?.act?.kind === 'attack' &&
+                battleActive(boss) &&
+                boss.act.impactMs <= S.timeMs + EPS
+            )
+                resolveBossStrike(boss);
+        }
+    arrive(active);
     if (S.raid) for (const side of [0, 1]) advanceBoss(bossFor(side));
     if (S.elapsedMs >= roundDurationMs(S.round) - EPS || S.raid?.every((arena) => arena.done)) {
         endRound();
@@ -1206,16 +1270,24 @@ function step() {
     invalidate();
 }
 
-function cdState(u) {
-    const durationMs = u.chargeDurationMs ?? actionCooldownMs(u),
-        remainingMs = u.x === null ? durationMs : Math.max(0, u.readyAtMs - S.timeMs),
-        ready = remainingMs <= EPS;
+function cdState(u, now = S.timeMs) {
+    const durationMs = u.chargeDurationMs ?? actionCooldownMs(u);
+    const pct = gaugePct(u, now);
+    const remainingMs = u.x === null ? durationMs : Math.max(0, u.readyAtMs - now);
+    const moveRemainingMs =
+        u.x === null
+            ? durationMs + (moveReadyAtMs(u) - u.readyAtMs)
+            : Math.max(0, moveReadyAtMs(u) - now);
+    const ready = remainingMs <= EPS;
     return {
         durationMs,
-        remainingMs: ready ? 0 : remainingMs,
+        remainingMs,
+        moveRemainingMs,
         ready,
+        moveReady: moveRemainingMs <= EPS,
         available: ready && idle(u),
-        progress: ready ? 1 : clamp(1 - remainingMs / durationMs, 0, 1),
+        pct,
+        progress: pct / MOVE_COST,
     };
 }
 export {

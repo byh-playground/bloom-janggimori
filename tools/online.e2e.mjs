@@ -280,7 +280,18 @@ export async function verifyOnlineDuel(browser, url) {
                     () =>
                         window.__game.state.phase === 'deploy' &&
                         window.__game.state.tick === 0 &&
-                        window.__game.visibleBoard().length === 3,
+                        window.__game.visibleBoard().length === 3 &&
+                        [0, 1].every((side) => {
+                            const g = window.__game;
+                            const opening = g.state.units
+                                .filter((u) => u.s === side && u.raidFor == null && u.x !== null)
+                                .map((u) => g.cdState(u).pct);
+                            return (
+                                opening.every((pct) => pct >= 0 && pct <= 100) &&
+                                Math.max(...opening) >= 49.9 &&
+                                Math.min(...opening) <= 50.1
+                            );
+                        }),
                 ),
             ),
         );
