@@ -581,9 +581,9 @@ function event(t) {
 // A raid has separate combat boards, but survivors return to a single PvP board.
 // Reserve the opponent's persistent piece cells during recruitment, never its boss.
 export function reservedDeploymentCell(side, x, y) {
-    return (
-        !!S.raid &&
-        S.units.some((u) => u.raidFor == null && u.s !== side && onBoard(u) && u.x === x && u.y === y)
+    if (!S.raid) return false;
+    return S.units.some(
+        (u) => u.raidFor == null && u.s !== side && onBoard(u) && u.x === x && u.y === y,
     );
 }
 function canPlace(u, x, y, b = occFor(u)) {
