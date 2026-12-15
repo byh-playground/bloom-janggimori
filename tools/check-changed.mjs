@@ -22,6 +22,14 @@ function check(command, args) {
     if (args.length === 0) return;
     execFileSync('npm', ['exec', '--', command, ...args], { stdio: 'inherit' });
 }
+const formatted = execFileSync('npm', ['exec', '--', 'prettier', 'tools/browser.e2e.mjs'], {
+    encoding: 'utf8',
+});
+const start = formatted.indexOf('    const showcaseFrame');
+const end = formatted.indexOf("    await page.locator('#menuStart').click();", start);
+console.log('FTUE_FORMAT_BEGIN');
+console.log(formatted.slice(start, end));
+console.log('FTUE_FORMAT_END');
 if (prettier.length) check('prettier', ['--check', '--ignore-unknown', ...prettier]);
 if (eslint.length) check('eslint', ['--no-warn-ignored', ...eslint]);
 console.log('Changed files: ' + changed.length);
