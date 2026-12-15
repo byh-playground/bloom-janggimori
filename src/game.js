@@ -1,4 +1,4 @@
-import { tickTime } from '../vendor/deterministic.js';
+import { statelessRandom, tickTime } from '../vendor/deterministic.js';
 import {
     ELEMENTS,
     ELEMENT_IDS,
@@ -114,6 +114,17 @@ const TYPES = {
     },
 };
 const MIN_ACTION_COOLDOWN_MS = 500;
+export const COOLDOWN_VARIATION_PCT = 10;
+const COOLDOWN_SEED = 0x434f4f4c; // "COOL" separates this stream from other match events.
+const cooldownSpreadMs = (baseMs) => Math.floor((baseMs * COOLDOWN_VARIATION_PCT) / 100);
+function validChargeDuration(type, durationMs) {
+    const maxBaseMs = TYPES[type].cooldownMs;
+    return (
+        Number.isSafeInteger(durationMs) &&
+        durationMs >= MIN_ACTION_COOLDOWN_MS &&
+        durationMs <= maxBaseMs + cooldownSpreadMs(maxBaseMs)
+    );
+}
 const BASE_REROLL_COST = 2;
 function bonus(u, effect) {
     if (u.raidFor != null) return 0;
@@ -126,6 +137,16 @@ function actionCooldownMs(u) {
         Math.round((TYPES[u.t].cooldownMs * 100) / (100 + bonus(u, 'hastePct'))),
     );
 }
+// One charge per actor per combat tick. Prediction and commitment read the
+// same roll without consuming the shop, ability or AI random streams.
+export function nextChargeMs(u) {
+    const baseMs = actionCooldownMs(u);
+    const spreadMs = cooldownSpreadMs(baseMs);
+    const lowMs = Math.max(MIN_ACTION_COOLDOWN_MS, baseMs - spreadMs);
+    const highMs = baseMs + spreadMs;
+    const stream = statelessRandom(S.matchSeed ^ COOLDOWN_SEED, u.id);
+    return lowMs + (statelessRandom(stream, S.tick) % (highMs - lowMs + 1));
+}
 const formatCooldown = (u) =>
     (
         (typeof u === 'string'
@@ -135,7 +156,7 @@ const formatCooldown = (u) =>
 const initialReadyAtMs = (u) =>
     S.timeMs + (typeof u === 'string' ? actionCooldownMs(u) : TYPES[u.t].cooldownMs);
 export function chargeAction(u, base = false) {
-    u.chargeDurationMs = base ? TYPES[u.t].cooldownMs : actionCooldownMs(u);
+    u.chargeDurationMs = base ? TYPES[u.t].cooldownMs : nextChargeMs(u);
     u.readyAtMs = S.timeMs + u.chargeDurationMs;
 }
 export function attackDamage(u, target, counter = false, multiplier = 1) {
@@ -1013,7 +1034,6 @@ function prepareRaid() {
         boss.hp = spec.hp;
         S.units.push(boss);
         S.raid[side].bossId = boss.id;
-        chargeAction(boss);
     }
 }
 function beginRaid() {
@@ -1271,7 +1291,7 @@ export function validMatchState(snapshot) {
         ![null, -1, 0, 1].includes(state.winner)
     )
         return false;
-    const ids = new Set();
+    const typeById = new Map();
     const cells = new Set();
     for (const u of state.units) {
         if (
@@ -1279,7 +1299,7 @@ export function validMatchState(snapshot) {
             !Number.isSafeInteger(u.id) ||
             u.id < 1 ||
             u.id > nextUid ||
-            ids.has(u.id) ||
+            typeById.has(u.id) ||
             !Object.hasOwn(TYPES, u.t) ||
             (u.s !== 0 && u.s !== 1) ||
             !Number.isInteger(u.star) ||
@@ -1288,9 +1308,7 @@ export function validMatchState(snapshot) {
             !Number.isFinite(u.hp) ||
             u.hp < 0 ||
             !Number.isFinite(u.readyAtMs) ||
-            !Number.isInteger(u.chargeDurationMs) ||
-            u.chargeDurationMs < MIN_ACTION_COOLDOWN_MS ||
-            u.chargeDurationMs > TYPES[u.t].cooldownMs ||
+            !validChargeDuration(u.t, u.chargeDurationMs) ||
             !(u.t === 'k' || Object.hasOwn(BOSS_TYPES, u.t)
                 ? u.element === null
                 : Object.hasOwn(ELEMENTS, u.element)) ||
@@ -1319,7 +1337,7 @@ export function validMatchState(snapshot) {
                 !([u.x, u.y].every(Number.isInteger) && inside(u.x, u.y)))
         )
             return false;
-        ids.add(u.id);
+        typeById.set(u.id, u.t);
         if (onBoard(u)) {
             const cell = key(u.x, u.y) + (state.raid ? (u.raidFor ?? u.s) * W * H : 0);
             if (cells.has(cell)) return false;
@@ -1348,13 +1366,13 @@ export function validMatchState(snapshot) {
                     (!preparing || (!a.before.length && a.rewardGold === 0 && !a.won)) &&
                     a.before.every(
                         (v) =>
-                            ids.has(v.id) &&
+                            typeById.has(v.id) &&
                             inside(v.x, v.y) &&
                             Number.isFinite(v.hp) &&
                             v.hp > 0 &&
                             Number.isFinite(v.remainingMs) &&
                             v.remainingMs >= 0 &&
-                            Number.isSafeInteger(v.chargeDurationMs),
+                            validChargeDuration(typeById.get(v.id), v.chargeDurationMs),
                     ),
             )
         )

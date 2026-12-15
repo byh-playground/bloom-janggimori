@@ -96,7 +96,8 @@ export async function verifyAudio(page) {
         ];
         g.startBattle();
         for (const u of s.units) if (u !== cannon) u.readyAtMs = 10000;
-        while (s.timeMs < g.actionCooldownMs(cannon)) g.step();
+        const firstDeadline = cannon.readyAtMs;
+        while (s.timeMs < firstDeadline) g.step();
         for (let i = 0; i < 20 && s.fx.length === 0; i++) g.step();
         if (!s.fx.some((e) => e.kind === 'hit' && e.sourceType === 'c'))
             throw Error('Cannon sound fixture did not hit');

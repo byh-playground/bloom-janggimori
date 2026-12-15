@@ -49,6 +49,7 @@ import {
     say,
     aiShop,
     formatCooldown,
+    COOLDOWN_VARIATION_PCT,
     actionCooldownMs,
     chooseAugment,
     synergyCounts,
@@ -274,7 +275,7 @@ function renderCooldownHUD(u) {
     label.textContent = v
         ? u.act || v.remainingMs === undefined
             ? v.label
-            : v.label + ' · ' + formatCooldown(u)
+            : v.label + ' · ' + secondsLeft(u.chargeDurationMs)
         : '행동 게이지';
     value.textContent = u ? cdText(u, v) : '기물 선택 시 충전량 표시';
     bar.style.width = 100 * (v?.progress ?? 0) + '%';
@@ -374,7 +375,7 @@ function renderUI() {
             .map((offer, i) => {
                 const t = offer?.t;
                 return t
-                    ? `<button class="offer ${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${buyCost(localSide, t)}" data-i="${i}" ${!shop || mergePending || S.gold[localSide] < buyCost(localSide, t) || (pending.length >= BENCH && ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${ELEMENTS[offer.element].name} 속성 ${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · ${TYPES[t].movement} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)} · 선딜 ${secondsLeft(TYPES[t].windupMs)}">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${elementBadge(offer.element)}${glyph(t)}<span class="offer-caption"><span class="offername">${TYPES[t].name}</span><span class="coinlabel">${buyCost(localSide, t)}G</span><span class="offer-cd">${formatCooldown(t)}</span></span></button>`
+                    ? `<button class="offer ${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${buyCost(localSide, t)}" data-i="${i}" ${!shop || mergePending || S.gold[localSide] < buyCost(localSide, t) || (pending.length >= BENCH && ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${ELEMENTS[offer.element].name} 속성 ${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · ${TYPES[t].movement} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)} ±${COOLDOWN_VARIATION_PCT}% · 선딜 ${secondsLeft(TYPES[t].windupMs)}">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${elementBadge(offer.element)}${glyph(t)}<span class="offer-caption"><span class="offername">${TYPES[t].name}</span><span class="coinlabel">${buyCost(localSide, t)}G</span><span class="offer-cd">${formatCooldown(t)}</span></span></button>`
                     : `<button class="offer sold" disabled>판매됨</button>`;
             })
             .join('');
@@ -476,7 +477,7 @@ function renderUI() {
         let type = TYPES[u.t],
             canSell =
                 shop && !mergePending && u.s === localSide && u.t !== 'k' && u.raidFor == null;
-        const info = `${glyph(u)}<div><strong>${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')} · 선딜 ${secondsLeft(type.windupMs)}${describeAbility(u) ? '<br>' + describeAbility(u) : ''}</div><div class="cooldowns"><span class="cd"><b style="color:${gauge.color}">${gauge.label}</b> ${cdText(u, gauge)}${!u.act && gauge.remainingMs !== undefined ? ' / ' + formatCooldown(u) : ''}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
+        const info = `${glyph(u)}<div><strong>${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')} · 선딜 ${secondsLeft(type.windupMs)}<br>기본 행동쿨 ${formatCooldown(u.t)} · 충전마다 ±${COOLDOWN_VARIATION_PCT}%${describeAbility(u) ? '<br>' + describeAbility(u) : ''}</div><div class="cooldowns"><span class="cd"><b style="color:${gauge.color}">${gauge.label}</b> ${cdText(u, gauge)}${!u.act && gauge.remainingMs !== undefined ? ' / ' + secondsLeft(u.chargeDurationMs) : ''}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
         if ($('inspect').innerHTML !== info) {
             $('inspect').innerHTML = info;
             if ($('sellBtn'))

@@ -342,7 +342,7 @@ try {
     assert.equal(live.materialCount, ready.materialCount);
     assert.equal(live.sceneDraws, 1);
     const charges = await page.evaluate(async () => {
-        const { STEP_MS, TICK_RATE } = await import('/src/game.js');
+        const { STEP_MS, TICK_RATE, TIME } = await import('/src/game.js');
         const g = window.__game;
         function resetTimingFixture() {
             g.reset(11, false, 7); // Isolate PvP charge behavior from the PvE rounds.
@@ -350,17 +350,54 @@ try {
             g.state.augmentOffers = [[], []];
         }
         if (TICK_RATE !== 10 || STEP_MS !== 100) throw Error('Unexpected logical cadence');
+        const atTick = (ms) => TIME.tickToMs(TIME.ceilTicks(ms));
         const firstCharges = [];
         for (const [type, spec] of Object.entries(g.types)) {
             if (type !== 'k' && spec.cost === 0) continue; // Bosses have their own raid cadence.
             resetTimingFixture();
             const single = g.unit(type, 0, 1, 4, 8);
+            single.deployedRound = g.state.round;
             g.state.units = [single];
             g.startBattle();
             if (g.cdState(single).progress !== 0) throw Error('Initial gauge is not empty');
-            while (g.state.timeMs < spec.cooldownMs) g.step();
-            firstCharges.push({ type, expectedMs: spec.cooldownMs, observedMs: g.state.timeMs });
+            const rolledMs = single.chargeDurationMs;
+            const expectedMs = atTick(rolledMs);
+            while (!g.cdState(single).ready && g.state.timeMs < 3000) g.step();
+            firstCharges.push({
+                type,
+                baseMs: spec.cooldownMs,
+                rolledMs,
+                expectedMs,
+                observedMs: g.state.timeMs,
+            });
         }
+        // A stationary attacker gets a fresh roll per action, with the same sequence on replay.
+        function rookSequence() {
+            resetTimingFixture();
+            const s = g.state;
+            const rook = g.unit('r', 0, 1, 4, 5, 'fire');
+            rook.deployedRound = s.round;
+            const target = g.unit('e', 1, 3, 4, 4, 'earth');
+            s.units = [g.king(0), g.king(1), rook, target];
+            g.startBattle();
+            for (const u of s.units) if (u !== rook) u.readyAtMs = 20000;
+            const rolls = [rook.chargeDurationMs];
+            while (s.timeMs < 7000) {
+                const deadline = rook.readyAtMs;
+                g.step();
+                if (rook.act?.kind === 'windup' && rook.act.startMs === s.timeMs) {
+                    if (
+                        s.timeMs !== atTick(deadline) ||
+                        rook.readyAtMs !== s.timeMs + rook.chargeDurationMs
+                    )
+                        throw Error('Rook did not use the rolled deadline');
+                    rolls.push(rook.chargeDurationMs);
+                } else if (rook.readyAtMs !== deadline)
+                    throw Error('Rook rerolled before its next action');
+            }
+            return rolls;
+        }
+        const sequences = [rookSequence(), rookSequence()];
         resetTimingFixture();
         let s = g.state;
         const defender = g.unit('e', 0);
@@ -370,8 +407,10 @@ try {
         const before = g.cdState(defender);
         g.startBattle();
         const allInitiallyEmpty = g.visibleBoard().every((u) => g.cdState(u).progress === 0);
-        const enemyFirstMs = enemy.readyAtMs;
-        const defenderFirstMs = defender.readyAtMs;
+        // Align the incoming hit with the first tick on which the defender may act.
+        const defenderFirstMs = atTick(defender.readyAtMs);
+        const enemyFirstMs = defenderFirstMs - 500;
+        enemy.readyAtMs = enemyFirstMs;
         while (s.timeMs + STEP_MS < enemyFirstMs) g.step();
         const noPrematureAction = g.visibleBoard().every((u) => !u.act);
         while (s.timeMs + STEP_MS < defenderFirstMs) g.step();
@@ -413,6 +452,8 @@ try {
         const newChargeZero = newcomers.every((u) => g.cdState(u).progress === 0);
         return {
             firstCharges,
+            defenderFirstMs,
+            sequences,
             allInitiallyEmpty,
             noPrematureAction,
             survivorsPreserved,
@@ -436,22 +477,31 @@ try {
     assert.equal(charges.firstCharges.length, 7);
     assert.ok(
         charges.firstCharges.every(
-            ({ expectedMs, observedMs }) => expectedMs % 100 === 0 && observedMs === expectedMs,
+            ({ baseMs, rolledMs, expectedMs, observedMs }) =>
+                baseMs % 100 === 0 &&
+                Number.isInteger(rolledMs) &&
+                Math.abs(rolledMs - baseMs) <= baseMs * 0.1 &&
+                observedMs === expectedMs,
         ),
     );
+    assert.ok(charges.firstCharges.some((row) => row.baseMs !== row.rolledMs));
+    const [rolls, replay] = charges.sequences;
+    assert.deepEqual(rolls, replay);
+    assert.ok(rolls.length >= 7 && Math.min(...rolls) < 1000 && Math.max(...rolls) > 1000);
+    assert.ok(rolls.every((ms) => Number.isInteger(ms) && ms >= 900 && ms <= 1100));
     assert.equal(charges.allInitiallyEmpty, true);
     assert.equal(charges.noPrematureAction, true);
     assert.equal(charges.survivorsPreserved, true);
     assert.equal(charges.newChargeZero, true);
     assert.equal(charges.before.progress, 0);
-    // Rook spends 1000ms charging, 300ms winding up, then 200ms reaching the elephant.
+    // Rook spends 300ms winding up, then 200ms reaching the elephant.
     assert.equal(charges.attackingBeforeHit, 'attack');
     assert.equal(charges.exposed.hp, 250);
     assert.equal(charges.hpAfterHit, 210);
     assert.equal(charges.exposed.act, null);
     assert.ok(charges.exposed.progress > 0 && charges.exposed.progress < 1);
     assert.equal(charges.beforeReady, true);
-    assert.equal(charges.firstActionMs, 1500);
+    assert.equal(charges.firstActionMs, charges.defenderFirstMs);
     assert.equal(charges.benchCharge.progress, 0);
     assert.equal(charges.survivorReadyAtMs, 10500);
     assert.equal(charges.survivingCharge.remainingMs, 500);
@@ -499,6 +549,7 @@ try {
         const counts = model.synergyCounts(0);
         g.startBattle();
         const firstWater = g.cdState(water);
+        const firstWaterBase = model.actionCooldownMs(water);
         const dmg = model.attackDamage(fire, earth);
         const counter = model.attackDamage(metal, g.king(1), true);
         const noCounterBonus = model.attackDamage(metal, g.king(1));
@@ -563,6 +614,7 @@ try {
             duplicateRejected,
             counts,
             firstWater,
+            firstWaterBase,
             dmg,
             counter,
             noCounterBonus,
@@ -588,7 +640,8 @@ try {
             progression.duplicateRejected,
     );
     assert.deepEqual(progression.counts, { fire: 3, water: 2, wood: 2, earth: 0, metal: 2 });
-    assert.equal(progression.firstWater.durationMs, 727);
+    assert.equal(progression.firstWaterBase, 727);
+    assert.ok(Math.abs(progression.firstWater.durationMs - progression.firstWaterBase) <= 72);
     assert.equal(progression.firstWater.progress, 0);
     assert.equal(progression.dmg, 39); // 40 * 1.30 * 0.75, rounded once.
     assert.equal(progression.counter, 38); // 25 * 1.50, rounded once.
@@ -598,7 +651,7 @@ try {
     assert.deepEqual(progression.afterRound, progression.preserved);
     assert.deepEqual(progression.afterNext, progression.preserved);
     assert.equal(progression.nextCooldown, 800);
-    assert.equal(progression.recharged.durationMs, 800);
+    assert.ok(Math.abs(progression.recharged.durationMs - 800) <= 80);
     assert.equal(progression.recharged.progress, 0);
     assert.ok(
         progression.free &&
@@ -853,14 +906,25 @@ try {
             const spec = g.types[boss.t];
             if (spec.cooldownMs !== 1500 || spec.windupMs !== 1000 || spec.strikeMs !== 300)
                 throw Error('Unexpected turtle timing');
-            while (s.timeMs < spec.cooldownMs) g.step();
-            if (boss.act?.kind !== 'move' || boss.readyAtMs !== 2 * spec.cooldownMs)
+            const atTick = (ms) => model.TIME.tickToMs(model.TIME.ceilTicks(ms));
+            const checkedDeadline = () => {
+                if (
+                    Math.abs(boss.chargeDurationMs - spec.cooldownMs) > spec.cooldownMs * 0.1 ||
+                    boss.readyAtMs !== s.timeMs + boss.chargeDurationMs
+                )
+                    throw Error('Invalid boss cooldown roll');
+                return boss.readyAtMs;
+            };
+            const initialDeadline = checkedDeadline();
+            while (s.timeMs < initialDeadline) g.step();
+            if (boss.act?.kind !== 'move' || boss.act.startMs !== atTick(initialDeadline))
                 throw Error('Approach must spend the same cooldown as a boss attack');
+            const approachDeadline = checkedDeadline();
             while (boss.act?.kind !== 'windup' && s.tick < 60) g.step();
-            if (boss.act?.kind !== 'windup' || s.timeMs !== 2 * spec.cooldownMs)
+            if (boss.act?.kind !== 'windup' || s.timeMs !== atTick(approachDeadline))
                 throw Error('Wrong boss telegraph timing');
             const { cells, endMs, impactMs: deadline } = boss.act;
-            const readyAtMs = s.timeMs + spec.cooldownMs;
+            const readyAtMs = checkedDeadline();
             const cast = actionDisplay(boss);
             if (
                 !cast.cast ||
@@ -895,9 +959,9 @@ try {
                 impact?.timeMs !== deadline ||
                 boss.readyAtMs !== readyAtMs ||
                 boss.act ||
-                actionDisplay(boss).remainingMs !== 200
+                actionDisplay(boss).remainingMs !== readyAtMs - deadline
             )
-                throw Error('Turtle must resume the last 200ms of its original cooldown');
+                throw Error('Turtle must resume the remainder of its original cooldown');
             const hits = s.fx.filter((e) => e.kind === 'hit' && e.sourceId === boss.id);
             viewState.offsetMs = 0;
             drawBoard();
@@ -1109,6 +1173,7 @@ try {
     const impacts = await page.evaluate(async () => {
         const g = window.__game;
         const { drawBoard } = await import('/src/render.js');
+        const { TIME } = await import('/src/game.js');
         const result = [];
         for (const miss of [false, true]) {
             g.reset(11, false, 7);
@@ -1128,13 +1193,16 @@ try {
             g.startBattle();
             // Freeze other actors only in this isolated impact fixture.
             for (const u of s.units) if (u !== cannon) u.readyAtMs = 10000;
-            while (s.timeMs < g.actionCooldownMs(cannon)) g.step();
+            const firstDeadline = cannon.readyAtMs;
+            while (s.timeMs < firstDeadline) g.step();
             const windup = cannon.act;
-            const readyAtMs = s.timeMs + g.actionCooldownMs(cannon);
+            const readyAtMs = s.timeMs + cannon.chargeDurationMs;
             if (
                 windup?.kind !== 'windup' ||
-                windup.startMs !== 2000 ||
-                windup.endMs !== 2100 ||
+                windup.startMs !== TIME.tickToMs(TIME.ceilTicks(firstDeadline)) ||
+                windup.endMs !== s.timeMs + 100 ||
+                Math.abs(cannon.chargeDurationMs - g.actionCooldownMs(cannon)) >
+                    g.actionCooldownMs(cannon) * 0.1 ||
                 cannon.readyAtMs !== readyAtMs
             )
                 throw Error('Cannon must spend its action once at windup start');
