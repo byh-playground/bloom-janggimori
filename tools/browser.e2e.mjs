@@ -902,7 +902,7 @@ try {
         const { actionDisplay } = await import('/src/action-display.js');
         const g = window.__game;
         const model = await import('/src/game.js');
-        const { drawBoard } = await import('/src/render.js');
+        const { drawBoard, visual } = await import('/src/render.js');
         const { viewState } = await import('/src/view-state.js');
         const results = [];
         for (const escape of [false, true]) {
@@ -961,6 +961,7 @@ try {
                 if (!safe || !g.move(rook, safe)) throw Error('Legal dodge failed');
                 rook.readyAtMs = 20000;
             }
+            const rookDeadline = rook.readyAtMs;
             while (s.timeMs < endMs && s.tick < 100) g.step();
             if (
                 boss.act?.kind !== 'attack' ||
@@ -995,6 +996,61 @@ try {
                 uploads: stats.imageTexUploadCount,
                 glError,
             });
+            if (escape) {
+                if (rook.act) throw Error('Dodging the slam must avoid the impulse');
+                continue;
+            }
+            const flight = rook.act;
+            if (flight?.kind !== 'airborne' || flight.startMs !== deadline)
+                throw Error('A direct slam must launch the rook on impact');
+            const start = visual(rook, deadline);
+            const apex = visual(rook, (deadline + flight.endMs) / 2);
+            const touch = visual(rook, flight.endMs);
+            if (
+                start.x !== 4 ||
+                start.y !== 5 ||
+                start.z !== 0 ||
+                !(apex.z > 0 && start.y < apex.y && apex.y < touch.y) ||
+                touch.z !== 0
+            )
+                throw Error('The rook must travel continuously up and away from the turtle');
+            function advanceLocked(untilMs) {
+                while (s.timeMs < untilMs && s.phase === 'battle') {
+                    // Query at full charge to isolate the action lock from cooldown readiness.
+                    if (g.canStart(rook, rookDeadline) || rook.readyAtMs !== rookDeadline)
+                        throw Error('Forced movement must lock actions without changing charge');
+                    g.step();
+                }
+            }
+            advanceLocked(flight.endMs);
+            const recovery = rook.act;
+            if (
+                recovery?.kind !== 'recover' ||
+                recovery.startMs !== flight.endMs ||
+                recovery.walkStartMs <= recovery.startMs ||
+                recovery.endMs <= recovery.walkStartMs
+            )
+                throw Error('Landing must precede a brief pause and a step back onto the grid');
+            const pause = visual(rook, recovery.walkStartMs);
+            const step = visual(rook, (recovery.walkStartMs + recovery.endMs) / 2);
+            if (
+                pause.x !== touch.x ||
+                pause.y !== touch.y ||
+                pause.z !== 0 ||
+                !(touch.y < step.y && step.y < 6)
+            )
+                throw Error('The physical landing must not snap to the reserved intersection');
+            advanceLocked(recovery.endMs);
+            if (
+                rook.readyAtMs !== rookDeadline ||
+                !g.canStart(rook, rookDeadline) ||
+                rook.x !== 4 ||
+                rook.y !== 6 ||
+                rook.x !== recovery.toX ||
+                rook.y !== recovery.toY ||
+                model.at(model.occFor(rook), rook.x, rook.y) !== rook
+            )
+                throw Error('Recovery must preserve the cooldown and end on the reserved point');
         }
         return results;
     });
@@ -1019,6 +1075,32 @@ try {
     );
 
     // Both new attack areas must damage the squares shown during windup.
+    // Same turtle hit, different mass. Only the centred landing transfers impulse.
+    const landingCases = await page.evaluate(async () => {
+        const g = window.__game;
+        const { bossFor } = await import('/src/game.js');
+        return ['r', 'e'].map((t) => {
+            g.reset(11);
+            const s = g.state;
+            s.augmentOffers = [[], []];
+            s.augments = [[], []];
+            const front = g.unit(t, 0, 1, 4, 4, 'fire');
+            const rear = g.unit('p', 0, 1, 4, 5, 'wood');
+            const boss = bossFor(0);
+            s.units = [g.king(0), g.king(1), boss, bossFor(1), front, rear];
+            g.startBattle();
+            for (const v of s.units) if (v !== boss) v.readyAtMs = 20000;
+            while (!front.act && s.timeMs < 4000) g.step();
+            if (front.act?.kind !== 'airborne' || rear.act) throw Error('Unexpected launch order');
+            while (front.act?.kind === 'airborne' && s.timeMs < 5000) g.step();
+            if (front.act?.kind !== 'recover') throw Error('Missing landing');
+            return [rear.act?.kind ?? null, rear.hp, front.y, rear.y];
+        });
+    });
+    assert.deepEqual(landingCases, [
+        ['airborne', 100, 5, 6],
+        [null, 100, 4, 5],
+    ]);
     const expandedStrikes = await page.evaluate(async () => {
         const g = window.__game;
         const { bossFor } = await import('/src/game.js');

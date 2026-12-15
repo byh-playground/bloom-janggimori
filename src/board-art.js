@@ -1,10 +1,11 @@
 import { W, H, diagonals, localSide } from './game.js';
 const CW = 760,
     CH = 650;
+export const ROW_PX = 58;
 function proj(x, y) {
     const f = y / 9,
         dx = 65 + 12 * f;
-    return { x: 380 + (x - 4) * dx, y: 74 + y * 58.0 };
+    return { x: 380 + (x - 4) * dx, y: 74 + y * ROW_PX };
 }
 
 // Keep authored board textures fixed; rotate only world-to-view positions.

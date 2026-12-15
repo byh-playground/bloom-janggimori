@@ -456,6 +456,24 @@ export function drawImpactEffects(world, events, timeMs, layer) {
             drawRaidImpact(world, e, age, layer);
             continue;
         }
+        if (e.kind === 'land') {
+            if (layer === 'ground') {
+                const sc = unitViewScale(e.y);
+                for (const sign of [-1, 1]) {
+                    shape(
+                        world,
+                        'dust',
+                        p.x + sign * (13 + t * 16) * sc,
+                        p.y + (2 - 4 * t) * sc,
+                        (18 + 15 * t) * sc,
+                        13 * sc,
+                        -0.2 * sign,
+                        0.6 * (1 - t) ** 2,
+                    );
+                }
+            }
+            continue;
+        }
         const seed =
             ((e.sourceId ?? e.art?.id ?? 1) * 65537 + e.x * 97 + e.y * 181 + e.timeMs) >>> 0;
         const ground = layer === 'ground';
