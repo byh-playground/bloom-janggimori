@@ -1,4 +1,4 @@
-import { S, localSide, TYPES, H, W } from './game.js';
+import { S, localSide, TYPES, H, W, raidSpec } from './game.js';
 import { AUGMENTS, ELEMENTS } from './progression.js';
 import { $, viewState } from './view-state.js';
 
@@ -69,12 +69,70 @@ function headline(report, side) {
     return side.won ? '승리' : '패배';
 }
 
+function defenseSummary(report, side) {
+    const team = report.sides[side];
+    const total = (key) => team.units.reduce((sum, u) => sum + u[key], 0);
+    const stats =
+        '장군 피격 ' +
+        team.kingHits +
+        '회 · 보호 시도 ' +
+        total('protections') +
+        '회 · 반격 적중 ' +
+        total('counters') +
+        '회';
+    if (!team.kingDamage) return { stats };
+    // Raid bosses are not participants in the opposing player's report.
+    if (report.raid) {
+        const boss = TYPES[raidSpec(report.round).type].name;
+        return {
+            stats,
+            finisher: team.units.some((u) => u.t === 'k' && u.dead) ? boss : null,
+            source: boss,
+            amount: team.kingDamage,
+        };
+    }
+    const enemies = report.sides[1 - side].units;
+    const finisher = enemies.find((u) => u.kingFinisher);
+    const top = enemies.reduce(
+        (best, u) => (u.kingDealt > (best?.kingDealt ?? 0) ? u : best),
+        null,
+    );
+    const identify = (u) => '적 ' + nameOf(u) + ' (' + positionOf(u, side) + ')';
+    return {
+        stats,
+        finisher: finisher && identify(finisher),
+        source: top && identify(top),
+        amount: top?.kingDealt,
+    };
+}
+
+function positionOf(u, side) {
+    return String.fromCharCode(65 + (side ? W - 1 - u.x : u.x)) + (side ? u.y + 1 : H - u.y);
+}
+
+function defenseDetails(report, side) {
+    const { stats, finisher, source, amount } = defenseSummary(report, side);
+    return `<div class="defense-report">
+        ${finisher ? '<b>결정타 · ' + finisher + '</b>' : ''}
+        ${source ? '<span>장군 최대 누적 피해 · ' + source + ' ' + number(amount) + ' 피해</span>' : ''}
+        <span>${stats}</span>
+    </div>`;
+}
+
+export function renderDefeat(report, side) {
+    const panel = $('resultDefense');
+    panel.hidden = report.sides[side].won !== false;
+    if (panel.hidden) return;
+    const { finisher, stats } = defenseSummary(report, side);
+    panel.innerHTML =
+        (finisher ? '<b>결정타 · ' + finisher + '</b>' : '') + '<span>' + stats + '</span>';
+}
+
 function unitRow(u, key, max, leader) {
     const total = count(u, key);
     const pct = max ? (100 * total) / max : 0;
     const element = ELEMENTS[u.element];
-    const position =
-        String.fromCharCode(65 + (player ? W - 1 - u.x : u.x)) + (player ? u.y + 1 : H - u.y);
+    const position = positionOf(u, player);
     const tags = [element?.glyph, position, u.rescued ? '구조' : u.dead ? '전사' : null]
         .filter(Boolean)
         .join(' · ');
@@ -93,6 +151,7 @@ function unitRow(u, key, max, leader) {
     ${Object.entries(metrics)
         .map(([k, label]) => '<span>' + label + ' ' + number(count(u, k)) + '</span>')
         .join('')}
+    <span>보호 시도 ${u.protections}회</span><span>반격 적중 ${u.counters}회</span>
     ${procs ? '<strong>' + procs + '</strong>' : ''}
     </div></details>`;
 }
@@ -127,12 +186,13 @@ function showReport(focus = null) {
         ['라운드 수입', '+' + side.income + 'G'],
     ];
     body.innerHTML = `<div class="report-stats">${stats.map(([k, v]) => '<div><span>' + k + '</span><strong>' + v + '</strong></div>').join('')}</div>
+    ${defenseDetails(current, player)}
     <div class="report-metrics" role="group" aria-label="기여도 정렬">${Object.entries(metrics)
         .map(([k, label]) => '<button type="button" data-metric="' + k + '">' + label + '</button>')
         .join('')}</div>
     <div class="report-subline"><b id="reportTotal" aria-live="polite"></b><span>기물 선택 시 상세</span></div>
     <div id="reportRows"></div>
-    <p class="report-note">시작 위치는 내 왼쪽 아래가 A1입니다. 피해는 보호막과 초과 피해를 뺀 HP 감소량입니다. MVP는 가한 피해, 회복, 처치 순으로 정합니다.</p>`;
+    <p class="report-note">시작 위치는 내 왼쪽 아래가 A1입니다. 피해는 보호막과 초과 피해를 뺀 HP 감소량입니다. 보호 시도는 아군이 공격받아 반격을 시작한 횟수입니다. 반격 적중은 실제 접촉만 셉니다. MVP는 가한 피해, 회복, 처치 순으로 정합니다.</p>`;
     renderRanking(focus?.metric ?? 'dealt');
     $('returnReport').textContent = $('augmentDialog').open
         ? '증강 선택으로'
@@ -203,7 +263,7 @@ export function renderRoundReport(picked, glyph, skinMode) {
     ]
         .filter(Boolean)
         .join(' · ');
-    const summary = `<strong>${report.round}R</strong><span>${outcome}</span><b>${highlight?.label ?? '전투 기록'} ›</b>`;
+    const summary = `<strong>${report.round}R</strong><span>${outcome}</span><b>${highlight?.label ?? '전투 기록'}</b>`;
     for (const id of ['roundRecap', 'augmentRecap']) {
         $(id).innerHTML = summary;
         $(id).setAttribute(

@@ -1,9 +1,11 @@
 /* The summary occupies the unused gauge line, never the playing surface. */
 #roundRecap,
 #augmentRecap {
-    display: flex;
+    display: grid;
     align-items: center;
-    justify-content: space-between;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'round result arrow' 'round highlight arrow';
+    text-align: left;
     min-width: 0;
     width: 100%;
     border: 1px solid #527462;
@@ -11,38 +13,54 @@
     background: linear-gradient(100deg, #23473e, #193733);
     color: #e2eee6;
     padding: 0 7px;
-    gap: 5px;
+    gap: 0 7px;
     font-size: 11px;
     font-weight: 600;
     line-height: 1.15;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    white-space: normal;
+    word-break: keep-all;
 }
 #roundRecap {
-    height: 20px;
-    min-height: 20px;
+    font-size: 10px;
+    line-height: 1.2;
+    min-height: 28px;
     animation: report-entry 0.55s ease-out;
 }
 #augmentRecap {
-    min-height: 34px;
+    min-height: 40px;
+    padding-block: 4px;
+    row-gap: 3px;
     font-size: 12px;
 }
 #roundRecap strong,
 #augmentRecap strong {
+    grid-area: round;
     color: var(--gold);
 }
 #roundRecap span,
 #augmentRecap span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    grid-area: result;
 }
 #roundRecap b,
 #augmentRecap b {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    grid-area: highlight;
     color: #8eefd0;
+}
+#roundRecap::after,
+#augmentRecap::after {
+    content: '›';
+    grid-area: arrow;
+    color: #8eefd0;
+    font-size: 16px;
+}
+@media (min-width: 430px) and (max-width: 819px) and (min-height: 541px),
+    (min-width: 1170px) and (min-height: 541px) {
+    #roundRecap {
+        grid-template-columns: auto 1fr auto auto;
+        grid-template-areas: 'round result highlight arrow';
+        font-size: 11px;
+    }
 }
 #fieldReport {
     display: none;
@@ -160,6 +178,49 @@
 }
 .report-stats strong {
     font-size: 18px;
+}
+.defense-report,
+#resultDefense {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    color: #d4e5db;
+}
+.defense-report {
+    padding: 9px 4px 0;
+}
+.defense-report b,
+#resultDefense b {
+    color: #ffb69b;
+}
+#resultDefense {
+    background: #0e211ecc;
+    border-radius: 8px;
+    padding: 8px;
+}
+#resultDefense[hidden] {
+    display: none;
+}
+#endOverlay:has(#resultDefense:not([hidden])) .result {
+    width: min(100%, 330px);
+    padding: 16px 12px;
+    max-height: 100%;
+    overflow-y: auto;
+}
+@media (max-height: 440px), (max-width: 359px) {
+    #endOverlay:has(#resultDefense:not([hidden])) .result {
+        padding: 8px;
+    }
+    #resultDefense,
+    .defense-report {
+        font-size: 11px;
+    }
+    #resultDefense {
+        padding: 5px;
+    }
 }
 .report-metrics {
     display: grid;
@@ -296,7 +357,7 @@
     #augmentRecap {
         font-size: 10px;
         padding-inline: 4px;
-        gap: 2px;
+        column-gap: 5px;
     }
     #reportBody {
         padding: 8px 8px 1px;

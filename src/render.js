@@ -632,10 +632,39 @@ function readinessText(delayMs) {
     return delayMs ? secondsLeft(delayMs) + ' 후' : '즉시';
 }
 
+// Only the visible shop board is passed here. A shield describes geometry,
+// not readiness: after the enemy lands, a charging defender might still be busy.
+function kingDefense(board) {
+    const general = board.find((v) => v?.s === localSide && v.t === 'k');
+    if (!general || S.raid) return null;
+    const threats = [];
+    const guards = new Set();
+    for (const enemy of board) {
+        if (!enemy || enemy.s === localSide) continue;
+        const attack = legal(enemy, board).find((q) => q.v === general);
+        if (!attack) continue;
+        threats.push({ enemy, via: attack.via });
+        for (const guard of guardsAt(enemy, general.x, general.y, board, Infinity))
+            guards.add(guard);
+    }
+    return threats.length ? { general, threats, guards } : null;
+}
+
+function defenseOption(before, board, candidate) {
+    if (!before) return null;
+    const after = kingDefense(board);
+    if (!after || after.threats.length < before.threats.length) return 'block';
+    return after.guards.has(candidate) ? 'guard' : null;
+}
+
 let fieldCache;
-function deploymentOptions(u, b) {
+export function deploymentOptions(u, b) {
+    return deploymentField(u, b)?.options;
+}
+function deploymentField(u, b) {
     if (S.phase !== 'shop' || S.ready[localSide]) return null;
-    if (!mergePending && (!u || u.x !== null || u.s !== localSide)) return null;
+    const placing = u && u.x === null && u.s === localSide;
+    if (!mergePending && !placing && S.raid) return null;
     const sig = JSON.stringify([
         localSide,
         S.round,
@@ -647,7 +676,9 @@ function deploymentOptions(u, b) {
             .filter(Boolean)
             .map((v) => [v.id, v.t, v.s, v.star, v.element, v.x, v.y, v.hp, v.readyAtMs, v.prev]),
     ]);
-    if (fieldCache?.sig === sig) return fieldCache.options;
+    if (fieldCache?.sig === sig) return fieldCache;
+    const defense = kingDefense(b);
+    if (!mergePending && !placing) return (fieldCache = { sig, defense, options: null });
     const options = [];
     function add(candidate, board) {
         const k = key(candidate.x, candidate.y);
@@ -661,7 +692,8 @@ function deploymentOptions(u, b) {
             : plan.protecting
               ? '보호'
               : '대기';
-        options.push({ candidate, plan, action });
+        const help = mergePending ? null : defenseOption(defense, board, candidate);
+        options.push({ candidate, plan, action, help });
     }
     if (mergePending) {
         // Remove the consumed copies before planning with the upgraded ability.
@@ -678,8 +710,53 @@ function deploymentOptions(u, b) {
             }
         }
     }
-    fieldCache = { sig, options };
-    return options;
+    fieldCache = { sig, options, defense };
+    return fieldCache;
+}
+function drawThreats({ general, threats }) {
+    const target = proj(general.x, general.y);
+    for (const { enemy, via } of threats) {
+        const origin = proj(enemy.x, enemy.y);
+        const relay = via && proj(via.x, via.y);
+        if (relay) world.line(origin, relay, '#a8332c', 5, [12, 7]);
+        world.line(relay || origin, target, '#a8332c', 5, [12, 7]);
+        world.disc(origin.x, origin.y, 30, 16, '#b44b3ecc');
+    }
+    world.disc(target.x, target.y, 33, 17, '#b44b3ecc');
+}
+function defenseBadge(x, y, block) {
+    if (block) {
+        rr(x - 11, y - 10, 22, 20, 4, '#70451c', '#fff2b7');
+        rr(x - 7, y - 5, 14, 4, 1, '#ffe090');
+        rr(x - 7, y + 1, 6, 4, 1, '#ffe090');
+        rr(x + 1, y + 1, 6, 4, 1, '#ffe090');
+        return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(x, y - 11);
+    ctx.lineTo(x + 10, y - 7);
+    ctx.lineTo(x + 8, y + 5);
+    ctx.lineTo(x, y + 12);
+    ctx.lineTo(x - 8, y + 5);
+    ctx.lineTo(x - 10, y - 7);
+    ctx.closePath();
+    ctx.fillStyle = '#216095';
+    ctx.fill();
+    ctx.strokeStyle = '#effbff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    rr(x - 2, y - 6, 4, 12, 1, '#aff5ff');
+}
+function drawDefenseBadges(defense, options) {
+    for (const guard of defense.guards) {
+        const p = proj(guard.x, guard.y);
+        defenseBadge(p.x + (p.x > CW / 2 ? -24 : 24), p.y - 30, false);
+    }
+    for (const { candidate, help } of options ?? []) {
+        if (!help) continue;
+        const p = proj(candidate.x, candidate.y);
+        defenseBadge(p.x + (p.x > CW / 2 ? -21 : 21), p.y - 15, help === 'block');
+    }
 }
 function drawForecast({ candidate, plan }) {
     const a = proj(candidate.x, candidate.y);
@@ -792,6 +869,7 @@ function previewFor(u, spot = null) {
             x: u.x,
             y: u.y,
             ghost,
+            defense: ghost ? kingDefense(b) : null,
             legal: legal(u, b),
             cover,
             risk,
@@ -971,8 +1049,11 @@ function drawBoard() {
     const picked = get(selection),
         selected = isVisible(picked) ? picked : null,
         b = visibleOcc();
-    const options = deploymentOptions(selected, b);
+    const field = deploymentField(selected, b);
+    const options = field?.options;
     const preview = previewFor(selected, viewState.hover);
+    const defense = preview?.ghost ? preview.defense : field?.defense;
+    if (defense) drawThreats(defense);
     if (options && mergePending) {
         for (const [i, { candidate }] of options.entries()) {
             const p = proj(candidate.x, candidate.y);
@@ -1080,24 +1161,33 @@ function drawBoard() {
         if (skinMode === 'cute' || isBoss(u)) drawCuteStatus(u, anchor, time);
         else drawClassicStatus(u, anchor, time);
     }
+    if (defense) drawDefenseBadges(defense, preview ? null : options);
     if (preview) {
-        drawForecastLabel('공개 기물 기준 · ' + preview.label);
+        drawForecastLabel((defense ? '장군 위협 · ' : '공개 기물 기준 · ') + preview.label);
     } else if (options?.length) {
         if (mergePending) {
-            const summaries = options.map(({ candidate, action }, i) => {
+            options.forEach(({ candidate }, i) => {
                 const cell = viewCell(candidate);
                 const point = proj(candidate.x, candidate.y);
                 const x = clamp(point.x - 25, cameraInset + 22, CW - cameraInset - 22);
                 const y = point.y - 35;
                 rr(x - 18, y - 12, 36, 24, 6, MERGE_COLORS[i], '#183530');
                 text(cell, x, y, 17, '#142820', 900);
-                return cell + ' ' + (ELEMENTS[candidate.element]?.name ?? '') + ' · ' + action;
             });
-            drawForecastLabel('합성 예상   ' + summaries.join('    |    '));
         } else {
-            drawForecastKey(options[0].candidate);
+            if (defense) {
+                drawForecastLabel(
+                    '첫 행동 ' +
+                        readinessText(forecastDelay(options[0].candidate)) +
+                        ' · 장군 위협 · 갈색 차단 · 파랑 보호 가능',
+                );
+            } else drawForecastKey(options[0].candidate);
         }
     }
+    if (defense && !preview && !options?.length)
+        drawForecastLabel(
+            '장군 위협 ' + defense.threats.length + '기 · 보호 가능 ' + defense.guards.size + '기',
+        );
     drawCombatCaptions(effects, time);
     endLabels();
     frameStats = ctx.endFrame();

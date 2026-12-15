@@ -58,7 +58,7 @@ import {
     buyCost,
 } from './game.js';
 import { countSynergies, ELEMENTS, SYNERGY_THRESHOLDS, synergyLevel } from './progression.js';
-import { renderRoundReport } from './round-report-ui.js';
+import { renderRoundReport, renderDefeat } from './round-report-ui.js';
 import { elementBadge, initProgressionUI, renderProgressionUI } from './progression-ui.js';
 import {
     cdState,
@@ -92,6 +92,7 @@ import {
     artPose,
     skinMode,
     setSkin,
+    deploymentOptions,
     previewFor,
     clearPreview,
     renderStats,
@@ -105,7 +106,6 @@ import {
     unitViewScale,
     viewCell,
     MERGE_COLORS,
-    viewMergeCandidates,
     viewY,
     viewTeam,
 } from './board-art.js';
@@ -269,6 +269,19 @@ function cdText(u, v) {
     }
     return (v.cast ? '타격까지 ' : '') + secondsLeft(v.remainingMs);
 }
+// The compact line describes the path; the full rules stay in the piece details.
+const movementSummary = {
+    p: '앞·좌우 1칸',
+    g: '궁성 선 따라 1칸',
+    k: '궁성 선 따라 1칸',
+    h: '직선 1칸 → 대각 1칸',
+    e: '직선 1칸 → 대각 2칸',
+    c: '기물 1개 넘기',
+    r: '막힐 때까지 직선',
+    bt: '접근 후 주변 8칸',
+    bb: '돌진·근접 휩쓸기',
+    bg: '도약·근접 휩쓸기',
+};
 function renderCooldownHUD(u) {
     const hud = $('cdHud'),
         chip = $('hud-action'),
@@ -293,7 +306,7 @@ function renderCooldownHUD(u) {
         : v
           ? u.act || v.remainingMs === undefined
               ? v.label
-              : v.label + ' · ' + secondsLeft(u.chargeDurationMs)
+              : '주기 · ' + secondsLeft(u.chargeDurationMs)
           : '행동 게이지';
     value.textContent = fresh ? '전투 시 충전' : u ? cdText(u, v) : '기물 선택 시 충전량 표시';
     bar.style.width = 100 * (v?.progress ?? 0) + '%';
@@ -303,11 +316,9 @@ function renderCooldownHUD(u) {
     chip.setAttribute('aria-label', chip.title);
     const movement = $('selectedMove');
     movement.hidden = !u || S.phase !== 'shop';
-    const description = movement.hidden
-        ? ''
-        : `${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' · ' : ''}${TYPES[u.t].name} · ${TYPES[u.t].movement}`;
+    const description = movement.hidden ? '' : movementSummary[u.t];
     if (movement.textContent !== description) movement.textContent = description;
-    movement.title = description;
+    movement.title = movement.hidden ? '' : TYPES[u.t].movement;
 }
 function glyph(u, enemy = false) {
     if (Object.hasOwn(TYPES, u.t || u) && (u.t || u) !== 'k' && TYPES[u.t || u].cost === 0)
@@ -328,13 +339,15 @@ function hasPlacement(t, board) {
 }
 
 function mergeSummary(roster, counts) {
-    const candidates = viewMergeCandidates(mergePending.eligible);
-    const affected = [...new Set(candidates.map((u) => u.element))].filter(
+    const candidates = deploymentOptions(null, visibleOcc());
+    if (!candidates) return '';
+    const affected = [...new Set(candidates.map(({ candidate }) => candidate.element))].filter(
         (id) => synergyLevel(counts[id]) > 0,
     );
     const title = TYPES[mergePending.t].name + ' ' + (mergePending.star + 1) + '성 합성';
     return candidates
-        .map((anchor, i) => {
+        .map(({ candidate, action }, i) => {
+            const anchor = get(candidate.id);
             const remaining = roster.filter(
                 (u) => u === anchor || !mergePending.ids.includes(u.id),
             );
@@ -351,6 +364,7 @@ function mergeSummary(roster, counts) {
             const element = ELEMENTS[anchor.element]?.name ?? '';
             return `<button type="button" class="merge-choice" data-merge-id="${anchor.id}" style="--merge-color:${MERGE_COLORS[i]}" title="${title} · ${cell} ${element} 선택">
                 <b>${cell} ${element} 선택</b>
+                <span class="merge-action">예상 · ${action}</span>
                 <span>${changes.join(' · ') || '오행 변화 없음'}</span>
             </button>`;
         })
@@ -407,6 +421,7 @@ function renderUI() {
         $('endOverlay').dataset.outcome = won ? 'win' : lost ? 'loss' : 'draw';
         $('resultCause').textContent = won ? '적 장군 처치' : lost ? '아군 장군 전사' : '대전 종료';
         $('resultTitle').textContent = won ? '승리!' : lost ? '패배' : '무승부';
+        renderDefeat(S.lastRound, localSide);
         $('resultText').textContent =
             `라운드 ${S.round} · 적 기물 ${S.stats[localSide].kills}개 처치 · 아군 ${S.stats[localSide].lost}개 손실`;
     }
@@ -630,7 +645,7 @@ function renderUI() {
     const candidate = get(selection);
     const picked = isVisible(candidate) ? candidate : null;
     renderTutorial();
-    if (mergePending) $('boardHint').textContent = '합성 · 전장이나 아래 버튼에서 남길 위치 선택';
+    if (mergePending) $('boardHint').textContent = '전장·버튼에서 남길 기물 선택';
     $('boardHint').title = $('boardHint').textContent;
     renderCooldownHUD(picked);
     renderRoundReport(picked, glyph, skinMode);

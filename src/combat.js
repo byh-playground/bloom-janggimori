@@ -1,4 +1,4 @@
-import { recordDamage, recordProc } from './round-report.js';
+import { recordDamage, recordProc, recordProtection } from './round-report.js';
 import { JUDGMENT_DELAY_MS } from './progression.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import {
@@ -677,7 +677,7 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false, coll
         Object.assign(S.fx.at(-1), { amount: raidGold, sourceId: v.id });
     }
     const rescued = v.hp === 0 && tryRescue(v);
-    recordDamage(S, u, v, beforeHp, rescued);
+    recordDamage(S, u, v, beforeHp, rescued, kind === 'counter');
     if (rescued) {
         fx('rescue', x, y, '긴급 구조', v.s, raidSide(u));
         return { killed: false, vacated: true };
@@ -831,6 +831,7 @@ function counterAt(u, a, target) {
         lunge.protectedId = target?.id ?? null;
     }
     if (!startAction(guard, lunge)) return 'none';
+    if (target) recordProtection(S, guard);
     if (ability.judgmentPct) return 'pending';
     return counterHit(guard, u, target, lunge, ability);
 }

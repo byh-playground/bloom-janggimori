@@ -175,6 +175,10 @@ body:not(.showcase-mode) #gameScreen .side {
     gap: 2px;
     justify-content: center;
 }
+#gameScreen .arena-context:has(#roundRecap:not([hidden])) {
+    height: auto;
+    gap: 0;
+}
 #gameScreen .arena-context .cd-hud {
     border: 0;
     padding: 0;
@@ -186,7 +190,7 @@ body:not(.showcase-mode) #gameScreen .side {
 }
 #gameScreen .arena-context .cd-chip {
     display: grid;
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: 11px 3px;
     padding: 2px 4px;
     column-gap: 5px;
@@ -218,8 +222,7 @@ body:not(.showcase-mode) #gameScreen .side {
     align-self: center;
     min-width: 0;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-align: right;
     font-size: 10px;
     line-height: 12px;
 }
