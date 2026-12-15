@@ -30,9 +30,10 @@ export const BOSS_TYPES = Object.freeze({
         windupMs: WINDUP_MS,
         strikeMs: 400,
         range: 5,
+        widenFrom: 3,
         pattern: 'charge',
         role: '직선 돌진',
-        movement: '방향을 맞추고 예고한 직선으로 돌진한다.',
+        movement: '직선으로 최대 5칸 돌진한다. 세 번째 칸부터 양옆도 공격한다.',
     },
     bg: {
         name: '산군 호랑이',
@@ -45,7 +46,8 @@ export const BOSS_TYPES = Object.freeze({
         strikeMs: 500,
         pattern: 'pounce',
         role: '도약 습격',
-        movement: '멀리 있는 기물 주변으로 도약하고 착지 범위를 공격한다.',
+        movement:
+            '먼 기물 옆으로 도약한다. 착지점과 상하좌우, 도약 방향의 대각선 두 칸을 공격한다.',
     },
 });
 const ORDER = Object.keys(BOSS_TYPES);
@@ -88,6 +90,11 @@ export function raidPlan(boss, players, board, width, height) {
                     cells.push([x + dx, y + dy]);
         return cells;
     };
+    // Add the two cells perpendicular to a cardinal direction.
+    const addFlanks = (cells, x, y, dx, dy) => {
+        if (inside(x - dy, y + dx)) cells.push([x - dy, y + dx]);
+        if (inside(x + dy, y - dx)) cells.push([x + dy, y - dx]);
+    };
     const strike = (cells, x, y) => ({ kind: 'strike', cells, x, y });
     const bestStrike = (plans) =>
         plans
@@ -117,6 +124,7 @@ export function raidPlan(boss, players, board, width, height) {
                 const x = boss.x + dx * n,
                     y = boss.y + dy * n;
                 if (!inside(x, y)) break;
+                if (n >= type.widenFrom) addFlanks(cells, x, y, dx, dy);
                 cells.push([x, y]);
                 if (!at(x, y)) landing = [x, y];
             }
@@ -126,11 +134,23 @@ export function raidPlan(boss, players, board, width, height) {
         if (charge) return charge;
     }
     if (type.pattern === 'pounce') {
+        const landingStrike = ([x, y]) => {
+            const cells = around(x, y, false);
+            // Resolve simultaneous hits in the same side-relative order in both arenas.
+            if (boss.raidFor === 1) cells.reverse();
+            const dx = x - boss.x,
+                dy = y - boss.y;
+            // Snap the jump to its dominant axis, preferring vertical on ties.
+            const forwardX = Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) : 0;
+            const forwardY = forwardX ? 0 : Math.sign(dy);
+            addFlanks(cells, x + forwardX, y + forwardY, forwardX, forwardY);
+            return strike(cells, x, y);
+        };
         for (const target of targets.slice().reverse()) {
             const choices = DIRS.map(([dx, dy]) => [target.x + dx, target.y + dy]).filter(
                 ([x, y]) => inside(x, y) && !at(x, y),
             );
-            const pounce = bestStrike(choices.map(([x, y]) => strike(around(x, y, false), x, y)));
+            const pounce = bestStrike(choices.map(landingStrike));
             if (pounce) return pounce;
         }
     }

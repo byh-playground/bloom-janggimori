@@ -451,7 +451,7 @@ function renderUI() {
     $('again').textContent = S.online ? '다시 대전' : '다시 시작';
     $('boardHint').textContent =
         S.phase === 'battle' && arena?.done
-            ? `${arena.won ? '보스 처치' : '장군 사망'} · ${arena.rewardGold}G 획득 · 상대 전투 대기`
+            ? `${arena.won ? '보스 처치' : '레이드 실패 · 다음 라운드 장군 HP 1'} · ${arena.rewardGold}G 획득 · 상대 전투 대기`
             : msg || '장군을 지켜라';
     document.body.classList.toggle('battle-mode', S.phase !== 'shop');
     $('bench').inert = S.phase === 'deploy' || (S.phase === 'shop' && !shop);
