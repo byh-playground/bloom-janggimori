@@ -124,7 +124,7 @@ export async function verifyOnlineDuel(browser, url) {
                         side: g.localSide,
                         units: g.state.units.length,
                         visible: g.visibleBoard().length,
-                        boss: [boss.id,boss.x,boss.y,boss.hp],
+                        boss: [boss.id, boss.x, boss.y, boss.hp],
                         snapshotValid: model.validMatchState(model.captureMatchState()),
                         gold: g.state.gold,
                         hash: matchStateHash(),
@@ -137,8 +137,18 @@ export async function verifyOnlineDuel(browser, url) {
             initial.map((s) => s.side),
             [0, 1],
         );
-        assert.ok(initial.every((s) => s.units === 4 && s.visible === 2 && s.snapshotValid && s.rtc === 'connected'));
-        assert.deepEqual(initial.map((s) => s.boss.slice(1)), [[4,3,350],[4,6,350]]);
+        assert.ok(
+            initial.every(
+                (s) => s.units === 4 && s.visible === 2 && s.snapshotValid && s.rtc === 'connected',
+            ),
+        );
+        assert.deepEqual(
+            initial.map((s) => s.boss.slice(1)),
+            [
+                [4, 3, 350],
+                [4, 6, 350],
+            ],
+        );
         assert.ok(initial.every((s) => s.gold.join(',') === '10,10'));
         assert.equal(initial[0].hash, initial[1].hash);
         console.log('Online duel: initial RTC state synchronized');
@@ -279,9 +289,13 @@ export async function verifyOnlineDuel(browser, url) {
                     return (
                         g.state.phase === 'battle' &&
                         g.state.raid?.length === 2 &&
-                        units.some((u) =>
-                            u.raidFor === g.localSide && u.t === 'bt' &&
-                            u.id === expected[0] && u.x === expected[1] && u.y === expected[2]
+                        units.some(
+                            (u) =>
+                                u.raidFor === g.localSide &&
+                                u.t === 'bt' &&
+                                u.id === expected[0] &&
+                                u.x === expected[1] &&
+                                u.y === expected[2],
                         ) &&
                         units.every((u) => (u.raidFor ?? u.s) === g.localSide)
                     );

@@ -408,8 +408,18 @@ function drawRaidGold(world, e, age, layer) {
     const count = Math.min(11, 4 + e.amount * 2);
     if (layer === 'ground') {
         fx(world, 'flare', 'gold', p.x, p.y, 75, 39, 0, burst * 0.62, burst * 1.6);
-        fx(world, 'ring', 'gold', p.x, p.y, 28 + 88 * wave, 13 + 37 * wave,
-            0, 0.75 * (1 - wave), 1.1 * (1 - wave));
+        fx(
+            world,
+            'ring',
+            'gold',
+            p.x,
+            p.y,
+            28 + 88 * wave,
+            13 + 37 * wave,
+            0,
+            0.75 * (1 - wave),
+            1.1 * (1 - wave),
+        );
         return;
     }
     // A compact fountain of embossed coins; a screen-space receipt carries the

@@ -160,8 +160,16 @@ try {
         };
     });
     assert.deepEqual(preparedBoss, {
-        id: preparedBoss.id, type: 'bt', x: 4, y: 3, hp: 350,
-        onBoard: true, occupied: true, idle: true, preview: null, unsellable: true,
+        id: preparedBoss.id,
+        type: 'bt',
+        x: 4,
+        y: 3,
+        hp: 350,
+        onBoard: true,
+        occupied: true,
+        idle: true,
+        preview: null,
+        unsellable: true,
     });
     assert.match(await page.locator('#boardHint').textContent(), /1\/5/);
     const cameraBeforeBuy = await page.locator('#arenaCamera').boundingBox();
@@ -194,8 +202,9 @@ try {
     assert.equal(
         await page.evaluate(
             () =>
-                window.__game.state.units.filter((u) => u.s === 0 && u.raidFor == null && !u.dead && u.x !== null)
-                    .length,
+                window.__game.state.units.filter(
+                    (u) => u.s === 0 && u.raidFor == null && !u.dead && u.x !== null,
+                ).length,
         ),
         2,
     );
@@ -215,7 +224,10 @@ try {
             tick: g.state.tick,
             visible: g.visibleBoard().filter((u) => u.s === 1 && u.deployedRound === 1).length,
             chargeZero: g.visibleBoard().every((u) => g.cdState(u).progress === 0),
-            boss: g.visibleBoard().filter((u) => u.raidFor === g.localSide).map((u) => [u.id,u.x,u.y,u.hp]),
+            boss: g
+                .visibleBoard()
+                .filter((u) => u.raidFor === g.localSide)
+                .map((u) => [u.id, u.x, u.y, u.hp]),
         };
     });
     assert.equal(deploying.tick, 0);
@@ -230,13 +242,16 @@ try {
         const g = window.__game;
         const units = g.visibleBoard();
         return {
-            boss: units.filter((u) => u.raidFor === g.localSide).map((u) => [u.id,u.t,u.x,u.y]),
+            boss: units.filter((u) => u.raidFor === g.localSide).map((u) => [u.id, u.t, u.x, u.y]),
             otherArmy: units.some((u) => u.raidFor === null && u.s !== g.localSide),
         };
     });
-    assert.deepEqual(visibleRaid, { boss: [[preparedBoss.id,'bt',4,3]], otherArmy: false });
+    assert.deepEqual(visibleRaid, { boss: [[preparedBoss.id, 'bt', 4, 3]], otherArmy: false });
     assert.equal(await page.locator('#battleGold').isVisible(), true);
-    console.log('Prepared boss identity and position:', JSON.stringify({ preparedBoss, deploying, visibleRaid }));
+    console.log(
+        'Prepared boss identity and position:',
+        JSON.stringify({ preparedBoss, deploying, visibleRaid }),
+    );
     assert.match(await page.locator('#enemyTeam').textContent(), /0\/5G/);
     assert.ok(Number.parseFloat(await page.locator('#clock').textContent()) > 10);
     await page.waitForFunction(
@@ -531,7 +546,11 @@ try {
             const rook = g.unit('r', 0, 1, 4, 5, 'fire');
             const remote = g.unit('r', 1, 1, 4, 4, 'earth');
             s.units = [
-                g.king(0), g.king(1), ...s.units.filter((u) => u.raidFor != null), rook, remote,
+                g.king(0),
+                g.king(1),
+                ...s.units.filter((u) => u.raidFor != null),
+                rook,
+                remote,
             ];
             rook.hp = 140;
             g.startBattle();
@@ -576,7 +595,7 @@ try {
             gold: s.gold[0] - gold[0],
             restored: [rook.x, rook.y, rook.hp, remote.x, remote.y, remote.hp],
             bossesRemoved: !s.units.includes(boss) && !s.units.includes(otherBoss),
-            nextBosses: [0,1].map((side) => {
+            nextBosses: [0, 1].map((side) => {
                 const next = model.bossFor(side);
                 return [next.t, next.hp, next.x, next.y, !!next.act];
             }),
@@ -595,7 +614,7 @@ try {
         g.renderUI();
         const layer = document.getElementById('goldFxLayer');
         const raidGoldFx = {
-            receipts: p.goldReceipts[0].map((r) => [r.source,r.amount]),
+            receipts: p.goldReceipts[0].map((r) => [r.source, r.amount]),
             coins: layer.querySelectorAll('.gold-flight-coin[data-source="raid"]').length,
             chip: layer.querySelector('.gold-gain-chip')?.textContent,
             wallet: document.getElementById('battleGold').textContent,
@@ -613,7 +632,7 @@ try {
         };
         g.renderUI();
         const incomeFx = {
-            receipts: p.goldReceipts[0].map((r) => [r.source,r.amount]),
+            receipts: p.goldReceipts[0].map((r) => [r.source, r.amount]),
             chip: layer.querySelector('.gold-gain-chip[data-source="income"]')?.textContent,
             wallet: document.getElementById('gold').textContent,
             battleWalletHidden: document.getElementById('battleGold').hidden,
@@ -697,13 +716,19 @@ try {
     assert.equal(raid.full.gold, 11);
     assert.deepEqual(raid.full.restored, [4, 5, 140, 4, 4, 175]);
     assert.equal(raid.full.bossesRemoved, true);
-    assert.deepEqual(raid.full.nextBosses, [['bb',550,4,3,false],['bb',550,4,6,false]]);
-    assert.deepEqual(raid.raidGoldFx.receipts, [['raid',1]]);
+    assert.deepEqual(raid.full.nextBosses, [
+        ['bb', 550, 4, 3, false],
+        ['bb', 550, 4, 6, false],
+    ]);
+    assert.deepEqual(raid.raidGoldFx.receipts, [['raid', 1]]);
     assert.ok(raid.raidGoldFx.coins >= 4 && raid.raidGoldFx.once);
     assert.equal(raid.raidGoldFx.chip, '보스 +1G');
     assert.equal(raid.raidGoldFx.wallet, '11G');
     assert.equal(raid.raidGoldFx.hidden, false);
-    assert.deepEqual(raid.incomeFx.receipts, [['raid',1],['income',6]]);
+    assert.deepEqual(raid.incomeFx.receipts, [
+        ['raid', 1],
+        ['income', 6],
+    ]);
     assert.equal(raid.incomeFx.chip, '수입 +6G');
     assert.equal(raid.incomeFx.wallet, '17 G');
     assert.equal(raid.incomeFx.battleWalletHidden, true);
@@ -809,6 +834,33 @@ try {
         ),
     );
 
+    const reservedCells = await page.evaluate(async () => {
+        const g = window.__game;
+        const model = await import('/src/game.js');
+        g.reset(11, false, 6);
+        const s = g.state;
+        const survivor = g.unit('p', 1, 1, 2, 5, 'earth');
+        const recruit = g.unit('r', 0);
+        s.units = [
+            g.king(0),
+            g.king(1),
+            ...s.units.filter((u) => u.raidFor != null),
+            survivor,
+            recruit,
+        ];
+        const remoteBoss = model.bossFor(1);
+        return {
+            reserved: !g.canPlace(recruit, 2, 5, g.visibleOcc()),
+            blocked: !g.place(recruit, 2, 5),
+            otherBossDoesNotReserve: g.canPlace(recruit, remoteBoss.x, remoteBoss.y),
+        };
+    });
+    assert.deepEqual(reservedCells, {
+        reserved: true,
+        blocked: true,
+        otherBossDoesNotReserve: true,
+    });
+
     const saleGoldFx = await page.evaluate(() => {
         const g = window.__game;
         g.reset(11, false, 7);
@@ -830,7 +882,10 @@ try {
     assert.deepEqual(saleGoldFx.receipt, ['sell', saleGoldFx.delta]);
     assert.ok(saleGoldFx.delta > 0 && saleGoldFx.coins >= 4);
     assert.equal(saleGoldFx.chip, '판매 +' + saleGoldFx.delta + 'G');
-    console.log('Gold receipt VFX:', JSON.stringify({ raid: raid.raidGoldFx, income: raid.incomeFx, sale: saleGoldFx }));
+    console.log(
+        'Gold receipt VFX:',
+        JSON.stringify({ raid: raid.raidGoldFx, income: raid.incomeFx, sale: saleGoldFx }),
+    );
 
     const results = await page.evaluate(() => {
         const g = window.__game,

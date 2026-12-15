@@ -168,7 +168,10 @@ export function prepareVfx(world, rasterSurface) {
             ctx.arc(32, 30, 23, 3.7, 4.9);
             ctx.stroke();
         }),
-        32, 32, false, { surface: 'part', emissiveColor: [1, 0.68, 0.18] },
+        32,
+        32,
+        false,
+        { surface: 'part', emissiveColor: [1, 0.68, 0.18] },
     );
     // Shared atlas decals; no per-frame rasterization or material creation.
     world.register(

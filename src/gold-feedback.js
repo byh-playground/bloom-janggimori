@@ -18,7 +18,10 @@ export function resetGoldFeedback() {
 }
 function animate(node, keyframes, options) {
     const animation = node.animate(keyframes, options);
-    animation.finished.then(() => node.remove(), () => node.remove());
+    animation.finished.then(
+        () => node.remove(),
+        () => node.remove(),
+    );
 }
 function appendFx(node) {
     const layer = $('goldFxLayer');
@@ -62,12 +65,25 @@ function flyCoins(receipt, origin, destination) {
         const sy = Math.sin(angle) * spread - 18;
         const transform = (x, y, scale, spin = 1) =>
             `translate(${x}px, ${y}px) scale(${scale * spin}, ${scale})`;
-        animate(coin, [
-            { transform: transform(0, 0, 0.55), opacity: 0, offset: 0 },
-            { transform: transform(sx, sy, 1, 0.65), opacity: 1, offset: 0.24 },
-            { transform: transform(dx * 0.55 + sx * 0.6, dy * 0.55 - 30, 0.95), opacity: 1, offset: 0.63 },
-            { transform: transform(dx, dy, 0.38, 0.75), opacity: 0, offset: 1 },
-        ], { duration: 610 + i * 35, delay: i * 17, easing: 'cubic-bezier(.32,.06,.32,1)', fill: 'both' });
+        animate(
+            coin,
+            [
+                { transform: transform(0, 0, 0.55), opacity: 0, offset: 0 },
+                { transform: transform(sx, sy, 1, 0.65), opacity: 1, offset: 0.24 },
+                {
+                    transform: transform(dx * 0.55 + sx * 0.6, dy * 0.55 - 30, 0.95),
+                    opacity: 1,
+                    offset: 0.63,
+                },
+                { transform: transform(dx, dy, 0.38, 0.75), opacity: 0, offset: 1 },
+            ],
+            {
+                duration: 610 + i * 35,
+                delay: i * 17,
+                easing: 'cubic-bezier(.32,.06,.32,1)',
+                fill: 'both',
+            },
+        );
     }
 }
 function gainChip(receipt, destination) {
@@ -81,19 +97,30 @@ function gainChip(receipt, destination) {
     chip.style.top = limit(destination.y + direction * 20, 14, innerHeight - 26) + 'px';
     appendFx(chip);
     const movement = reducedMotion() ? 0 : direction * 12;
-    animate(chip, [
-        { transform: 'translate(-50%, 0) scale(.75)', opacity: 0, offset: 0 },
-        { transform: 'translate(-50%, 0) scale(1.08)', opacity: 1, offset: 0.17 },
-        { transform: 'translate(-50%, 0) scale(1)', opacity: 1, offset: 0.68 },
-        { transform: `translate(-50%, ${movement}px) scale(.98)`, opacity: 0, offset: 1 },
-    ], { duration: 1150, easing: 'ease-out', fill: 'both' });
+    animate(
+        chip,
+        [
+            { transform: 'translate(-50%, 0) scale(.75)', opacity: 0, offset: 0 },
+            { transform: 'translate(-50%, 0) scale(1.08)', opacity: 1, offset: 0.17 },
+            { transform: 'translate(-50%, 0) scale(1)', opacity: 1, offset: 0.68 },
+            { transform: `translate(-50%, ${movement}px) scale(.98)`, opacity: 0, offset: 1 },
+        ],
+        { duration: 1150, easing: 'ease-out', fill: 'both' },
+    );
 }
 function pulse(target, delay = 0) {
-    return target.animate([
-        { transform: 'scale(1)', filter: 'brightness(1)' },
-        { transform: reducedMotion() ? 'scale(1)' : 'scale(1.2)', filter: 'brightness(1.65)', offset: 0.3 },
-        { transform: 'scale(1)', filter: 'brightness(1)' },
-    ], { duration: 480, delay, easing: 'ease-out' });
+    return target.animate(
+        [
+            { transform: 'scale(1)', filter: 'brightness(1)' },
+            {
+                transform: reducedMotion() ? 'scale(1)' : 'scale(1.2)',
+                filter: 'brightness(1.65)',
+                offset: 0.3,
+            },
+            { transform: 'scale(1)', filter: 'brightness(1)' },
+        ],
+        { duration: 480, delay, easing: 'ease-out' },
+    );
 }
 export function renderGoldFeedback() {
     if (document.body.classList.contains('showcase-mode')) return;

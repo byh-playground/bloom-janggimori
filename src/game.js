@@ -578,6 +578,14 @@ function event(t) {
     if (S.logs.length > 8) S.logs.pop();
     dirty = true;
 }
+// A raid has separate combat boards, but survivors return to a single PvP board.
+// Reserve the opponent's persistent piece cells during recruitment, never its boss.
+export function reservedDeploymentCell(side, x, y) {
+    return (
+        !!S.raid &&
+        S.units.some((u) => u.raidFor == null && u.s !== side && onBoard(u) && u.x === x && u.y === y)
+    );
+}
 function canPlace(u, x, y, b = occFor(u)) {
     return (
         u.raidFor == null &&
@@ -586,6 +594,7 @@ function canPlace(u, x, y, b = occFor(u)) {
         inside(x, y) &&
         ownHalf(y, u.s) &&
         !at(b, x, y) &&
+        !reservedDeploymentCell(u.s, x, y) &&
         (u.t !== 'g' || palace(x, y, u.s))
     );
 }
@@ -1140,14 +1149,17 @@ export function validMatchState(snapshot) {
             (receipts) =>
                 Array.isArray(receipts) &&
                 receipts.length <= GOLD_RECEIPT_LIMIT &&
-                receipts.every((r, i) =>
-                    r &&
-                    Number.isSafeInteger(r.seq) && r.seq > 0 &&
-                    (i === 0 || r.seq === receipts[i - 1].seq + 1) &&
-                    Number.isSafeInteger(r.amount) && r.amount > 0 &&
-                    ['raid', 'income', 'sell'].includes(r.source) &&
-                    ((r.x === null && r.y === null) ||
-                        ([r.x, r.y].every(Number.isInteger) && inside(r.x, r.y))),
+                receipts.every(
+                    (r, i) =>
+                        r &&
+                        Number.isSafeInteger(r.seq) &&
+                        r.seq > 0 &&
+                        (i === 0 || r.seq === receipts[i - 1].seq + 1) &&
+                        Number.isSafeInteger(r.amount) &&
+                        r.amount > 0 &&
+                        ['raid', 'income', 'sell'].includes(r.source) &&
+                        ((r.x === null && r.y === null) ||
+                            ([r.x, r.y].every(Number.isInteger) && inside(r.x, r.y))),
                 ),
         ) ||
         !Number.isInteger(state.matchSeed) ||
@@ -1310,17 +1322,23 @@ export function validMatchState(snapshot) {
         for (const side of [0, 1]) {
             const a = state.raid[side];
             if (a.bossId === null) {
-                if (!a.done || a.rewardGold !== 0 || state.units.some((u) => u.raidFor === side)) return false;
+                if (!a.done || a.rewardGold !== 0 || state.units.some((u) => u.raidFor === side))
+                    return false;
                 continue;
             }
             const bosses = state.units.filter((u) => u.raidFor === side);
             const boss = bosses[0];
             if (
-                bosses.length !== 1 || boss.id !== a.bossId ||
-                boss.t !== spec.type || boss.raidStats.hp !== spec.hp || boss.raidStats.atk !== spec.atk ||
+                bosses.length !== 1 ||
+                boss.id !== a.bossId ||
+                boss.t !== spec.type ||
+                boss.raidStats.hp !== spec.hp ||
+                boss.raidStats.atk !== spec.atk ||
                 a.rewardGold < raidRewardGold(boss.raidStats.hp, boss.hp) ||
-                (preparing && (a.done || boss.dead || boss.hp !== spec.hp || boss.act || !onBoard(boss)))
-            ) return false;
+                (preparing &&
+                    (a.done || boss.dead || boss.hp !== spec.hp || boss.act || !onBoard(boss)))
+            )
+                return false;
         }
     } else if (state.units.some((u) => u.raidFor !== null)) return false;
     return [0, 1].every(
