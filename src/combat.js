@@ -471,7 +471,7 @@ function fx(kind, x, y, text, s, arena) {
         s,
         arena: S.raid ? arena : null,
         timeMs: S.timeMs,
-        lifeMs: kind === 'trail' ? 320 : 650,
+        lifeMs: kind === 'trail' ? 320 : kind === 'raidGold' ? 900 : 650,
     });
 }
 function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
@@ -496,7 +496,10 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false) {
         fromY: u.y,
     });
     const raidGold = awardRaidDamage(v);
-    if (raidGold) fx('raidGold', x, y, '+' + raidGold + 'G', u.s, raidSide(u));
+    if (raidGold) {
+        fx('raidGold', x, y, '+' + raidGold + 'G', u.s, raidSide(u));
+        Object.assign(S.fx.at(-1), { amount: raidGold, sourceId: v.id });
+    }
     if (v.hp > 0) return { killed: false, vacated: false };
     if (tryRescue(v)) {
         fx('rescue', x, y, '긴급 구조', v.s, raidSide(u));

@@ -1,4 +1,4 @@
-import { S, reset, unit, place, startBattle, chooseAugment } from './game.js';
+import { S, reset, unit, place, startBattle } from './game.js';
 import { ELEMENT_IDS } from './progression.js';
 import { startRound } from './ui.js';
 import { viewState } from './view-state.js';
@@ -52,9 +52,7 @@ let reducedMotion = false;
 
 function loadScene(index) {
     const scene = SCENES[index];
-    reset(scene.seed);
-    chooseAugment(0, S.augmentOffers[0][0]);
-    S.round = 4; // The menu showcases PvP; actual matches begin with PvE.
+    reset(scene.seed, { round: 4 }); // The menu showcases PvP; actual matches begin with PvE.
     S.units = S.units.filter((u) => u.t === 'k');
     viewState.deployment = null;
     for (const [i, [type, side, star, x, y]] of scene.units.entries()) {

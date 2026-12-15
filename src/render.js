@@ -407,7 +407,8 @@ function clearPreview() {
     previewCache = { key: null, value: null };
 }
 function previewFor(u, spot = null) {
-    if (S.phase !== 'shop' || S.ready[localSide] || mergePending || !isVisible(u)) return null;
+    if (S.phase !== 'shop' || S.ready[localSide] || mergePending || !isVisible(u) || isBoss(u))
+        return null;
     const ghost = u.x === null,
         b = visibleOcc();
     if (ghost && (!spot || !canPlace(u, spot.x, spot.y, b))) return null;
@@ -622,11 +623,12 @@ function drawBoard() {
                   : e.kind === 'hit'
                     ? '#ffe3a2'
                     : '#d3f2ff';
-            drawLabel(e.text, p.x, p.y - (gold ? 60 : 37) - f * 22, gold ? 19 : 16, c, {
-                weight: 800,
-                stroke: '#25312b',
-                strokeWidth: 3,
-                alpha: 1 - f,
+            const pop = gold ? Math.sin(Math.PI * Math.min(1, f * 3)) : 0;
+            drawLabel(e.text, p.x, p.y - (gold ? 60 : 37) - f * 22, gold ? 21 + 6 * pop : 16, c, {
+                weight: 900,
+                stroke: gold ? '#5c3516' : '#25312b',
+                strokeWidth: gold ? 4 : 3,
+                alpha: gold ? Math.min(1, (1 - f) * 3) : 1 - f,
             });
         }
     }

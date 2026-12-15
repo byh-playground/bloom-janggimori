@@ -54,7 +54,10 @@
             <header class="head arena-head">
                 <div class="boardbar">
                     <div class="team">
-                        <div class="team-name" id="myTeam">초 · 나</div>
+                        <div class="team-name team-wallet-line">
+                            <span id="myTeam">초 · 나</span>
+                            <span id="battleGold" class="battle-gold" hidden>10G</span>
+                        </div>
                         <div class="kinghp">
                             <span id="hp0">320</span>
                             <div class="hpbar"><i id="hpbar0"></i></div>
@@ -193,6 +196,8 @@
                 </div>
             </main>
         </div>
+        <div id="goldFxLayer" aria-hidden="true"></div>
+        <span id="goldStatus" class="sr-only" role="status"></span>
         <div class="drag-ghost" id="dragGhost"></div>
         <dialog class="help duel-dialog" id="augmentDialog" aria-labelledby="augmentTitle">
             <div class="duel-card">

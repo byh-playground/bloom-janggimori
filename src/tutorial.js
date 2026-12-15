@@ -39,7 +39,7 @@ export function renderTutorial() {
         target = S.phase === 'end' ? 'again' : 'shop';
         label = '5/5 생존 기물은 돌아와요! 병력을 보충하고 4라운드부터 상대 장군에 도전하세요.';
     } else if (S.phase === 'deploy') {
-        label = '4/5 양쪽의 비밀 배치가 공개되고 기물이 합류합니다.';
+        label = '4/5 보스는 그대로 있고 새로 배치한 기물이 합류합니다.';
     } else if (S.phase === 'battle') {
         if (S.raid?.[0].done) {
             label = '4/5 내 레이드 종료! 상대 전투가 끝나면 병력이 돌아와요.';
@@ -52,7 +52,7 @@ export function renderTutorial() {
         label = '3/5 안전하게 배치했다면 보스 레이드 시작!';
     } else if (own.length) {
         target = 'board';
-        label = '2/5 충전 중에는 무방비! 안전한 칸에 배치하세요.';
+        label = '2/5 보스 위치를 보고 안전한 칸에 배치하세요.';
     } else {
         target = 'shop';
         label = '1/5 같은 속성의 기물을 모으며 기물을 구매하세요.';

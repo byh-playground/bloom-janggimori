@@ -276,6 +276,12 @@ function impactStyle(e) {
 }
 export function collectImpactLights(world, events, timeMs) {
     for (const e of events) {
+        if (e.kind === 'raidGold') {
+            const p = proj(e.x, e.y);
+            const fall = (1 - sat((timeMs - e.timeMs) / 300)) ** 2;
+            world.pointLight(p.x, p.y - 25, 48, 105, RGB.gold, 1.45 * fall);
+            continue;
+        }
         if (e.kind === 'raidImpact') {
             const st = STYLES[e.sourceType];
             const p = proj(e.x, e.y);
@@ -393,6 +399,37 @@ function drawRaidImpact(world, e, age, layer) {
         fx(world, 'star', st.color, p.x, p.y - 12, 35, 28, angle, flash * 0.88, flash * 2.3);
     }
 }
+function drawRaidGold(world, e, age, layer) {
+    const p = proj(e.x, e.y);
+    const t = sat(age / e.lifeMs);
+    const burst = (1 - sat(age / 180)) ** 2;
+    const wave = 1 - (1 - sat(age / 420)) ** 2;
+    const fade = 1 - sat((t - 0.48) / 0.52);
+    const count = Math.min(11, 4 + e.amount * 2);
+    if (layer === 'ground') {
+        fx(world, 'flare', 'gold', p.x, p.y, 75, 39, 0, burst * 0.62, burst * 1.6);
+        fx(world, 'ring', 'gold', p.x, p.y, 28 + 88 * wave, 13 + 37 * wave,
+            0, 0.75 * (1 - wave), 1.1 * (1 - wave));
+        return;
+    }
+    // A compact fountain of embossed coins; a screen-space receipt carries the
+    // same grant to the wallet even when the final hit immediately ends a raid.
+    const seed = (e.sourceId * 65537 + e.timeMs) >>> 0;
+    for (let i = 0; i < count; i++) {
+        const f = sat((age - i * 13) / 760);
+        const angle = random(seed, i) * Math.PI * 2;
+        const spread = 14 + random(seed, i + 16) * 26;
+        const lift = Math.sin(Math.PI * f) * 30 + 24 * f;
+        const x = p.x + Math.cos(angle) * spread * Math.sin(Math.PI * f * 0.83);
+        const y = p.y - 36 + Math.sin(angle) * spread * f * 0.38 - lift;
+        const spin = 0.28 + 0.72 * Math.abs(Math.cos(f * Math.PI * 4 + i * 0.8));
+        const size = 15 + random(seed, i + 32) * 5;
+        shape(world, 'gold-coin', x, y, size * spin, size, angle * 0.12, fade, 0.18 + burst * 0.65);
+        if (i % 2 === 0)
+            fx(world, 'star', 'gold', x + 5, y - 5, 7, 7, 0, fade * spin * 0.8, fade * 0.9);
+    }
+    fx(world, 'star', 'gold', p.x, p.y - 35, 32, 32, 0, burst * 0.8, burst * 2);
+}
 // Ground light, rings and dust are painted behind the depth-sorted characters.
 // Airborne sparks and small directional highlights are placed around the silhouette.
 export function drawImpactEffects(world, events, timeMs, layer) {
@@ -401,6 +438,10 @@ export function drawImpactEffects(world, events, timeMs, layer) {
             t = sat(age / e.lifeMs),
             p = proj(e.x, e.y);
         if (t >= 1) continue;
+        if (e.kind === 'raidGold') {
+            drawRaidGold(world, e, age, layer);
+            continue;
+        }
         if (e.kind === 'raidImpact') {
             drawRaidImpact(world, e, age, layer);
             continue;

@@ -245,6 +245,7 @@ function prepareAugments() {
 function freezeRoundSynergies() {
     S.roundSynergies = [synergyCounts(0), synergyCounts(1)];
     for (const u of allBoard()) {
+        if (u.raidFor != null) continue;
         const newcomer = u.deployedRound === S.round;
         if (S.round === 1 || newcomer) chargeAction(u);
         u.shield =
@@ -405,8 +406,6 @@ function allBoard() {
 function isVisible(u) {
     if (!u) return false;
     if (S.raid) return raidSide(u) === localSide;
-    if (isRaidRound(S.round) && (S.phase === 'shop' || S.phase === 'deploy'))
-        return u.s === localSide;
     return !(S.phase === 'shop' && u.s !== localSide && u.deployedRound === S.round);
 }
 export const raidSide = (u) => u.raidFor ?? u.s;
@@ -548,6 +547,23 @@ function legal(u, b) {
 function income(s) {
     return 5 + Math.min(5, Math.floor(S.gold[s] / 10));
 }
+// A bounded, deterministic receipt journal survives the transition to the next shop.
+// Balance is authoritative; receipts are consumed only by local presentation.
+const GOLD_RECEIPT_LIMIT = 8;
+function creditGold(side, amount, source, point = null) {
+    if (amount <= 0) return;
+    S.gold[side] += amount;
+    const receipts = S.goldReceipts[side];
+    receipts.push({
+        seq: (receipts.at(-1)?.seq ?? 0) + 1,
+        amount,
+        source,
+        x: point?.x ?? null,
+        y: point?.y ?? null,
+    });
+    if (receipts.length > GOLD_RECEIPT_LIMIT) receipts.shift();
+    invalidate();
+}
 function price(u) {
     const c = TYPES[u.t].cost;
     const value = u.star === 1 ? c : c * Math.pow(3, u.star - 1) - (c === 1 ? 0 : 1);
@@ -562,8 +578,9 @@ function event(t) {
     if (S.logs.length > 8) S.logs.pop();
     dirty = true;
 }
-function canPlace(u, x, y, b = occ()) {
+function canPlace(u, x, y, b = occFor(u)) {
     return (
+        u.raidFor == null &&
         alive(u) &&
         u.x === null &&
         inside(x, y) &&
@@ -683,8 +700,8 @@ function buy(s, i) {
 function sell(id = selection, s = localSide) {
     if (!editable(s)) return false;
     const u = get(id);
-    if (!u || u.s !== s || u.t === 'k') return false;
-    S.gold[s] += price(u);
+    if (!u || u.s !== s || u.t === 'k' || u.raidFor != null) return false;
+    creditGold(s, price(u), 'sell', u);
     u.dead = true;
     u.act = null;
     if (s === localSide) {
@@ -715,15 +732,15 @@ function deployAI() {
                 { g: 0, p: 1, r: 2, h: 3, e: 3, c: 4 }[b.t],
         );
     for (const u of pending) {
-        let b = occ(),
+        let b = occFor(u),
             best = null,
             bs = -Infinity;
         for (let y = 0; y < 5; y++)
             for (let x = 0; x < W; x++) {
                 if (!canPlace(u, x, y, b)) continue;
                 let score = 0;
-                const enemies = S.units.filter((v) => onBoard(v) && v.s === 0);
-                const own = S.units.filter((v) => onBoard(v) && v.s === 1);
+                const enemies = b.filter((v) => v && v.s !== u.s);
+                const own = b.filter((v) => v && v.s === u.s);
                 const minEnemy = Math.min(...enemies.map((v) => dist(x, y, v.x, v.y)));
                 if (u.t === 'g') score = 8 - dist(x, y, 4, 1) * 1.6 + (y === 2 ? 2 : 0);
                 else if (u.t === 'p') score = y * 2 - Math.abs(x - 4) * 0.4;
@@ -787,7 +804,7 @@ function aiBuyScore({ t }) {
         rng() * 0.2
     );
 }
-function reset(useSeed = 1, { online = false } = {}) {
+function reset(useSeed = 1, { online = false, round = 1 } = {}) {
     uid = 0;
     seed = useSeed >>> 0 || 1;
     S = {
@@ -797,7 +814,7 @@ function reset(useSeed = 1, { online = false } = {}) {
         ready: [false, false],
         pending: [null, null],
         deployElapsedMs: 0,
-        round: 1,
+        round,
         roundStartTick: 0,
         get timeMs() {
             return TIME.tickToMs(this.tick);
@@ -809,6 +826,7 @@ function reset(useSeed = 1, { online = false } = {}) {
             );
         },
         gold: [10, 10],
+        goldReceipts: [[], []],
         shops: [[], []],
         matchSeed: seed,
         elementRolls: [0, 0],
@@ -830,6 +848,7 @@ function reset(useSeed = 1, { online = false } = {}) {
     };
     S.shops = [rollShop(0), rollShop(1)];
     S.units.push(unit('k', 0, 1, 4, 8), unit('k', 1, 1, 4, 1));
+    prepareRaid();
     selection = null;
     mergePending = null;
     msg = '';
@@ -871,7 +890,7 @@ function startBattle() {
     S.phase = 'battle';
     S.roundStartTick = S.tick;
     S.fx = [];
-    if (isRaidRound(S.round)) beginRaid();
+    if (S.raid) beginRaid();
     if (!get(selection) || !onBoard(get(selection))) selection = null;
     say(
         S.raid
@@ -898,10 +917,11 @@ function endRound() {
     S.rerollUsed = [false, false];
     S.augmentUses = [newRoundUses(), newRoundUses()];
     for (let s = 0; s < 2; s++) {
-        S.gold[s] += income(s);
+        creditGold(s, income(s), 'income');
         if (!S.lock[s]) S.shops[s] = rollShop(s);
         S.lock[s] = false;
     }
+    prepareRaid();
     prepareAugments();
     if (!S.online) aiShop();
     say(
@@ -912,25 +932,17 @@ function endRound() {
     event(`라운드 ${S.round} · 병력 보충`);
     dirty = true;
 }
-function beginRaid() {
+// Create the actual neutral bosses when the shop opens, not at battle start.
+// Their cells are reserved in each independent arena throughout preparation.
+function prepareRaid() {
     const spec = raidSpec(S.round);
-    S.raid = [0, 1].map((side) => ({
+    if (!spec) return;
+    S.raid = [0, 1].map(() => ({
         bossId: null,
         done: false,
         won: false,
         rewardGold: 0,
-        before: S.units
-            .filter((u) => u.s === side && onBoard(u))
-            .map((u) => ({
-                id: u.id,
-                x: u.x,
-                y: u.y,
-                hp: u.hp,
-                remainingMs: Math.max(0, u.readyAtMs - S.timeMs),
-                chargeDurationMs: u.chargeDurationMs,
-                prev: u.prev,
-                artFace: u.artFace ?? 0,
-            })),
+        before: [],
     }));
     for (const side of [0, 1]) {
         const board = occ(arenaUnits(side));
@@ -956,17 +968,35 @@ function beginRaid() {
         chargeAction(boss);
     }
 }
+function beginRaid() {
+    for (const side of [0, 1]) {
+        // Snapshot AFTER buying, placement and synergy freeze. Never recreate the boss.
+        S.raid[side].before = arenaUnits(side)
+            .filter((u) => u.raidFor == null)
+            .map((u) => ({
+                id: u.id,
+                x: u.x,
+                y: u.y,
+                hp: u.hp,
+                remainingMs: Math.max(0, u.readyAtMs - S.timeMs),
+                chargeDurationMs: u.chargeDurationMs,
+                prev: u.prev,
+                artFace: u.artFace ?? 0,
+            }));
+        const boss = bossFor(side);
+        if (boss) chargeAction(boss);
+    }
+}
 // Credit each newly crossed HP milestone immediately, once per arena.
 export function awardRaidDamage(boss) {
     const side = boss.raidFor;
     const arena = S.raid?.[side];
-    if (!arena || arena.done || arena.bossId !== boss.id) return 0;
+    if (S.phase !== 'battle' || !arena || arena.done || arena.bossId !== boss.id) return 0;
     const earned = raidRewardGold(unitStat(boss, 'hp'), boss.hp);
     const added = Math.max(0, earned - arena.rewardGold);
     if (added) {
         arena.rewardGold += added;
-        S.gold[side] += added;
-        invalidate();
+        creditGold(side, added, 'raid', boss);
     }
     return added;
 }
@@ -1105,6 +1135,21 @@ export function validMatchState(snapshot) {
         !pair(state.ready, (value) => typeof value === 'boolean') ||
         !pair(state.lock, (value) => typeof value === 'boolean') ||
         !pair(state.gold, (value) => Number.isSafeInteger(value) && value >= 0) ||
+        !pair(
+            state.goldReceipts,
+            (receipts) =>
+                Array.isArray(receipts) &&
+                receipts.length <= GOLD_RECEIPT_LIMIT &&
+                receipts.every((r, i) =>
+                    r &&
+                    Number.isSafeInteger(r.seq) && r.seq > 0 &&
+                    (i === 0 || r.seq === receipts[i - 1].seq + 1) &&
+                    Number.isSafeInteger(r.amount) && r.amount > 0 &&
+                    ['raid', 'income', 'sell'].includes(r.source) &&
+                    ((r.x === null && r.y === null) ||
+                        ([r.x, r.y].every(Number.isInteger) && inside(r.x, r.y))),
+                ),
+        ) ||
         !Number.isInteger(state.matchSeed) ||
         state.matchSeed < 1 ||
         state.matchSeed > 0xffffffff ||
@@ -1229,10 +1274,12 @@ export function validMatchState(snapshot) {
             cells.add(cell);
         }
     }
+    if ((state.raid !== null) !== isRaidRound(state.round)) return false;
     if (state.raid !== null) {
+        const spec = raidSpec(state.round);
+        const preparing = state.phase === 'shop' || state.phase === 'deploy';
         if (
-            state.phase !== 'battle' ||
-            !isRaidRound(state.round) ||
+            state.phase === 'end' ||
             !pair(
                 state.raid,
                 (a) =>
@@ -1246,6 +1293,7 @@ export function validMatchState(snapshot) {
                     (!a.won || a.rewardGold === RAID_REWARD_GOLD) &&
                     (a.bossId === null || Number.isSafeInteger(a.bossId)) &&
                     Array.isArray(a.before) &&
+                    (!preparing || (!a.before.length && a.rewardGold === 0 && !a.won)) &&
                     a.before.every(
                         (v) =>
                             ids.has(v.id) &&
@@ -1262,11 +1310,17 @@ export function validMatchState(snapshot) {
         for (const side of [0, 1]) {
             const a = state.raid[side];
             if (a.bossId === null) {
-                if (!a.done || a.rewardGold !== 0) return false;
+                if (!a.done || a.rewardGold !== 0 || state.units.some((u) => u.raidFor === side)) return false;
                 continue;
             }
-            const boss = state.units.find((u) => u.id === a.bossId && u.raidFor === side);
-            if (!boss || a.rewardGold < raidRewardGold(boss.raidStats.hp, boss.hp)) return false;
+            const bosses = state.units.filter((u) => u.raidFor === side);
+            const boss = bosses[0];
+            if (
+                bosses.length !== 1 || boss.id !== a.bossId ||
+                boss.t !== spec.type || boss.raidStats.hp !== spec.hp || boss.raidStats.atk !== spec.atk ||
+                a.rewardGold < raidRewardGold(boss.raidStats.hp, boss.hp) ||
+                (preparing && (a.done || boss.dead || boss.hp !== spec.hp || boss.act || !onBoard(boss)))
+            ) return false;
         }
     } else if (state.units.some((u) => u.raidFor !== null)) return false;
     return [0, 1].every(

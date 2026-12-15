@@ -118,6 +118,58 @@ export function prepareVfx(world, rasterSurface) {
             emissive,
         );
     }
+    // Embossed gold medallion. The existing material authoring builds its normal/ORM
+    // once, so actual coin particles share the same PBR quad batch and HDR lighting.
+    world.register(
+        'fx:gold-coin',
+        rasterSurface(64, 64, (ctx) => {
+            const edge = ctx.createLinearGradient(9, 6, 55, 58);
+            edge.addColorStop(0, '#fff0aa');
+            edge.addColorStop(0.28, '#f8ca60');
+            edge.addColorStop(0.62, '#d99c42');
+            edge.addColorStop(1, '#79502c');
+            ctx.fillStyle = '#70401d';
+            ctx.beginPath();
+            ctx.ellipse(32, 34, 26, 27, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = edge;
+            ctx.beginPath();
+            ctx.arc(32, 30, 25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffebac';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(32, 30, 21, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = '#a96928';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(32, 30, 17, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = '#a96928';
+            ctx.beginPath();
+            ctx.moveTo(32, 17);
+            ctx.lineTo(44, 30);
+            ctx.lineTo(32, 43);
+            ctx.lineTo(20, 30);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#fff1bf';
+            ctx.beginPath();
+            ctx.moveTo(32, 19);
+            ctx.lineTo(40, 30);
+            ctx.lineTo(32, 40);
+            ctx.lineTo(24, 30);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#fff8da';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(32, 30, 23, 3.7, 4.9);
+            ctx.stroke();
+        }),
+        32, 32, false, { surface: 'part', emissiveColor: [1, 0.68, 0.18] },
+    );
     // Shared atlas decals; no per-frame rasterization or material creation.
     world.register(
         'fx:raid-cell',
