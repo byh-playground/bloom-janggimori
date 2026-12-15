@@ -59,4 +59,29 @@ export async function verifyRoundReport(page) {
     await page.locator('#shop [data-i="0"]').click();
     await page.locator('#bench .slot.augmented').waitFor();
     console.log('Round report, MVP, augment choice and shop:', result);
+    // The largest hit and the final hit belong to different rooks. The latter
+    // must only receive credit for the 25 remaining HP.
+    await page.evaluate(() => {
+        const g = window.__game;
+        g.reset(11, false, 4);
+        const s = g.state;
+        g.king(0).hp = 185;
+        const first = g.unit('r', 1, 3, 4, 4, 'fire');
+        const last = g.unit('r', 1, 1, 8, 8, 'wood');
+        s.units = [g.king(0), g.king(1), first, last];
+        g.startBattle();
+        for (const u of s.units) u.readyAtMs = 40000;
+        first.readyAtMs = 100;
+        last.readyAtMs = 1100;
+        g.step();
+        first.readyAtMs = 40000;
+        while (s.phase === 'battle' && s.tick < 35) g.step();
+        g.renderUI();
+    });
+    assert.match(await page.locator('#resultDefense').innerText(), /결정타 · 적 차 1성 .*I2/);
+    await page.locator('#endReport').click();
+    const defense = await page.locator('.defense-report').innerText();
+    assert.match(defense, /적 차 3성 .*E6.*160/);
+    assert.match(defense, /장군 피격 2회/);
+    await page.locator('#closeReport').click();
 }

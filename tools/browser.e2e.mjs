@@ -257,7 +257,13 @@ try {
         const g = window.__game;
         return g.types[g.state.units.find((u) => u.id === g.selected).t].movement;
     });
-    assert.ok((await page.locator('#selectedMove').textContent()).includes(selectedMovement));
+    const movement = page.locator('#selectedMove');
+    assert.equal(await movement.getAttribute('title'), selectedMovement);
+    assert.ok(
+        await movement.evaluate(
+            (el) => el.textContent.length > 0 && el.scrollWidth <= el.clientWidth,
+        ),
+    );
     const beforeGuide = await page.evaluate(() => JSON.stringify(window.__game.state));
     await page.locator('#gameMenu summary').click();
     await page.locator('#helpBtn').click();
@@ -820,7 +826,10 @@ try {
                 adjacent = rear.hp;
             guard.readyAtMs = rook.readyAtMs = 100;
             advance(s, 700);
+            const defender = s.currentRound.sides[0].units.find((u) => u.id === guard.id);
             if (
+                defender.protections !== 1 ||
+                defender.counters !== 0 ||
                 rook.hp !== hp ||
                 ally.hp !== 20 ||
                 s.judgments.length ||
@@ -831,6 +840,8 @@ try {
             const mark = s.judgments[0];
             const counter = star === 2 ? 60 : 120;
             if (
+                defender.protections !== 1 ||
+                defender.counters !== 1 ||
                 mark?.startMs !== 900 ||
                 mark.endMs !== 1400 ||
                 mark.x !== 4 ||
