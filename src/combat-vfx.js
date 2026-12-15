@@ -53,7 +53,7 @@ export function drawRaidWarning(world, boss, timeMs) {
     const pattern = BOSS_TYPES[boss.t].pattern;
     const st = STYLES[boss.t];
     const phase = actionPhase(a, timeMs);
-    const urgent = a.kind === 'raidStrike' ? 1 : phase;
+    const urgent = a.kind === 'attack' ? 1 : phase;
     const throb = 0.5 + 0.5 * Math.sin(urgent * Math.PI * 6);
     for (const [x, y] of a.cells) {
         const p = proj(x, y);
@@ -72,7 +72,7 @@ export function drawRaidWarning(world, boss, timeMs) {
         );
     }
     const origin = proj(a.fromX, a.fromY);
-    const landing = proj(a.landingX ?? a.toX, a.landingY ?? a.toY);
+    const landing = proj(a.toX, a.toY);
     if (pattern === 'charge') {
         const angle = Math.atan2(landing.y - origin.y, landing.x - origin.x);
         const length = Math.hypot(landing.x - origin.x, landing.y - origin.y);
@@ -116,7 +116,7 @@ function drawRaidMotion(world, u, pos, timeMs) {
     const pulse = Math.sin(t * Math.PI);
     const p = proj(pos.x, pos.y);
     const angle = poseAngle(a);
-    if (a.kind === 'raidWindup') {
+    if (a.kind === 'windup') {
         const gathering = 0.25 + t * 0.7;
         const size = 72 - 24 * t;
         fx(
@@ -147,7 +147,7 @@ function drawRaidMotion(world, u, pos, timeMs) {
                 gathering * 0.8,
             );
         }
-    } else if (a.kind === 'raidStrike') {
+    } else if (a.kind === 'attack') {
         if (pattern === 'charge') {
             for (let i = 1; i <= 4; i++) {
                 const fade = (1 - i / 5) * pulse;
@@ -218,8 +218,7 @@ export function drawAttackMotion(world, u, pos, timeMs) {
     const p = proj(pos.x, pos.y),
         angle = poseAngle(a),
         swing = Math.sin(phase * Math.PI);
-    const attacking =
-        a.kind === 'attack' || a.kind === 'raidStrike' || a.kind.startsWith('counter');
+    const attacking = a.kind === 'attack' || a.kind.startsWith('counter');
     const move = a.kind === 'move' || a.kind === 'return';
     if (attacking) {
         const dx = Math.cos(angle),

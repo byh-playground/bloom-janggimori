@@ -5,7 +5,7 @@ export function raidRewardGold(maxHp, hp) {
     return Math.floor((Math.max(0, maxHp - Math.max(0, hp)) * RAID_REWARD_GOLD) / maxHp);
 }
 const ACTION_COOLDOWN_MS = 1500;
-const WINDUP_MS = 1400;
+const WINDUP_MS = 1000;
 export const BOSS_TYPES = Object.freeze({
     bt: {
         name: '수호 거북',
@@ -16,7 +16,6 @@ export const BOSS_TYPES = Object.freeze({
         cooldownMs: ACTION_COOLDOWN_MS,
         windupMs: WINDUP_MS,
         strikeMs: 300,
-        moveCooldownMs: 700,
         pattern: 'slam',
         role: '범위 압박',
         movement: '한 칸씩 접근하고 주변 8칸을 내려찍는다.',
@@ -30,7 +29,6 @@ export const BOSS_TYPES = Object.freeze({
         cooldownMs: ACTION_COOLDOWN_MS,
         windupMs: WINDUP_MS,
         strikeMs: 400,
-        moveCooldownMs: 700,
         range: 5,
         pattern: 'charge',
         role: '직선 돌진',
@@ -45,7 +43,6 @@ export const BOSS_TYPES = Object.freeze({
         cooldownMs: ACTION_COOLDOWN_MS,
         windupMs: WINDUP_MS,
         strikeMs: 500,
-        moveCooldownMs: 700,
         pattern: 'pounce',
         role: '도약 습격',
         movement: '멀리 있는 기물 주변으로 도약하고 착지 범위를 공격한다.',

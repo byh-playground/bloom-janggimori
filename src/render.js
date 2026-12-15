@@ -66,7 +66,7 @@ function visual(u, t) {
             landing: clamp((ageMs - DEPLOYMENT.flightMs) / DEPLOYMENT.settleMs, 0, 1),
         };
     }
-    if (!u.act) return { x: u.x, y: u.y, z: 0 };
+    if (!u.act || u.act.kind === 'windup') return { x: u.x, y: u.y, z: 0 };
     const a = u.act,
         p = actionPhase(a, t);
     const bossMotion = isBoss(u) ? bossVisualMotion(u, a, p) : null;
@@ -79,13 +79,7 @@ function visual(u, t) {
               : 1 - (1 - p) * (1 - p);
     const z =
         Math.sin(p * Math.PI) *
-        (a.kind === 'raidWindup'
-            ? 0
-            : a.kind === 'attack' || a.kind.startsWith('counter')
-              ? 11
-              : a.kind === 'settle'
-                ? 2
-                : 7);
+        (a.kind === 'attack' || a.kind.startsWith('counter') ? 11 : a.kind === 'settle' ? 2 : 7);
     return { x: a.fromX + (a.toX - a.fromX) * v, y: a.fromY + (a.toY - a.fromY) * v, z };
 }
 // 2.5D rendering: a trapezoidal board in world coordinates, depth-sorted octagonal pieces.
@@ -202,7 +196,11 @@ function artPose(u, time, wall) {
             bob = -Math.abs(Math.sin(phase * Math.PI * 2)) * 2.2;
             stretch = 1 + 0.035 * swing;
             squash = 1 - 0.035 * swing;
-        } else if (kind === 'attack' || kind.startsWith('counter')) {
+        } else if (kind === 'windup' && !isBoss(u)) {
+            lean = -0.12 * phase;
+            stretch = 1 + 0.08 * phase;
+            squash = 1 - 0.12 * phase;
+        } else if (!isBoss(u) && (kind === 'attack' || kind.startsWith('counter'))) {
             lean = 0.22 * swing;
             stretch = 1 + 0.13 * swing;
             squash = 1 - 0.08 * swing;
@@ -391,7 +389,7 @@ function drawCuteStatus(u, pos, time) {
     rr(sx, sy + bh + 2, bw, 4.7 * sc, 1.4, '#5a6157');
     if (v.progress > 0) rr(sx, sy + bh + 2, bw * v.progress, 4.7 * sc, 1.4, v.color);
     if (u.act) rr(sx - 1, sy + bh + 1, bw + 2, 4.7 * sc + 2, 2, null, v.color);
-    if (v.cast)
+    if (isBoss(u) && v.cast)
         drawLabel('타격 ' + secondsLeft(v.remainingMs), p.x, sy - 13 * sc, 15 * sc, '#fff0ce', {
             weight: 900,
             stroke: '#561c16',

@@ -381,8 +381,10 @@ try {
             progress: g.cdState(defender).progress,
         };
         const beforeReady = !defender.act && !g.canStart(defender);
+        const attackingBeforeHit = enemy.act?.kind;
         g.step();
         const firstActionMs = defender.act?.startMs;
+        const hpAfterHit = defender.hp;
 
         resetTimingFixture();
         s = g.state;
@@ -419,6 +421,8 @@ try {
             exposed,
             beforeReady,
             firstActionMs,
+            attackingBeforeHit,
+            hpAfterHit,
             benchCharge,
             survivingCharge,
             survivorReadyAtMs,
@@ -440,7 +444,10 @@ try {
     assert.equal(charges.survivorsPreserved, true);
     assert.equal(charges.newChargeZero, true);
     assert.equal(charges.before.progress, 0);
-    assert.equal(charges.exposed.hp, 210);
+    // Rook spends 1000ms charging, 300ms winding up, then 200ms reaching the elephant.
+    assert.equal(charges.attackingBeforeHit, 'attack');
+    assert.equal(charges.exposed.hp, 250);
+    assert.equal(charges.hpAfterHit, 210);
     assert.equal(charges.exposed.act, null);
     assert.ok(charges.exposed.progress > 0 && charges.exposed.progress < 1);
     assert.equal(charges.beforeReady, true);
@@ -843,13 +850,27 @@ try {
             const boss = model.bossFor(0);
             for (const u of s.units) if (u !== boss) u.readyAtMs = 20000;
             const hp = rook.hp;
-            while (boss.act?.kind !== 'raidWindup' && s.tick < 60) g.step();
-            if (boss.act?.kind !== 'raidWindup') throw Error('No boss telegraph');
-            const cells = boss.act.cells;
+            const spec = g.types[boss.t];
+            if (spec.cooldownMs !== 1500 || spec.windupMs !== 1000 || spec.strikeMs !== 300)
+                throw Error('Unexpected turtle timing');
+            while (s.timeMs < spec.cooldownMs) g.step();
+            if (boss.act?.kind !== 'move' || boss.readyAtMs !== 2 * spec.cooldownMs)
+                throw Error('Approach must spend the same cooldown as a boss attack');
+            while (boss.act?.kind !== 'windup' && s.tick < 60) g.step();
+            if (boss.act?.kind !== 'windup' || s.timeMs !== 2 * spec.cooldownMs)
+                throw Error('Wrong boss telegraph timing');
+            const { cells, endMs, impactMs: deadline } = boss.act;
+            const readyAtMs = s.timeMs + spec.cooldownMs;
             const cast = actionDisplay(boss);
-            if (!cast.cast || cast.progress !== 0 || cast.remainingMs !== 1700)
-                throw Error('Turtle cast must start empty with 1.7s to impact');
-            const deadline = s.timeMs + cast.remainingMs;
+            if (
+                !cast.cast ||
+                cast.progress !== 0 ||
+                cast.remainingMs !== spec.windupMs + spec.strikeMs ||
+                endMs !== s.timeMs + spec.windupMs ||
+                deadline !== endMs + spec.strikeMs ||
+                boss.readyAtMs !== readyAtMs
+            )
+                throw Error('Turtle must commit one action and show time to impact');
             if (!cells.some(([x, y]) => x === rook.x && y === rook.y))
                 throw Error('Rook was not targeted');
             if (escape) {
@@ -860,18 +881,23 @@ try {
                 if (!safe || !g.move(rook, safe)) throw Error('Legal dodge failed');
                 rook.readyAtMs = 20000;
             }
-            while (
-                !s.fx.some((e) => e.kind === 'raidImpact' && e.sourceId === boss.id) &&
-                s.tick < 100
+            while (s.timeMs < endMs && s.tick < 100) g.step();
+            if (
+                boss.act?.kind !== 'attack' ||
+                boss.readyAtMs !== readyAtMs ||
+                actionDisplay(boss).remainingMs !== spec.strikeMs ||
+                rook.hp !== hp
             )
-                g.step();
+                throw Error('Boss launch must preserve the committed cooldown and delay damage');
+            while (s.timeMs < deadline && s.tick < 100) g.step();
             const impact = s.fx.find((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
             if (
                 impact?.timeMs !== deadline ||
-                actionDisplay(boss).progress !== 0 ||
-                actionDisplay(boss).remainingMs !== 1500
+                boss.readyAtMs !== readyAtMs ||
+                boss.act ||
+                actionDisplay(boss).remainingMs !== 200
             )
-                throw Error('Turtle gauge must reset on impact');
+                throw Error('Turtle must resume the last 200ms of its original cooldown');
             const hits = s.fx.filter((e) => e.kind === 'hit' && e.sourceId === boss.id);
             viewState.offsetMs = 0;
             drawBoard();
@@ -1103,10 +1129,32 @@ try {
             // Freeze other actors only in this isolated impact fixture.
             for (const u of s.units) if (u !== cannon) u.readyAtMs = 10000;
             while (s.timeMs < g.actionCooldownMs(cannon)) g.step();
-            if (cannon.act?.kind !== 'attack') throw Error('Cannon did not start a legal attack');
-            // Move out of the committed destination before impact; the screen stays in place.
+            const windup = cannon.act;
+            const readyAtMs = s.timeMs + g.actionCooldownMs(cannon);
+            if (
+                windup?.kind !== 'windup' ||
+                windup.startMs !== 2000 ||
+                windup.endMs !== 2100 ||
+                cannon.readyAtMs !== readyAtMs
+            )
+                throw Error('Cannon must spend its action once at windup start');
+            if (g.canStart(cannon, readyAtMs) || g.move(cannon, { x: 4, y: 4 }))
+                throw Error('A committed windup cannot be interrupted by movement');
+            // Leave the declared point during preparation. The cannon must still fire at it.
             if (miss) target.x = 5;
+            while (s.timeMs < windup.endMs && s.timeMs < 5000) g.step();
+            if (
+                cannon.act?.kind !== 'attack' ||
+                cannon.act.toX !== 4 ||
+                cannon.act.toY !== 3 ||
+                cannon.act.impactMs !== windup.impactMs ||
+                cannon.readyAtMs !== readyAtMs ||
+                target.hp !== initialHp
+            )
+                throw Error('Cannon launch changed target, damage timing or action deadline');
             for (let i = 0; i < 20 && s.fx.length === 0; i++) g.step();
+            if (cannon.readyAtMs !== readyAtMs)
+                throw Error('Cannon spent a second cooldown on impact');
             s.phase = 'shop';
             drawBoard();
             result.push({

@@ -37,6 +37,7 @@ const TYPES = {
     ...BOSS_TYPES,
     p: {
         cooldownMs: 1200,
+        windupMs: 200,
         name: '졸',
         glyph: '卒',
         cost: 1,
@@ -47,6 +48,7 @@ const TYPES = {
     },
     g: {
         cooldownMs: 1200,
+        windupMs: 200,
         name: '사',
         glyph: '士',
         cost: 1,
@@ -57,6 +59,7 @@ const TYPES = {
     },
     h: {
         cooldownMs: 800,
+        windupMs: 300,
         name: '마',
         glyph: '馬',
         cost: 2,
@@ -67,6 +70,7 @@ const TYPES = {
     },
     e: {
         cooldownMs: 1500,
+        windupMs: 200,
         name: '상',
         glyph: '象',
         cost: 2,
@@ -77,6 +81,7 @@ const TYPES = {
     },
     c: {
         cooldownMs: 2000,
+        windupMs: 100,
         name: '포',
         glyph: '包',
         cost: 3,
@@ -87,6 +92,7 @@ const TYPES = {
     },
     r: {
         cooldownMs: 1000,
+        windupMs: 300,
         name: '차',
         glyph: '車',
         cost: 3,
@@ -97,6 +103,7 @@ const TYPES = {
     },
     k: {
         cooldownMs: 2000,
+        windupMs: 100,
         name: '장군',
         glyph: '將',
         cost: 0,
