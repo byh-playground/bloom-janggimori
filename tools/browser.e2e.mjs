@@ -750,9 +750,16 @@ try {
         const fxCount = layer.childElementCount;
         g.renderUI();
         raidGoldFx.once = fxCount === layer.childElementCount;
+        // One real slam before timeout. Both survivors keep the damage, not the raid positions.
+        partial.boss.y = 7;
+        partial.rook.y = 6;
+        partial.boss.readyAtMs = p.timeMs;
+        while (partial.rook.hp === 140 && p.tick < 150) g.step();
+        partial.boss.readyAtMs = 40000;
         while (p.phase === 'battle' && p.tick < 301) g.step();
         const timeout = {
             ...beforeTimeout,
+            survivors: [partial.rook.y, partial.rook.hp, g.king(0).hp],
             ticks: p.tick,
             round: p.round,
             finalGold: p.gold[0] - partial.gold[0],
@@ -772,13 +779,14 @@ try {
         failure.rook.readyAtMs = 40000;
         failure.rook.act = null;
         const general = g.king(0);
-        general.hp = 1;
+        general.hp = 20;
         general.y = 4; // Isolated fixture: stand in the actual boss slam.
         failure.boss.readyAtMs = f.timeMs;
         while (!f.raid[0].done && f.tick < 150) g.step();
         if (!f.raid[0].done) throw Error('General death fixture failed');
         const failed = {
             dead: general.dead,
+            waitingHp: general.hp,
             won: f.raid[0].won,
             earned: f.raid[0].rewardGold,
             earnedGold: f.gold[0] - failure.gold[0],
@@ -859,8 +867,16 @@ try {
     assert.equal(raid.incomeFx.chip, '수입 +6G');
     assert.equal(raid.incomeFx.wallet, '17 G');
     assert.equal(raid.incomeFx.battleWalletHidden, true);
-    assert.deepEqual(raid.timeout, { earned: 1, gold: 1, ticks: 300, round: 2, finalGold: 7 });
+    assert.deepEqual(raid.timeout, {
+        survivors: [5, 105, 465],
+        earned: 1,
+        gold: 1,
+        ticks: 300,
+        round: 2,
+        finalGold: 7,
+    });
     assert.equal(raid.early.dead, true);
+    assert.equal(raid.early.waitingHp, 0);
     assert.equal(raid.early.won, false);
     assert.equal(raid.early.earned, 1);
     assert.equal(raid.early.earnedGold, 1);
@@ -868,7 +884,7 @@ try {
     assert.ok(raid.early.ticks < 300);
     assert.equal(raid.early.round, 2);
     assert.equal(raid.early.phase, 'shop');
-    assert.deepEqual(raid.early.general, [4, 8, 500, false]);
+    assert.deepEqual(raid.early.general, [4, 8, 1, false]);
     assert.equal(raid.early.gold, 7);
     assert.deepEqual(
         raid.boundaries,
@@ -1002,6 +1018,34 @@ try {
         ),
     );
 
+    // Both new attack areas must damage the squares shown during windup.
+    const expandedStrikes = await page.evaluate(async () => {
+        const g = window.__game;
+        const { bossFor } = await import('/src/game.js');
+        return [2, 3].map((round) => {
+            g.reset(11, false, round);
+            const s = g.state;
+            s.augmentOffers = [[], []];
+            s.augments = [[], []];
+            const rook = g.unit('r', 0, 1, 3, round === 2 ? 6 : 8);
+            s.units = [g.king(0), g.king(1), bossFor(0), bossFor(1), rook];
+            g.startBattle();
+            const boss = bossFor(0);
+            for (const u of s.units) if (u !== boss) u.readyAtMs = 40000;
+            while (!boss.act && s.timeMs < 2000) g.step();
+            if (boss.act?.kind !== 'windup') throw Error('Missing attack telegraph');
+            const { cells, impactMs } = boss.act;
+            while (s.timeMs < impactMs) g.step();
+            const impact = s.fx.find((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
+            if (JSON.stringify(impact?.cells) !== JSON.stringify(cells))
+                throw Error('Raid warning and impact differ');
+            return [new Set(cells.map((cell) => cell.join())).size, rook.hp, g.king(0).hp];
+        });
+    });
+    assert.deepEqual(expandedStrikes, [
+        [11, 125, 450],
+        [7, 110, 435],
+    ]);
     const reservedCells = await page.evaluate(async () => {
         const g = window.__game;
         const model = await import('/src/game.js');

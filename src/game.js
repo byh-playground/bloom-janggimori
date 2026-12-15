@@ -995,7 +995,7 @@ function endRound() {
     if (!S.online) aiShop();
     say(
         wasRaid
-            ? '레이드 종료 · 생존 기물은 전투 전 위치와 체력으로 복귀합니다.'
+            ? '레이드 종료 · 남은 체력을 유지한 채 원래 위치로 돌아갑니다.'
             : '전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.',
     );
     event(`라운드 ${S.round} · 병력 보충`);
@@ -1045,7 +1045,6 @@ function beginRaid() {
                 id: u.id,
                 x: u.x,
                 y: u.y,
-                hp: u.hp,
                 remainingMs: Math.max(0, u.readyAtMs - S.timeMs),
                 chargeDurationMs: u.chargeDurationMs,
                 prev: u.prev,
@@ -1083,9 +1082,12 @@ function endRaid() {
         if (!arena.done) finishRaid(side, false, '시간 초과');
         for (const before of arena.before) {
             const u = S.units.find((v) => v.id === before.id);
-            if (!u || (u.t !== 'k' && (!alive(u) || u.x === null))) continue;
-            u.dead = false;
-            u.hp = before.hp;
+            if (!u) continue;
+            if (u.t === 'k' && u.dead) {
+                u.dead = false;
+                u.hp = 1;
+            }
+            if (!onBoard(u)) continue;
             u.x = before.x;
             u.y = before.y;
             u.readyAtMs = S.timeMs + before.remainingMs;
@@ -1368,8 +1370,6 @@ export function validMatchState(snapshot) {
                         (v) =>
                             typeById.has(v.id) &&
                             inside(v.x, v.y) &&
-                            Number.isFinite(v.hp) &&
-                            v.hp > 0 &&
                             Number.isFinite(v.remainingMs) &&
                             v.remainingMs >= 0 &&
                             validChargeDuration(typeById.get(v.id), v.chargeDurationMs),
