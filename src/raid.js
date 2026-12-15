@@ -17,6 +17,7 @@ export const BOSS_TYPES = Object.freeze({
         windupMs: WINDUP_MS,
         strikeMs: 300,
         pattern: 'slam',
+        impact: { direction: 'radial', push: 2.5, lift: 6 },
         role: '범위 압박',
         movement: '한 칸씩 접근하고 주변 8칸을 내려찍는다.',
     },
@@ -32,6 +33,7 @@ export const BOSS_TYPES = Object.freeze({
         range: 5,
         widenFrom: 3,
         pattern: 'charge',
+        impact: { direction: 'forward', push: 5, lift: 5 },
         role: '직선 돌진',
         movement: '직선으로 최대 5칸 돌진한다. 세 번째 칸부터 양옆도 공격한다.',
     },
@@ -45,6 +47,7 @@ export const BOSS_TYPES = Object.freeze({
         windupMs: WINDUP_MS,
         strikeMs: 500,
         pattern: 'pounce',
+        impact: { direction: 'radial', push: 3.5, lift: 7 },
         role: '도약 습격',
         movement:
             '먼 기물 옆으로 도약한다. 착지점과 상하좌우, 도약 방향의 대각선 두 칸을 공격한다.',
@@ -128,7 +131,7 @@ export function raidPlan(boss, players, board, width, height) {
                 cells.push([x, y]);
                 if (!at(x, y)) landing = [x, y];
             }
-            if (cells.length) lanes.push(strike(cells, ...landing));
+            if (cells.length) lanes.push({ ...strike(cells, ...landing), dx, dy });
         }
         const charge = bestStrike(lanes);
         if (charge) return charge;

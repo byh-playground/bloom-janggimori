@@ -37,6 +37,7 @@ const TYPES = {
     ...BOSS_TYPES,
     p: {
         cooldownMs: 1200,
+        mass: 1,
         windupMs: 200,
         name: '졸',
         glyph: '卒',
@@ -48,6 +49,8 @@ const TYPES = {
     },
     g: {
         cooldownMs: 1200,
+        mass: 1,
+        palaceBound: true,
         windupMs: 200,
         name: '사',
         glyph: '士',
@@ -59,6 +62,7 @@ const TYPES = {
     },
     h: {
         cooldownMs: 800,
+        mass: 1,
         windupMs: 300,
         name: '마',
         glyph: '馬',
@@ -70,6 +74,7 @@ const TYPES = {
     },
     e: {
         cooldownMs: 1500,
+        mass: 1.5,
         windupMs: 200,
         name: '상',
         glyph: '象',
@@ -81,6 +86,7 @@ const TYPES = {
     },
     c: {
         cooldownMs: 2000,
+        mass: 1.25,
         windupMs: 100,
         name: '포',
         glyph: '包',
@@ -92,6 +98,7 @@ const TYPES = {
     },
     r: {
         cooldownMs: 1000,
+        mass: 1.25,
         windupMs: 300,
         name: '차',
         glyph: '車',
@@ -103,6 +110,8 @@ const TYPES = {
     },
     k: {
         cooldownMs: 2000,
+        mass: 1.25,
+        palaceBound: true,
         windupMs: 100,
         name: '장군',
         glyph: '將',
@@ -545,7 +554,7 @@ function legal(u, b) {
                     if (v) break;
                 } else if (!screen) {
                     if (v) {
-                        if (v.t === 'c') break;
+                        if (v.t === 'c' || v.act?.kind === 'airborne') break;
                         screen = true;
                     }
                 } else {
@@ -585,7 +594,7 @@ function legal(u, b) {
                 const [a, z] = l[0];
                 if (z - y === fwd(s)) addLegal(out, u, b, a, z);
             }
-    } else if (t === 'g' || t === 'k') {
+    } else if (TYPES[t].palaceBound) {
         for (const [dx, dy] of dirs)
             if (palace(x + dx, y + dy, s)) addLegal(out, u, b, x + dx, y + dy);
         for (const l of palLines(x, y)) {
@@ -647,7 +656,7 @@ function canPlace(u, x, y, b = occFor(u)) {
         ownHalf(y, u.s) &&
         !at(b, x, y) &&
         !reservedDeploymentCell(u.s, x, y) &&
-        (u.t !== 'g' || palace(x, y, u.s))
+        (!TYPES[u.t].palaceBound || palace(x, y, u.s))
     );
 }
 function place(u, x, y) {
@@ -1176,6 +1185,53 @@ export function captureMatchState() {
     return { uid, seed, state };
 }
 
+function validImpactState(u, state) {
+    const a = u.act;
+    if (a?.kind !== 'airborne' && a?.kind !== 'shove' && a?.kind !== 'recover') return true;
+    const now = TIME.tickToMs(state.tick);
+    const point = (x, y) =>
+        Number.isFinite(x) &&
+        Number.isFinite(y) &&
+        x >= 0 &&
+        x <= W - 1 &&
+        y >= 0 &&
+        y <= H - 1 &&
+        (!TYPES[u.t].palaceBound || palace(x, y, u.s));
+    if (
+        !onBoard(u) ||
+        state.phase !== 'battle' ||
+        u.raidFor != null ||
+        !point(u.x, u.y) ||
+        !point(a.fromX, a.fromY) ||
+        !point(a.toX, a.toY) ||
+        !Number.isFinite(a.startMs) ||
+        !Number.isFinite(a.endMs) ||
+        a.startMs > now ||
+        a.endMs <= now
+    )
+        return false;
+    if (a.kind === 'recover')
+        return (
+            a.toX === u.x && a.toY === u.y && a.startMs < a.walkStartMs && a.walkStartMs < a.endMs
+        );
+    return (
+        Number.isFinite(a.peakHeight) &&
+        (a.kind === 'airborne' ? a.peakHeight > 0 : a.peakHeight === 0) &&
+        [a.motion?.vx, a.motion?.vy, a.motion?.rx, a.motion?.ry].every(Number.isSafeInteger) &&
+        a.pathStartMs === now &&
+        Array.isArray(a.path) &&
+        a.path.length >= 2 &&
+        a.path.every((p) => Array.isArray(p) && point(p[0], p[1])) &&
+        (!a.interrupted ||
+            (a.interrupted.kind !== 'airborne' &&
+                a.interrupted.kind !== 'shove' &&
+                a.interrupted.kind !== 'recover' &&
+                Number.isFinite(a.interrupted.startMs) &&
+                Number.isFinite(a.interrupted.endMs) &&
+                point(a.interrupted.fromX, a.interrupted.fromY) &&
+                point(a.interrupted.toX, a.interrupted.toY)))
+    );
+}
 export function validMatchState(snapshot) {
     const { uid: nextUid, seed: nextSeed, state } = snapshot ?? {};
     if (
@@ -1303,6 +1359,7 @@ export function validMatchState(snapshot) {
             u.id > nextUid ||
             typeById.has(u.id) ||
             !Object.hasOwn(TYPES, u.t) ||
+            !validImpactState(u, state) ||
             (u.s !== 0 && u.s !== 1) ||
             !Number.isInteger(u.star) ||
             u.star < 1 ||

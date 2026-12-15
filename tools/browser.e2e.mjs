@@ -902,7 +902,7 @@ try {
         const { actionDisplay } = await import('/src/action-display.js');
         const g = window.__game;
         const model = await import('/src/game.js');
-        const { drawBoard } = await import('/src/render.js');
+        const { drawBoard, visual } = await import('/src/render.js');
         const { viewState } = await import('/src/view-state.js');
         const results = [];
         for (const escape of [false, true]) {
@@ -961,6 +961,7 @@ try {
                 if (!safe || !g.move(rook, safe)) throw Error('Legal dodge failed');
                 rook.readyAtMs = 20000;
             }
+            const rookDeadline = rook.readyAtMs;
             while (s.timeMs < endMs && s.tick < 100) g.step();
             if (
                 boss.act?.kind !== 'attack' ||
@@ -995,6 +996,73 @@ try {
                 uploads: stats.imageTexUploadCount,
                 glError,
             });
+            if (escape) {
+                if (rook.act) throw Error('Dodging the slam must avoid the impulse');
+                continue;
+            }
+            const flight = rook.act;
+            if (flight?.kind !== 'airborne' || flight.startMs !== deadline)
+                throw Error('A direct slam must launch the rook on impact');
+            const start = visual(rook, deadline);
+            if (start.x !== 4 || start.y !== 5 || start.z !== 0)
+                throw Error('A slam must start at the occupied point');
+            function stepLocked() {
+                // Query at full charge to isolate the action lock from cooldown readiness.
+                if (g.canStart(rook, rookDeadline) || rook.readyAtMs !== rookDeadline)
+                    throw Error('Forced movement must lock actions without changing charge');
+                g.step();
+            }
+            // Each frame can sample only the path already solved for the current tick.
+            let lifted = false;
+            while (rook.act?.kind === 'airborne' && s.timeMs < deadline + 2000) {
+                const startOfTick = visual(rook, s.timeMs);
+                const mid = visual(rook, s.timeMs + model.STEP_MS / 2);
+                const endOfTick = visual(rook, s.timeMs + model.STEP_MS);
+                if (mid.z > 0 && startOfTick.y < mid.y && mid.y < endOfTick.y) lifted = true;
+                stepLocked();
+                const next = visual(rook, s.timeMs);
+                if (
+                    Math.hypot(next.x - endOfTick.x, next.y - endOfTick.y, next.z - endOfTick.z) >
+                    0.001
+                )
+                    throw Error('The rendered trajectory jumped across ticks');
+            }
+            const recovery = rook.act;
+            if (
+                !lifted ||
+                recovery?.kind !== 'recover' ||
+                recovery.startMs !== s.timeMs ||
+                recovery.walkStartMs <= recovery.startMs ||
+                recovery.endMs <= recovery.walkStartMs
+            )
+                throw Error('Landing must precede a brief pause and a step back onto the grid');
+            const touch = visual(rook, s.timeMs);
+            const pause = visual(rook, recovery.walkStartMs);
+            const step = visual(rook, (recovery.walkStartMs + recovery.endMs) / 2);
+            if (
+                touch.z !== 0 ||
+                touch.y <= start.y ||
+                Number.isInteger(touch.y) ||
+                pause.x !== touch.x ||
+                pause.y !== touch.y ||
+                pause.z !== 0 ||
+                !(
+                    Math.min(touch.y, recovery.toY) < step.y &&
+                    step.y < Math.max(touch.y, recovery.toY)
+                )
+            )
+                throw Error('The physical landing must not snap to the reserved intersection');
+            while (s.timeMs < recovery.endMs && s.phase === 'battle') stepLocked();
+            if (
+                rook.readyAtMs !== rookDeadline ||
+                !g.canStart(rook, rookDeadline) ||
+                !Number.isInteger(rook.x) ||
+                !Number.isInteger(rook.y) ||
+                rook.x !== recovery.toX ||
+                rook.y !== recovery.toY ||
+                model.at(model.occFor(rook), rook.x, rook.y) !== rook
+            )
+                throw Error('Recovery must preserve the cooldown and end on the reserved point');
         }
         return results;
     });
@@ -1017,6 +1085,48 @@ try {
                 r.glError === 0,
         ),
     );
+
+    // The rear pawn is outside the slam. Contact must move it before the rook lands.
+    const contact = await page.evaluate(async () => {
+        const g = window.__game;
+        const { bossFor, occFor, at, STEP_MS } = await import('/src/game.js');
+        const { visual } = await import('/src/render.js');
+        g.reset(11);
+        const s = g.state;
+        s.augmentOffers = [[], []];
+        s.augments = [[], []];
+        const front = g.unit('r', 0, 1, 4, 4, 'fire');
+        const rear = g.unit('p', 0, 1, 4, 5, 'wood');
+        const boss = bossFor(0);
+        s.units = [g.king(0), g.king(1), boss, bossFor(1), front, rear];
+        g.startBattle();
+        for (const v of s.units) if (v !== boss) v.readyAtMs = 20000;
+        while (!front.act && s.timeMs < 4000) g.step();
+        if (front.act?.kind !== 'airborne') throw Error('Missing turtle launch');
+        boss.readyAtMs = 20000;
+        let pushedInFlight = false;
+        while ((front.act || rear.act) && s.timeMs < 6000) {
+            if (front.act?.kind === 'airborne' && rear.act?.kind === 'shove') {
+                const mid = s.timeMs + STEP_MS / 2;
+                if (visual(front, mid).z > 0 && visual(rear, mid).y > 5) pushedInFlight = true;
+            }
+            g.step();
+        }
+        const board = occFor(front);
+        return {
+            pushedInFlight,
+            rearHp: rear.hp,
+            settled: [front, rear].every(
+                (u) =>
+                    !u.act &&
+                    Number.isInteger(u.x) &&
+                    Number.isInteger(u.y) &&
+                    at(board, u.x, u.y) === u &&
+                    u.readyAtMs === 20000,
+            ),
+        };
+    });
+    assert.deepEqual(contact, { pushedInFlight: true, rearHp: 100, settled: true });
 
     // Both new attack areas must damage the squares shown during windup.
     const expandedStrikes = await page.evaluate(async () => {

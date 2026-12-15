@@ -38,6 +38,14 @@
         {
             "file": "save.js",
             "sha256": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed"
+        },
+        {
+            "file": "contact-solver.js",
+            "sha256": "33ded82f094647c2fb3fbaf30fea0138c034e3cde9d46bf12b91a4e5b5648bf0"
+        },
+        {
+            "file": "geometry.js",
+            "sha256": "27312d0997f521340ae2a49daee7dc22e4a8c3e5d6563df0b20fb9d6af1484fa"
         }
     ]
 }

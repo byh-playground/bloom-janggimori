@@ -1,4 +1,5 @@
 import { actionDisplay, actionPhase, secondsLeft } from './action-display.js';
+import { sampleFlight } from './impact.js';
 import {
     drawAttackMotion,
     collectImpactLights,
@@ -9,7 +10,16 @@ import { ELEMENTS } from './progression.js';
 import { WebGLDevice, VectorContext } from '../vendor/rendering.js';
 import { SpriteWorld } from './sprite-world.js';
 import { isBoss, loadBossArt, drawBossArt, bossVisualMotion } from './boss-art.js';
-import { CW, CH, unitViewScale, viewProj as proj, viewX, viewY, viewTeam } from './board-art.js';
+import {
+    CW,
+    CH,
+    ROW_PX,
+    unitViewScale,
+    viewProj as proj,
+    viewX,
+    viewY,
+    viewTeam,
+} from './board-art.js';
 import { beginLabels, endLabels, drawLabel, measureLabel } from './board-labels.js';
 import {
     ART_SCALE,
@@ -50,6 +60,12 @@ import {
 } from './game.js';
 import { guardsAt, planActions, cdState } from './combat.js';
 import { $, viewState, DEPLOYMENT } from './view-state.js';
+const displaced = (kind) => kind === 'airborne' || kind === 'shove';
+const stepLength = (a) => Math.min(1, Math.hypot(a.toX - a.fromX, a.toY - a.fromY));
+function recoveryStep(a, time) {
+    if (a.fromX === a.toX && a.fromY === a.toY) return 0;
+    return clamp((time - a.walkStartMs) / (a.endMs - a.walkStartMs), 0, 1);
+}
 function visual(u, t) {
     const deploymentMs = S.online ? S.deployElapsedMs : viewState.deployment?.elapsedMs;
     if (S.phase === 'deploy' && u.deployedRound === S.round && deploymentMs !== undefined) {
@@ -67,8 +83,46 @@ function visual(u, t) {
         };
     }
     if (!u.act || u.act.kind === 'windup') return { x: u.x, y: u.y, z: 0 };
-    const a = u.act,
-        p = actionPhase(a, t);
+    const a = u.act;
+    if (a.kind === 'recover') {
+        const step = recoveryStep(a, t);
+        const ease = step * step * (3 - 2 * step);
+        const dx = a.toX - a.fromX,
+            dy = a.toY - a.fromY;
+        return {
+            x: a.fromX + dx * ease,
+            y: a.fromY + dy * ease,
+            z: 3 * stepLength(a) * 4 * step * (1 - step),
+        };
+    }
+    const p = actionPhase(a, t);
+    if (displaced(a.kind)) {
+        const flight = sampleFlight(a, t);
+        let offsetZ = 0;
+        // An interrupted lunge or move can be between intersections at impact.
+        // Fade only that visual offset, so the reserved landing stays exact.
+        if (a.interrupted && a.interrupted.kind !== 'windup' && !displaced(a.interrupted.kind)) {
+            const previous = visual(
+                { ...u, x: a.fromX, y: a.fromY, act: a.interrupted },
+                a.startMs,
+            );
+            const weight = (1 - p) ** 2;
+            flight.x += (previous.x - a.fromX) * weight;
+            flight.y += (previous.y - a.fromY) * weight;
+            offsetZ = previous.z * weight;
+        }
+        if (a.kind === 'shove') {
+            flight.z = 0;
+            return flight;
+        }
+        // Reserve space for the tallest rig above its feet near the far rim.
+        // Scale only the displayed lift, leaving the physical trajectory intact.
+        const clearance = 52 * unitViewScale(flight.y) * ART_SCALE[u.star || 1];
+        const headroom = Math.max(0, proj(flight.x, flight.y).y - clearance - offsetZ);
+        const liftScale = a.peakHeight > 0 ? Math.min(ROW_PX, headroom / a.peakHeight) : 0;
+        flight.z = offsetZ + flight.z * liftScale;
+        return flight;
+    }
     const bossMotion = isBoss(u) ? bossVisualMotion(u, a, p) : null;
     if (bossMotion) return bossMotion;
     let v =
@@ -187,15 +241,24 @@ function artPose(u, time, wall) {
         bob = 0;
     if (a) {
         kind = a.kind;
-        phase = actionPhase(a, time);
+        phase = kind === 'recover' ? recoveryStep(a, time) : actionPhase(a, time);
         const dx = a.toX - a.fromX;
-        if (dx && kind !== 'return') face = Math.sign(dx);
+        if (dx && kind !== 'return' && kind !== 'recover' && !displaced(kind)) face = Math.sign(dx);
         const swing = Math.sin(phase * Math.PI);
-        if (kind === 'move' || kind === 'return') {
+        if (kind === 'recover') {
+            lean = 0.08 * clamp(dx, -1, 1) * face * swing;
+        } else if (kind === 'move' || kind === 'return') {
             lean = 0.14 * swing * (kind === 'return' ? -1 : 1);
             bob = -Math.abs(Math.sin(phase * Math.PI * 2)) * 2.2;
             stretch = 1 + 0.035 * swing;
             squash = 1 - 0.035 * swing;
+        } else if (kind === 'shove') {
+            lean = -0.1 * clamp(dx, -1, 1) * face * swing;
+        } else if (kind === 'airborne') {
+            // Contacts can deflect an almost vertical throw across dx=0.
+            lean = -0.3 * clamp(dx, -1, 1) * face * swing - 0.12 * Math.sin(phase * Math.PI * 2);
+            stretch = 1 - 0.06 * swing;
+            squash = 1 + 0.08 * swing;
         } else if (kind === 'windup' && !isBoss(u)) {
             lean = -0.12 * phase;
             stretch = 1 + 0.08 * phase;
@@ -231,14 +294,17 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
         return;
     }
     const s = 0.407 * depth * ART_SCALE[u.star || 1];
-    const move = pose.kind === 'move' || pose.kind === 'return',
+    const move = pose.kind === 'move' || pose.kind === 'return' || pose.kind === 'recover',
         strike = pose.kind === 'attack' || pose.kind.startsWith('counter'),
         swing = Math.sin(pose.phase * Math.PI),
-        step = Math.sin(pose.phase * Math.PI * 4);
+        step =
+            pose.kind === 'recover'
+                ? 0.6 * stepLength(u.act) * Math.sin(pose.phase * Math.PI * 2)
+                : Math.sin(pose.phase * Math.PI * 4);
     const cos = Math.cos(pose.lean),
         sin = Math.sin(pose.lean);
-    const rx = pose.stretch * (1 + 0.25 * death);
-    const ry = pose.squash * (1 - 0.78 * death);
+    const rx = pose.stretch * (1 + 0.25 * death + 0.11 * recovery);
+    const ry = pose.squash * (1 - 0.78 * death - 0.17 * recovery);
     const a = s * pose.face * cos * rx,
         b = s * sin * rx;
     const c = -s * pose.face * sin * ry,
@@ -257,10 +323,12 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
             let sign = tag.includes('Back') ? -1 : 1;
             if (tag.endsWith('2')) sign *= -1;
             rot += move ? step * 0.48 * sign : strike ? swing * 0.25 * sign : 0;
+            if (pose.kind === 'airborne') rot += 0.38 * swing * sign;
             y += move ? -Math.max(0, step * sign) * 3 : 0;
         }
         if (tag === 'armBack' || tag === 'armFront') {
             const sign = tag === 'armBack' ? -1 : 1;
+            if (pose.kind === 'airborne') rot += 0.55 * swing * sign;
             rot += move
                 ? step * 0.3 * sign
                 : strike
@@ -336,6 +404,11 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
         );
     }
 }
+function drawPieceShadow(u, pos, p, offset, rx, ry, color) {
+    const height = u.act?.kind === 'airborne' ? clamp(pos.z / ROW_PX, 0, 1) : 0;
+    const size = 1 - 0.32 * height;
+    world.disc(p.x, p.y + offset, rx * size, ry * size, color, 1 - 0.62 * height);
+}
 function drawCutePiece(u, pos, time, wall, recovery = 0) {
     const p = proj(pos.x, pos.y),
         sc = unitViewScale(pos.y),
@@ -352,7 +425,7 @@ function drawCutePiece(u, pos, time, wall, recovery = 0) {
             0.9 - height * 0.48,
         );
         world.disc(p.x + 5 * sc, p.y + 5 * sc, r * 0.72, 8 * sc, '#31261e50', 1 - height * 0.75);
-    } else world.disc(p.x, p.y + 2, r * 0.98, 8 * sc, '#3e2e2350');
+    } else drawPieceShadow(u, pos, p, 2, r * 0.98, 8 * sc, '#3e2e2350');
     if (selection === u.id || mergePending?.eligible.includes(u.id)) {
         world.ring(p.x, p.y, r + 4, 11 * sc, '#fff0a0', !!mergePending?.eligible.includes(u.id));
     }
@@ -373,7 +446,7 @@ function drawCuteStatus(u, pos, time) {
         bw = (isBoss(u) ? 68 : 37) * sc,
         bh = 3.8 * sc,
         sx = p.x - bw / 2,
-        sy = p.y + 0.1 * sc;
+        sy = p.y + 0.1 * sc - (u.act?.kind === 'airborne' ? pos.z : 0);
     const v = actionDisplay(u, time);
     drawElement(u, sx - 8 * sc, sy + 3 * sc, sc);
     rr(sx - 1, sy - 1, bw + 2, bh + 2, 2, '#302a28');
@@ -398,7 +471,7 @@ function drawCuteStatus(u, pos, time) {
     // Show one, two or three stars as a separate UI layer, not a different texture.
     if (u.t !== 'k' && !isBoss(u)) {
         const stars = '★'.repeat(u.star);
-        drawLabel(stars, p.x, p.y - 4.8 * sc, 9 * sc, '#ffdb70', {
+        drawLabel(stars, p.x, sy - 4.9 * sc, 9 * sc, '#ffdb70', {
             weight: 900,
             stroke: '#473527',
             strokeWidth: 2,
@@ -580,7 +653,13 @@ function drawBoard() {
                 const f = clamp((time - e.timeMs) / 380, 0, 1);
                 if (f < 1) drawRig(e.art, { x: e.x, y: e.y, z: 0 }, time, wall, 1 - f, f);
             }
-        for (const { u, p } of arr) drawCutePiece(u, p, time, wall, u === boss ? recovery : 0);
+        for (const e of effects) {
+            if (e.kind !== 'land') continue;
+            const landed = arr.find(({ u }) => u.id === e.sourceId);
+            if (landed) landed.p.recovery = (1 - clamp((time - e.timeMs) / e.lifeMs, 0, 1)) ** 2;
+        }
+        for (const { u, p } of arr)
+            drawCutePiece(u, p, time, wall, u === boss ? recovery : p.recovery);
     } else
         for (const { u, p } of arr) {
             if (isBoss(u)) drawCutePiece(u, p, time, wall, u === boss ? recovery : 0);
@@ -646,7 +725,7 @@ function drawPiece(u, pos) {
     const r = (u.t === 'k' ? 24 : 22) * sc * (1 + 0.065 * (u.star - 1)),
         h = r * 0.7;
     const cy = p.y - 8 * sc - pos.z;
-    world.disc(p.x, p.y + 5 * sc, r * 0.93, h * 0.47, '#31261e50');
+    drawPieceShadow(u, pos, p, 5 * sc, r * 0.93, h * 0.47, '#31261e50');
     const sel = selection === u.id,
         merge = mergePending?.eligible.includes(u.id);
     if (sel || merge) world.ring(p.x, p.y, r + 6, h + 4, '#fff0a0', !!merge);

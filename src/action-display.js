@@ -36,7 +36,19 @@ export function actionDisplay(u, timeMs = S.timeMs) {
             color: '#ff6552',
         };
     }
-    const moving = a.kind === 'move' || a.kind === 'return' || a.kind === 'settle';
+    if (a.kind === 'airborne')
+        return {
+            label: '공중',
+            progress: actionPhase(a, timeMs),
+            remainingMs: Math.max(0, a.endMs - timeMs),
+            color: '#9dc7ff',
+        };
+    const moving =
+        a.kind === 'shove' ||
+        a.kind === 'recover' ||
+        a.kind === 'move' ||
+        a.kind === 'return' ||
+        a.kind === 'settle';
     return {
         label: actionLabel(a.kind) + ' 중',
         progress: actionPhase(a, timeMs),
