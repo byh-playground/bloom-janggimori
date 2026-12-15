@@ -10,6 +10,8 @@ export async function verifyOnlineDuel(browser, url) {
     let host;
     let guest;
     try {
+        // A neutral same-origin host avoids starting a third game's async resources.
+        await page.route(url, (route) => route.fulfill({ body: '<!doctype html>' }), { times: 1 });
         await page.goto(url);
         // Two independent game documents, actual RTC channels, isolated local signaling.
         await page.setContent(

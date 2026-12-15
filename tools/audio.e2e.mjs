@@ -42,6 +42,7 @@ export async function verifyAudio(page) {
     await page.locator('#soundClose').click();
     await page.locator('#gameMenu summary').click();
 
+    await page.waitForTimeout(100);
     const beforeBuy = (await read()).bySound.buy ?? 0;
     await page.locator('#shop .offer:not([disabled])').first().click();
     await page.waitForFunction(

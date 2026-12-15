@@ -8,8 +8,8 @@ const showcase = params.has('showcase');
 const playing = showcase || params.has('play') || params.has('tutorial');
 const screen = $('gameScreen');
 
-if (!showcase && window.self === window.top) {
-    initPwa();
+if (!showcase) {
+    if (window.self === window.top) initPwa();
     void initSound();
 }
 

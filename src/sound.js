@@ -30,7 +30,9 @@ function report(message, error) {
 function panAt(x) {
     if (!Number.isFinite(x)) return 0;
     const relative = localSide === 0 ? x : W - 1 - x;
-    return Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, ((relative / (W - 1)) * 2 - 1) * PAN_LIMIT));
+    const position = relative / (W - 1);
+    const pan = (position * 2 - 1) * PAN_LIMIT;
+    return Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, pan));
 }
 
 function musicLevel() {
@@ -202,9 +204,8 @@ function refreshControls() {
     const state = player.snapshot();
     $('soundVolume').value = String(Math.round(state.volume * 100));
     $('musicVolume').value = String(Math.round(state.categoryVolumes.music * 100));
-    $('effectsVolume').value = String(
-        Math.round(state.categoryVolumes.impact / MIX.categories.impact.volume * 100),
-    );
+    const effectScale = state.categoryVolumes.impact / MIX.categories.impact.volume;
+    $('effectsVolume').value = String(Math.round(effectScale * 100));
     $('soundMute').checked = state.muted;
 }
 
