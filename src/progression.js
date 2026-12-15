@@ -53,19 +53,29 @@ export const AUGMENTS = Object.freeze({
         tiers: { 2: { guardHealPct: 10 }, 3: { guardHealPct: 20 } },
         describe: (a) => '보호 대상 최대 HP의 ' + a.guardHealPct + '% 회복',
     },
-    ambush: {
+    steppingStone: {
         unit: 'h',
-        name: '연속 기습',
-        condition: '공격이 적중한 뒤',
-        tiers: { 2: { hitResetPct: 30 }, 3: { hitResetPct: 65 } },
-        describe: (a) => a.hitResetPct + '% 확률로 즉시 충전',
+        name: '징검다리',
+        condition: '아군 한 기를 밟고 공격 범위 확장',
+        tiers: {
+            2: { steppingStone: true, viaCritPct: 0 },
+            3: { steppingStone: true, viaCritPct: 50, critMultiplier: 2 },
+        },
+        describe: (a) =>
+            a.viaCritPct
+                ? '경유 공격 ' + a.viaCritPct + '% 확률로 ' + a.critMultiplier + '배 피해'
+                : '경유 공격 가능 · 치명타 없음',
     },
-    shockwave: {
+    quake: {
         unit: 'e',
-        name: '충격파',
-        condition: '타격 지점 상하좌우의 적에게',
-        tiers: { 2: { splashPct: 50 }, 3: { splashPct: 100 } },
-        describe: (a) => '공격력의 ' + a.splashPct + '% 피해',
+        name: '대지 강타',
+        condition: '빗나가도 착지 시 주변 피해와 에어본',
+        tiers: {
+            2: { quakePct: 50, diagonal: false, shock: { push: 4, lift: 7 } },
+            3: { quakePct: 100, diagonal: true, shock: { push: 6, lift: 9 } },
+        },
+        describe: (a) =>
+            (a.diagonal ? '주변 8칸' : '십자 4칸') + ' · 공격력의 ' + a.quakePct + '% 피해',
     },
     piercing: {
         unit: 'c',
@@ -93,6 +103,40 @@ export const AUGMENTS = Object.freeze({
             a.chainPct
                 ? '충돌한 추가 적마다 공격력 ' + a.chainPct + '% 피해 1회'
                 : '보스도 밀어내고 띄우기',
+    },
+    reinforcements: {
+        unit: 'p',
+        name: '최후의 지원군',
+        condition: '사망 시 주변 빈칸에 이번 전투용 졸 소환',
+        tiers: { 2: { reinforcementCount: 2 }, 3: { reinforcementCount: 2 } },
+        describe: (a, star) =>
+            star -
+            1 +
+            '성 졸 ' +
+            a.reinforcementCount +
+            '기' +
+            (Number(star) === 3 ? ' · 사망 시 다시 소환' : ''),
+    },
+    judgment: {
+        unit: 'g',
+        name: '천상의 심판',
+        condition: '보호 반격 후 공격자에게 낙뢰와 에어본',
+        tiers: {
+            2: { judgmentPct: 100, cross: false, shock: { push: 0, lift: 9 } },
+            3: { judgmentPct: 150, cross: true, shock: { push: 0, lift: 9 } },
+        },
+        describe: (a) =>
+            (a.cross ? '대상과 십자 4칸' : '대상') + ' · 공격력의 ' + a.judgmentPct + '% 추가 피해',
+    },
+    fragmentation: {
+        unit: 'c',
+        name: '분열탄',
+        condition: '명중과 무관하게 주변 8칸에 분열 · 주 표적 제외',
+        tiers: {
+            2: { fragmentCount: 2, fragmentPct: 50 },
+            3: { fragmentCount: 5, fragmentPct: 50 },
+        },
+        describe: (a) => a.fragmentCount + '발 · 각각 공격력의 ' + a.fragmentPct + '% 피해',
     },
 });
 export const STAR_MULTIPLIERS = Object.freeze({ hp: 2.5, atk: 2 });
@@ -123,6 +167,7 @@ export function countSynergies(units, side) {
         if (
             u.s === side &&
             !u.dead &&
+            !u.summoned &&
             u.hp > 0 &&
             u.x !== null &&
             Object.hasOwn(counts, u.element)

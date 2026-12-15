@@ -1,3 +1,4 @@
+import { statelessRandom } from '../vendor/deterministic.js';
 import {
     S,
     TIME,
@@ -14,6 +15,8 @@ import {
     resetCharge,
     chance,
     tryRescue,
+    summonPawns,
+    FRAGMENT_FLIGHT_MS,
     rewardElite,
     occFor,
     arenaUnits,
@@ -44,6 +47,7 @@ import {
     advanceImpacts,
     applyImpulse,
     land,
+    nudge,
     ram,
     ramDestination,
     strikeImpulse,
@@ -59,6 +63,7 @@ const actionLabel = (k) =>
         attack: '공격',
         return: '복귀',
         settle: '착지',
+        summon: '지원군 합류',
         airborne: '공중',
         shove: '밀림',
         recover: '착지 복귀',
@@ -125,8 +130,7 @@ function releaseCompleted(units, now = S.timeMs) {
             ability.moveAttackResetPct &&
             attacksFrom(u, occFor(u)).length &&
             chance(ability.moveAttackResetPct);
-        const hitReset = a.landedHit && chance(ability.hitResetPct);
-        if (a.openingReset || killReset || moveReset || hitReset) {
+        if (a.openingReset || killReset || moveReset) {
             resetCharge(u);
             fx('charge', u.x, u.y, '즉시 충전', u.s, raidSide(u));
         }
@@ -165,7 +169,7 @@ function guardsAt(u, x, y, b = occFor(u), now = S.timeMs) {
                 v &&
                 v.s !== u.s &&
                 guardAvailable(v, now) &&
-                legal(v, land).some((q) => q.v === entrant),
+                legal(v, land).some((q) => !q.via && q.v === entrant),
         )
         .sort(
             (a, b) =>
@@ -185,7 +189,7 @@ function protectedAllies(u, b) {
         for (const q of attacksFrom(enemy, b)) {
             if (q.v === u || covered.has(q.v.id)) continue;
             const { b: land, entrant } = landingBoard(enemy, q.x, q.y, b);
-            if (legal(u, land).some((p) => p.v === entrant))
+            if (legal(u, land).some((p) => !p.via && p.v === entrant))
                 covered.set(q.v.id, { x: q.x, y: q.y });
         }
     }
@@ -283,6 +287,8 @@ function canLeaveBefore(v, b, impactMs) {
                 hitMs < impactMs &&
                 target &&
                 target.s !== v.s &&
+                !a.quake &&
+                !a.via &&
                 ((a.locomotive && ramDestination(v, target, b)) ||
                     attackDamage(v, target, false, a.critical ? abilityFor(v).critMultiplier : 1) >=
                         target.hp + (target.shield || 0))
@@ -592,17 +598,23 @@ function beginAttack(u, q) {
         !q?.v ||
         !canStart(u) ||
         !onBoard(q.v) ||
-        !legal(u, occFor(u)).some((v) => v.v === q.v && v.x === q.x && v.y === q.y)
+        !legal(u, occFor(u)).some(
+            (v) => v.v === q.v && v.x === q.x && v.y === q.y && v.via?.id === q.via?.id,
+        )
     )
         return false;
     const timing = attackTiming(u, q.x, q.y, S.timeMs);
     if (!fitsRound(timing)) return false;
     const ability = abilityFor(u);
-    const critical = u.followCrit && chance(ability.followCritPct);
+    const critical = q.via
+        ? chance(ability.viaCritPct)
+        : u.followCrit && chance(ability.followCritPct);
     u.followCrit = false;
     return startWindup(u, q.x, q.y, timing, {
         critical: !!critical,
         target: q.v.id,
+        via: q.via ?? null,
+        quake: !!ability.quakePct,
         locomotive: !!ability.locomotive,
     });
 }
@@ -656,8 +668,9 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false, coll
     }
     v.dead = true;
     v.act = null;
-    if (!S.raid) S.stats[u.s].kills++;
-    if (v.raidFor == null && (!S.raid || v.t !== 'k')) S.stats[v.s].lost++;
+    if (!S.raid && !v.summoned) S.stats[u.s].kills++;
+    if (!v.summoned && v.raidFor == null && (!S.raid || v.t !== 'k')) S.stats[v.s].lost++;
+    if (abilityFor(v).reinforcementCount) summonPawns(v);
     event(
         `${u.s ? '한' : '초'} ${TYPES[u.t].name} → ${TYPES[v.t].name} ${kind === 'counter' ? '반격 처치' : '처치'}`,
     );
@@ -679,35 +692,102 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false, coll
     else if (v.t === 'k') finish(u.s);
     return { killed: true, vacated: true };
 }
-function extraHits(u, a) {
-    const ability = abilityFor(u);
-    const b = occFor(u);
-    const candidates = [];
-    if (ability.splashPct) {
-        for (const [dx, dy] of [
-            [1, 0],
-            [-1, 0],
-            [0, 1],
-            [0, -1],
-        ]) {
-            const v = at(b, a.toX + dx, a.toY + dy);
-            if (v && v.s !== u.s) candidates.push([v, ability.splashPct / 100]);
+function areaFx(source, kind, x, y, cells) {
+    fx(kind, x, y, '', source.s, raidSide(source));
+    Object.assign(S.fx.at(-1), {
+        sourceType: source.t,
+        sourceId: source.id,
+        sourceStar: source.star,
+        cells,
+    });
+}
+
+function adjacent(x, y, diagonal) {
+    const cells = [];
+    for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+            if ((!dx && !dy) || (!diagonal && dx && dy) || !inside(x + dx, y + dy)) continue;
+            cells.push([x + dx, y + dy]);
         }
-    }
-    if (ability.pierceCount) {
-        const dx = Math.sign(a.toX - a.fromX);
-        const dy = Math.sign(a.toY - a.fromY);
-        for (let x = a.toX + dx, y = a.toY + dy; inside(x, y); x += dx, y += dy) {
-            const v = at(b, x, y);
-            if (!v || v.s === u.s) continue;
-            candidates.push([v, ability.piercePct / 100]);
-            if (candidates.length >= ability.pierceCount) break;
+    return cells;
+}
+
+// Secondary effects sample the pre-hit board. A pawn spawned by the same
+// strike cannot be hit twice or become a new target for that strike.
+function areaStrike(source, kind, x, y, b, ability, primary) {
+    const quake = kind === 'quake';
+    const cells = quake
+        ? adjacent(x, y, ability.diagonal)
+        : [[x, y], ...(ability.cross ? adjacent(x, y, false) : [])];
+    areaFx(source, kind, x, y, cells);
+    const multiplier = (quake ? ability.quakePct : ability.judgmentPct) / 100;
+    const shock = ability.shock;
+    if (quake && primary && onBoard(primary))
+        applyImpulse(primary, { x: 0, y: 0, z: shock.lift }, S.timeMs);
+    for (const [tx, ty] of cells) {
+        const v = at(b, tx, ty);
+        if (!v || v === source || !onBoard(v)) continue;
+        if (v.s === source.s) {
+            if (quake) nudge(v, tx - x, ty - y, S.timeMs);
+            continue;
         }
+        damage(source, v, tx, ty, 'hit', multiplier);
+        if (!battleActive(source)) return;
+        if (onBoard(v)) applyImpulse(v, strikeImpulse(shock, { toX: x, toY: y }, v), S.timeMs);
     }
-    for (const [v, multiplier] of candidates) {
-        if (!onBoard(v)) continue;
-        damage(u, v, v.x, v.y, 'hit', multiplier);
-        if (!battleActive(u)) break;
+}
+
+function splitShell(u, a, b, count) {
+    const seed = statelessRandom(S.matchSeed ^ 0x46524147, u.id);
+    const points = adjacent(a.toX, a.toY, true)
+        .map(([x, y], i) => ({
+            x,
+            y,
+            v: at(b, x, y),
+            rank: statelessRandom(seed, S.tick * 8 + i),
+        }))
+        .filter((p) => !p.v || (p.v.s !== u.s && p.v.id !== a.target));
+    points.sort((p, q) => Number(!!q.v) - Number(!!p.v) || p.rank - q.rank);
+    for (const { x, y } of points.slice(0, count))
+        S.fragments.push({
+            sourceId: u.id,
+            side: u.s,
+            excludeId: a.target,
+            fromX: a.toX,
+            fromY: a.toY,
+            x,
+            y,
+            startMs: S.timeMs,
+            endMs: S.timeMs + FRAGMENT_FLIGHT_MS,
+        });
+}
+
+function resolveFragments() {
+    if (!S.fragments.length) return;
+    const due = S.fragments.filter((f) => f.endMs <= S.timeMs + EPS);
+    if (!due.length) return;
+    S.fragments = S.fragments.filter((f) => f.endMs > S.timeMs + EPS);
+    for (const f of due) {
+        const source = S.units.find((u) => u.id === f.sourceId);
+        if (!battleActive(source)) continue;
+        const v = at(occFor(source), f.x, f.y);
+        areaFx(source, 'fragment', f.x, f.y, [[f.x, f.y]]);
+        if (!v || v.s === f.side || v.id === f.excludeId) continue;
+        damage(source, v, f.x, f.y, 'hit', abilityFor(source).fragmentPct / 100);
+        if (S.phase !== 'battle') return;
+        if (battleActive(source) && onBoard(v)) nudge(v, f.x - f.fromX, f.y - f.fromY, S.timeMs);
+    }
+}
+function pierce(u, a, b, ability) {
+    const dx = Math.sign(a.toX - a.fromX),
+        dy = Math.sign(a.toY - a.fromY);
+    let remaining = ability.pierceCount;
+    for (let x = a.toX + dx, y = a.toY + dy; inside(x, y); x += dx, y += dy) {
+        const v = at(b, x, y);
+        if (!v || v.s === u.s || !onBoard(v)) continue;
+        damage(u, v, x, y, 'hit', ability.piercePct / 100);
+        remaining--;
+        if (!battleActive(u) || remaining === 0) break;
     }
 }
 function counterAt(u, a, target) {
@@ -728,12 +808,14 @@ function counterAt(u, a, target) {
     };
     if (!startAction(guard, lunge)) return 'none';
     // The attacker is committed to its attack. No additional action can be taken.
+    const ability = abilityFor(guard);
     const outcome = damage(guard, u, a.toX, a.toY, 'counter');
-    const healed =
-        target && onBoard(target) && healPercent(target, abilityFor(guard).guardHealPct || 0);
+    if (ability.judgmentPct && battleActive(guard))
+        areaStrike(guard, 'judgment', u.x ?? a.fromX, u.y ?? a.fromY, b, ability);
+    const healed = target && onBoard(target) && healPercent(target, ability.guardHealPct || 0);
     if (healed) fx('heal', target.x, target.y, '+' + healed, target.s, raidSide(u));
     if (!battleActive(u)) return 'killed';
-    if (outcome.vacated) {
+    if (outcome.vacated || !onBoard(u)) {
         if (!at(occFor(u), a.toX, a.toY)) {
             guard.prev = { x: gx, y: gy };
             guard.x = a.toX;
@@ -751,33 +833,38 @@ function counterAt(u, a, target) {
 function impact(u) {
     const a = u.act;
     if (!a || a.kind !== 'attack') return;
-    const b = occFor(u),
-        landing = legal(u, b).find((q) => q.x === a.toX && q.y === a.toY),
-        target = landing?.v;
+    const b = occFor(u);
+    const landing = legal(u, b, a.via?.id).find(
+        (q) =>
+            q.x === a.toX &&
+            q.y === a.toY &&
+            (a.via ? q.via?.id === a.via.id && q.via.x === a.via.x && q.via.y === a.via.y : !q.via),
+    );
+    const target = landing?.v;
+    const ability = abilityFor(u);
     let vacated = false;
-    // No hit-time movement or reaction dodge. The attack is committed to a board point.
+    if (target) {
+        const multiplier = a.critical ? ability.critMultiplier : 1;
+        vacated = damage(u, target, a.toX, a.toY, 'hit', multiplier, a.critical).vacated;
+        if (!battleActive(u)) return;
+        if (ability.pierceCount) pierce(u, a, b, ability);
+        if (!battleActive(u)) return;
+    } else fx('miss', a.toX, a.toY, '빗나감', u.s, raidSide(u));
+    if (ability.fragmentCount) splitShell(u, a, b, ability.fragmentCount);
+    if (a.quake) areaStrike(u, 'quake', a.toX, a.toY, b, ability, target);
+    if (!battleActive(u)) return;
     if (landing) {
-        if (target) {
-            const multiplier = a.critical ? abilityFor(u).critMultiplier : 1;
-            const outcome = damage(u, target, a.toX, a.toY, 'hit', multiplier, a.critical);
-            vacated = outcome.vacated;
-            a.landedHit = true;
-            if (!battleActive(u)) return;
-            extraHits(u, a);
-            if (!battleActive(u)) return;
-        } else fx('miss', a.toX, a.toY, '빗나감', u.s, raidSide(u));
-        // Even a missed lunge enters the threatened point, so protection still matters.
         const response = counterAt(u, a, target);
-        if (response === 'killed') {
+        if (response === 'killed' || u.act !== a) {
             invalidate();
             return;
         }
-    } else fx('miss', a.toX, a.toY, '빗나감', u.s, raidSide(u));
+    }
     const displaced =
         target && !vacated && a.locomotive && ram(u, target, b, S.timeMs, abilityFor(u).locomotive);
     if (displaced && abilityFor(u).chainPct && !S.raid)
         S.ramChains.push({ sourceId: u.id, touched: [target.id] });
-    if (vacated || displaced) {
+    if ((vacated && !a.quake && !a.via) || displaced) {
         u.prev = { x: u.x, y: u.y };
         u.x = a.toX;
         u.y = a.toY;
@@ -785,7 +872,6 @@ function impact(u) {
             kind: 'settle',
             locomotive: !!displaced,
             openingReset: !!a.openingReset,
-            landedHit: !!a.landedHit,
             killed: !!a.killed,
             startMs: S.timeMs,
             endMs: S.timeMs + 120,
@@ -797,8 +883,9 @@ function impact(u) {
     } else
         transitionAction(u, a, {
             kind: 'return',
+            via: a.via,
+            quake: a.quake,
             openingReset: !!a.openingReset,
-            landedHit: !!a.landedHit,
             killed: !!a.killed,
             startMs: S.timeMs,
             endMs: S.timeMs + returnMs(a.impactMs - a.startMs),
@@ -973,6 +1060,8 @@ function step() {
         impact(u);
         if (S.phase !== 'battle') return;
     }
+    resolveFragments();
+    if (S.phase !== 'battle') return;
     if (S.raid) for (const side of [0, 1]) advanceBoss(bossFor(side));
     if (S.elapsedMs >= roundDurationMs(S.round) - EPS || S.raid?.every((arena) => arena.done)) {
         endRound();

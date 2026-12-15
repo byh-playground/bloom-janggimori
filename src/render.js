@@ -2,6 +2,7 @@ import { actionDisplay, actionPhase, secondsLeft } from './action-display.js';
 import { sampleFlight } from './impact.js';
 import {
     drawAttackMotion,
+    drawFragments,
     collectImpactLights,
     drawImpactEffects,
     drawRaidWarning,
@@ -66,6 +67,13 @@ function recoveryStep(a, time) {
     if (a.fromX === a.toX && a.fromY === a.toY) return 0;
     return clamp((time - a.walkStartMs) / (a.endMs - a.walkStartMs), 0, 1);
 }
+// Parabolas use the same fractional clock as the attack and its return.
+function leap(u, from, to, phase, height) {
+    const x = from.x + (to.x - from.x) * phase;
+    const y = from.y + (to.y - from.y) * phase;
+    const headroom = Math.max(0, proj(x, y).y - 52 * unitViewScale(y) * ART_SCALE[u.star]);
+    return { x, y, z: Math.min(height, headroom) * 4 * phase * (1 - phase), leaping: true };
+}
 function visual(u, t) {
     const deploymentMs = S.online ? S.deployElapsedMs : viewState.deployment?.elapsedMs;
     if (S.phase === 'deploy' && u.deployedRound === S.round && deploymentMs !== undefined) {
@@ -122,6 +130,20 @@ function visual(u, t) {
         const liftScale = a.peakHeight > 0 ? Math.min(ROW_PX, headroom / a.peakHeight) : 0;
         flight.z = offsetZ + flight.z * liftScale;
         return flight;
+    }
+    if (a.kind === 'summon' || a.quake || a.via) {
+        const from = { x: a.fromX, y: a.fromY },
+            to = { x: a.toX, y: a.toY };
+        if (a.via) {
+            const leg =
+                p < 0.5 ? leap(u, from, a.via, p * 2, 45) : leap(u, a.via, to, p * 2 - 1, 45);
+            // Step off the ally's shoulders at the midpoint, not through its body.
+            leg.z +=
+                Math.min(54, Math.max(0, proj(leg.x, leg.y).y - 55 - leg.z)) *
+                Math.sin(Math.PI * p);
+            return leg;
+        }
+        return leap(u, from, to, p, a.kind === 'summon' ? 44 : a.kind === 'attack' ? 85 : 26);
     }
     const bossMotion = isBoss(u) ? bossVisualMotion(u, a, p) : null;
     if (bossMotion) return bossMotion;
@@ -254,7 +276,16 @@ function artPose(u, time, wall) {
         const dx = a.toX - a.fromX;
         if (dx && kind !== 'return' && kind !== 'recover' && !displaced(kind)) face = Math.sign(dx);
         const swing = Math.sin(phase * Math.PI);
-        if (kind === 'recover') {
+        if (kind === 'summon') {
+            lean = 0.25 * Math.sin(phase * Math.PI * 2);
+            stretch = 1 - 0.13 * swing;
+            squash = 1 + 0.1 * swing;
+        } else if (a.quake && (kind === 'windup' || kind === 'attack')) {
+            const brace = kind === 'windup' ? phase : 1 - phase;
+            lean = 0.18 * swing - 0.12 * brace;
+            stretch = 1 + 0.12 * brace - 0.08 * swing;
+            squash = 1 - 0.18 * brace + 0.1 * swing;
+        } else if (kind === 'recover') {
             lean = 0.08 * clamp(dx, -1, 1) * face * swing;
         } else if (kind === 'move' || kind === 'return') {
             lean = 0.14 * swing * (kind === 'return' ? -1 : 1);
@@ -422,7 +453,7 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
     }
 }
 function drawPieceShadow(u, pos, p, offset, rx, ry, color) {
-    const height = u.act?.kind === 'airborne' ? clamp(pos.z / ROW_PX, 0, 1) : 0;
+    const height = pos.leaping || u.act?.kind === 'airborne' ? clamp(pos.z / ROW_PX, 0, 1) : 0;
     const size = 1 - 0.32 * height;
     world.disc(p.x, p.y + offset, rx * size, ry * size, color, 1 - 0.62 * height);
 }
@@ -463,7 +494,7 @@ function drawCuteStatus(u, pos, time) {
         bw = (isBoss(u) ? 68 : 37) * sc,
         bh = 3.8 * sc,
         sx = p.x - bw / 2,
-        sy = p.y + 0.1 * sc - (u.act?.kind === 'airborne' ? pos.z : 0);
+        sy = p.y + 0.1 * sc - (pos.leaping || u.act?.kind === 'airborne' ? pos.z : 0);
     const v = actionDisplay(u, time);
     drawElement(u, sx - 8 * sc, sy + 3 * sc, sc);
     rr(sx - 1, sy - 1, bw + 2, bh + 2, 2, '#302a28');
@@ -511,6 +542,7 @@ function previewFor(u, spot = null) {
         S.timeMs,
         u.id,
         ghost ? spot : null,
+        S.augments[u.s],
         b.filter(Boolean).map((v) => [v.id, v.t, v.s, v.star, v.x, v.y, v.hp, v.readyAtMs]),
     ]);
     if (previewCache.key === sig) return previewCache.value;
@@ -536,6 +568,7 @@ function previewFor(u, spot = null) {
                   ? '이동'
                   : p.reason +
                     (p.remainingMs ? ` ${Math.ceil(p.remainingMs / 100 - 1e-8) / 10}초` : '')) +
+            (p.q?.via ? ' · 징검다리' : '') +
             (risk.length ? ' · 반격 위험' : '');
         const result = {
             ...p,
@@ -571,15 +604,20 @@ function drawIntent(p) {
             world.line(z, t, '#fff1ce', 5, [5, 5]);
             world.line(z, t, '#bc681b', 3, [5, 5]);
         }
-    if (p.q) {
-        const z = proj(p.q.x, p.q.y),
-            dx = z.x - a.x,
-            dy = z.y - a.y,
+    let origin = a;
+    const waypoints = p.q?.via ? [p.q.via, p.q] : p.q ? [p.q] : [];
+    for (const point of waypoints) {
+        const z = proj(point.x, point.y),
+            start = origin;
+        origin = z;
+        if (point === p.q.via) world.ring(z.x, z.y, 29, 18, '#bce8ff', false);
+        const dx = z.x - start.x,
+            dy = z.y - start.y,
             len = Math.hypot(dx, dy);
         if (len > 1) {
             const ux = dx / len,
                 uy = dy / len,
-                f = { x: a.x + ux * 20, y: a.y + uy * 20 },
+                f = { x: start.x + ux * 20, y: start.y + uy * 20 },
                 t = { x: z.x - ux * 17, y: z.y - uy * 17 };
             const dash = p.kind === 'wait' ? [4, 5] : [9, 5];
             world.line(f, t, '#fff0cf', 6, dash);
@@ -683,6 +721,7 @@ function drawBoard() {
             else drawPiece(u, p);
         }
     // World-space FX belong to the same ordered sprite pass; UI is emitted after resolve.
+    drawFragments(world, S.fragments, time, S.raid ? localSide : null);
     drawImpactEffects(world, effects, time, 'air');
     world.render();
     if (skinMode === 'cute') {

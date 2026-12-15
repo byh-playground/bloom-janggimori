@@ -661,11 +661,11 @@ try {
             progression.freeRecruit,
     );
 
-    const shockwave = await page.evaluate(() => {
+    const quake = await page.evaluate(() => {
         const g = window.__game;
         function strike(side, stars, mergeFirst = false) {
-            // Both rook and elephant augments are offered. The AI takes Command.
-            g.reset(8, false, 5);
+            // Both rook and elephant augments are offered. The AI takes Rescue.
+            g.reset(1, false, 5);
             const s = g.state;
             const elephant = g.unit('e', side, 1, 2, side ? 3 : 6, 'fire');
             const target = g.unit('e', 1 - side, 1, 4, side ? 6 : 3, 'water');
@@ -679,10 +679,10 @@ try {
                 }
             }
             if (mergeFirst) merge();
-            document.querySelector('#augmentChoices [data-augment="shockwave"]').click();
+            document.querySelector('#augmentChoices [data-augment="quake"]').click();
             if (!mergeFirst) merge();
-            if (!s.augments[0].includes('shockwave') || s.augments[1].includes('shockwave'))
-                throw Error('Shockwave must belong only to the side that chose it');
+            if (!s.augments[0].includes('quake') || s.augments[1].includes('quake'))
+                throw Error('Quake must belong only to the side that chose it');
             g.startBattle();
             for (const u of s.units) if (u !== elephant) u.readyAtMs = 10000;
             const hp = target.hp,
@@ -692,7 +692,7 @@ try {
         }
         return [strike(0, 1), strike(0, 2), strike(0, 3, true), strike(1, 2), strike(1, 3)];
     });
-    assert.deepEqual(shockwave, [
+    assert.deepEqual(quake, [
         [1, 250, 40, 0],
         [2, 625, 80, 40],
         [3, 1563, 160, 160],
@@ -703,13 +703,13 @@ try {
     const locomotive = await page.evaluate(() => {
         const g = window.__game;
         function charge(star, selected, rearSide = 1) {
-            g.reset(8, false, 5);
+            g.reset(1, false, 5);
             const s = g.state;
             const rook = g.unit('r', 0, star, 1, 5, 'fire');
             const front = g.unit('e', 1, 1, 4, 5, 'wood');
             const rear = g.unit('p', rearSide, 1, 5, 5, 'metal');
             s.units = [g.king(0), g.king(1), rook, front, rear];
-            const choice = selected ? 'locomotive' : 'shockwave';
+            const choice = selected ? 'locomotive' : 'quake';
             document.querySelector('#augmentChoices [data-augment="' + choice + '"]').click();
             g.startBattle();
             for (const u of s.units) u.readyAtMs = u === rook ? 100 : 40000;
@@ -777,6 +777,147 @@ try {
         return { followUp, raids };
     });
     assert.deepEqual(trainCombo, { followUp: [4, true, true], raids: [false, false, false] });
+
+    const unitTactics = await page.evaluate(() => {
+        const g = window.__game;
+        function reset(owned) {
+            g.reset(11, false, 4);
+            const s = g.state;
+            s.augments = [owned, []];
+        }
+        function battle(...units) {
+            const s = g.state;
+            s.units = [g.king(0), g.king(1), ...units];
+            g.startBattle();
+            for (const u of s.units) u.readyAtMs = 40000;
+            return s;
+        }
+        function advance(s, until) {
+            while (s.phase === 'battle' && s.timeMs < until) g.step();
+        }
+        function judgment(star) {
+            reset(['guardian', 'judgment']);
+            const guard = g.unit('g', 0, star, 3, 7, 'fire');
+            const ally = g.unit('p', 0, 1, 4, 7, 'wood');
+            const rook = g.unit('r', 1, 2, 4, 5, 'fire');
+            const rear = g.unit('p', 1, 2, 5, 5, 'metal');
+            const s = battle(guard, ally, rook, rear);
+            const hp = rook.hp,
+                adjacent = rear.hp;
+            guard.readyAtMs = rook.readyAtMs = 100;
+            advance(s, 700);
+            return [ally.hp, hp - rook.hp, adjacent - rear.hp];
+        }
+        function steppingStone() {
+            reset(['steppingStone']);
+            const horse = g.unit('h', 0, 2, 2, 6, 'fire');
+            const bridge = g.unit('r', 0, 1, 3, 4, 'wood');
+            const enemy = g.unit('e', 1, 1, 5, 3, 'metal');
+            const s = battle(horse, bridge, enemy);
+            const moves = () => g.legal(horse, g.occ());
+            const normal = g.legal({ ...horse, star: 1 }, g.occ()).filter((q) => !q.v);
+            // Either blocked leg must invalidate the relay.
+            for (const [x, y] of [
+                [2, 5],
+                [4, 4],
+            ]) {
+                s.units.push(g.unit('p', 1, 1, x, y, 'wood'));
+                if (moves().some((q) => q.v === enemy)) throw Error('Horse crossed a blocked leg');
+                s.units.pop();
+            }
+            if (
+                JSON.stringify(moves().filter((q) => !q.v)) !== JSON.stringify(normal) ||
+                !moves().some((q) => q.v === enemy && q.via?.id === bridge.id)
+            )
+                throw Error('Expected an attack-only horse relay');
+            horse.readyAtMs = 100;
+            advance(s, 100);
+            const via = horse.act?.via?.id === bridge.id;
+            horse.readyAtMs = 40000;
+            advance(s, 2000);
+            return [via, enemy.hp, horse.x, horse.y, bridge.x, bridge.y];
+        }
+        function fragments(star) {
+            reset(['fragmentation']);
+            const cannon = g.unit('c', 0, star, 4, 7, 'fire');
+            const screen = g.unit('p', 0, 1, 4, 5, 'metal');
+            const target = g.unit('e', 1, 1, 4, 3, 'fire');
+            const near = g.unit('e', 1, 1, 5, 3, 'wood');
+            const s = battle(cannon, screen, target, near);
+            cannon.readyAtMs = 100;
+            g.step();
+            target.x = 3; // Dodge the main shot, but stay in its eight neighbouring cells.
+            advance(s, 600);
+            const shots = s.fragments;
+            const cells = new Set(shots.map((f) => f.x + ',' + f.y));
+            if (
+                cells.size !== shots.length ||
+                cells.has('3,3') ||
+                !cells.has('5,3') ||
+                shots.some(
+                    (f) =>
+                        Math.max(Math.abs(f.x - 4), Math.abs(f.y - 3)) !== 1 ||
+                        f.endMs - f.startMs !== 500,
+                )
+            )
+                throw Error(
+                    'Split salvo must prefer other enemies, then distinct empty neighbours',
+                );
+            if (star === 3) near.x = 7; // The projectile must not home after launch.
+            advance(s, 1200);
+            return [cells.size, target.hp, near.hp, s.fragments.length];
+        }
+        function reinforcements() {
+            reset(['reinforcements']);
+            const parent = g.unit('p', 0, 3, 4, 5, 'wood');
+            const rook = g.unit('r', 1, 1, 4, 3, 'fire');
+            const flank = g.unit('r', 1, 1, 1, 5, 'water');
+            const s = battle(parent, rook, flank);
+            const children = () => s.units.filter((u) => u.summoned && !u.dead);
+            function defeat(pawn, attacker) {
+                // Isolate each death and let the actual attack, capture and deployment finish.
+                pawn.hp = 1;
+                const board = g.occ();
+                const dest = g.legal(attacker, board).find((q) => q.v === pawn);
+                if (!dest) throw Error('Reinforcement fixture needs an open file');
+                attacker.readyAtMs = s.timeMs;
+                if (!g.beginAttack(attacker, dest)) throw Error('Reinforcement attack blocked');
+                attacker.readyAtMs = 40000;
+                advance(s, s.timeMs + 1300);
+                for (const u of children()) u.readyAtMs = 40000;
+            }
+            defeat(parent, rook);
+            const pair = children();
+            for (const u of pair) defeat(u, u.x === 4 ? rook : flank);
+            const small = children();
+            if (small.some((u) => u.element !== 'wood' || u.t !== 'p'))
+                throw Error('Wrong reinforcement type or element');
+            advance(s, 10000);
+            return [
+                pair.map((u) => u.star),
+                small.map((u) => u.star),
+                s.units.some((u) => u.summoned),
+            ];
+        }
+        return {
+            pawns: reinforcements(),
+            guard: [judgment(2), judgment(3)],
+            horse: steppingStone(),
+            cannon: [fragments(2), fragments(3)],
+        };
+    });
+    assert.deepEqual(unitTactics, {
+        pawns: [[2, 2], [1, 1, 1, 1], false],
+        guard: [
+            [30, 120, 0],
+            [40, 300, 180],
+        ],
+        horse: [true, 200, 2, 6, 3, 4],
+        cannon: [
+            [2, 250, 150, 0],
+            [5, 250, 250, 0],
+        ],
+    });
 
     const raid = await page.evaluate(async () => {
         const g = window.__game;

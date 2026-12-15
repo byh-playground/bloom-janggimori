@@ -49,6 +49,7 @@ export function actionDisplay(u, timeMs = S.timeMs) {
             color: '#9dc7ff',
         };
     const moving =
+        a.kind === 'summon' ||
         a.kind === 'shove' ||
         a.kind === 'recover' ||
         a.kind === 'move' ||

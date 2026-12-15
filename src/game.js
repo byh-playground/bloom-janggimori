@@ -21,6 +21,8 @@ import {
 } from './raid.js';
 export { isRaidRound, raidSpec, RAID_ROUND_MS, RAID_REWARD_GOLD };
 export const TICK_RATE = 10;
+export const FRAGMENT_FLIGHT_MS = 500;
+const SUMMON_FLIGHT_MS = 400;
 export const DEPLOYMENT = { flightMs: 480, staggerMs: 100, settleMs: 120 };
 export const deploymentDurationMs =
     DEPLOYMENT.flightMs + DEPLOYMENT.staggerMs + DEPLOYMENT.settleMs;
@@ -250,6 +252,7 @@ export function tryRescue(u) {
     const uses = S.augmentUses[u.s];
     if (
         u.t === 'k' ||
+        u.summoned ||
         u.raidFor != null ||
         u.star !== 1 ||
         uses.rescue ||
@@ -270,7 +273,7 @@ export function tryRescue(u) {
     return true;
 }
 export function rewardElite(u) {
-    if (u.raidFor != null) return [];
+    if (u.raidFor != null || u.summoned) return [];
     const uses = S.augmentUses[u.s];
     const percent = hasAugment(u.s, 'eliteChargePct');
     if (!percent || u.star < 2 || uses.elite) return [];
@@ -507,7 +510,7 @@ function visibleBoard() {
     return allBoard().filter(isVisible);
 }
 function ownUnits(s) {
-    return S.units.filter((u) => u.s === s && u.raidFor == null && alive(u));
+    return S.units.filter((u) => u.s === s && u.raidFor == null && !u.summoned && alive(u));
 }
 function get(id) {
     return S.units.find((u) => u.id === id && alive(u));
@@ -531,6 +534,48 @@ function addLegal(out, u, b, x, y) {
     let v = at(b, x, y);
     if (!v || v.s !== u.s) out.push({ x, y, v });
 }
+// Reinforcements are combatants only. Reserve each point immediately so two
+// deaths in a single tick cannot place their children on the same square.
+export function summonPawns(v) {
+    const count = abilityFor(v).reinforcementCount;
+    if (!count || !v.dead || !battleActive(v)) return [];
+    const board = occFor(v);
+    const bossAction = bossFor(v.s)?.act;
+    const sign = fwd(v.s);
+    const spawned = [];
+    for (const [dx, dy] of [
+        [0, 1],
+        [1, 0],
+        [-1, 0],
+        [0, -1],
+        [1, 1],
+        [-1, 1],
+        [1, -1],
+        [-1, -1],
+    ]) {
+        const x = v.x + sign * dx,
+            y = v.y + sign * dy;
+        if (!inside(x, y) || at(board, x, y) || (bossAction?.toX === x && bossAction.toY === y))
+            continue;
+        const pawn = unit('p', v.s, v.star - 1, x, y, v.element);
+        pawn.summoned = true;
+        chargeAction(pawn);
+        pawn.act = {
+            kind: 'summon',
+            fromX: v.x,
+            fromY: v.y,
+            toX: x,
+            toY: y,
+            startMs: S.timeMs,
+            endMs: S.timeMs + SUMMON_FLIGHT_MS,
+        };
+        S.units.push(pawn);
+        board[key(x, y)] = pawn;
+        spawned.push(pawn);
+        if (spawned.length === count) break;
+    }
+    return spawned;
+}
 function palLines(x, y) {
     const out = [];
     for (const l of diagonals) {
@@ -542,16 +587,50 @@ function palLines(x, y) {
     }
     return out;
 }
-function legal(u, b) {
-    if (!onBoard(u) || u.raidFor != null) return [];
+const ORTHOGONAL = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+];
+// A horse and an elephant share the first orthogonal leg and then take
+// one or two diagonal steps. A blocker on any intermediate point stops the leg.
+function jumpPoints(x, y, steps, b, visit) {
+    for (const [dx, dy] of ORTHOGONAL) {
+        const a = x + dx,
+            z = y + dy;
+        if (!inside(a, z) || at(b, a, z)) continue;
+        for (const sign of [-1, 1]) {
+            const vx = dx || sign,
+                vy = dy || sign;
+            if (steps === 2 && at(b, a + vx, z + vy)) continue;
+            const tx = a + vx * steps,
+                ty = z + vy * steps;
+            if (inside(tx, ty)) visit(tx, ty, at(b, tx, ty));
+        }
+    }
+}
+function addRelayAttacks(out, u, b, allies) {
+    // Only a single allied stepping stone is allowed. A direct route takes
+    // precedence and equal relays use the same relative order on both sides.
+    const vacant = b.slice();
+    vacant[key(u.x, u.y)] = null;
+    allies.sort((a, c) => (u.s ? -1 : 1) * (key(a.x, a.y) - key(c.x, c.y)));
+    for (const ally of allies) {
+        jumpPoints(ally.x, ally.y, 1, vacant, (x, y, v) => {
+            if (!v || v.s === u.s || out.some((q) => q.x === x && q.y === y)) return;
+            out.push({ x, y, v, via: { x: ally.x, y: ally.y, id: ally.id } });
+        });
+    }
+}
+function grounded(u) {
+    return u.act?.kind !== 'airborne' && u.act?.kind !== 'summon';
+}
+function legal(u, b, viaId = null) {
+    if (!onBoard(u) || u.raidFor != null || (viaId !== null && u.t !== 'h')) return [];
     const { x, y, t, s } = u,
         out = [];
-    const dirs = [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-    ];
+    const dirs = ORTHOGONAL;
     if (t === 'r' || t === 'c') {
         let lines = dirs
             .map(([dx, dy]) => {
@@ -569,7 +648,7 @@ function legal(u, b) {
                     if (v) break;
                 } else if (!screen) {
                     if (v) {
-                        if (v.t === 'c' || v.act?.kind === 'airborne') break;
+                        if (v.t === 'c' || !grounded(v)) break;
                         screen = true;
                     }
                 } else {
@@ -582,21 +661,19 @@ function legal(u, b) {
             }
         }
     } else if (t === 'h' || t === 'e') {
-        const n = t === 'h' ? 1 : 2;
-        for (const [dx, dy] of dirs) {
-            const a = x + dx,
-                z = y + dy;
-            if (!inside(a, z) || at(b, a, z)) continue;
-            for (const sign of [-1, 1]) {
-                const vx = dx || sign,
-                    vy = dy || sign;
-                let blocked = false;
-                for (let i = 1; i < n; i++)
-                    if (!inside(a + vx * i, z + vy * i) || at(b, a + vx * i, z + vy * i))
-                        blocked = true;
-                if (!blocked) addLegal(out, u, b, a + vx * n, z + vy * n);
-            }
-        }
+        const allies = abilityFor(u).steppingStone ? [] : null;
+        jumpPoints(x, y, t === 'h' ? 1 : 2, b, (tx, ty, v) => {
+            if (!v || v.s !== s) {
+                if (viaId === null) out.push({ x: tx, y: ty, v });
+            } else if (
+                allies &&
+                (viaId === null || viaId === v.id) &&
+                v.raidFor == null &&
+                grounded(v)
+            )
+                allies.push(v);
+        });
+        if (allies?.length) addRelayAttacks(out, u, b, allies);
     } else if (t === 'p') {
         for (const [dx, dy] of [
             [-1, 0],
@@ -665,6 +742,7 @@ export function reservedDeploymentCell(side, x, y) {
 function canPlace(u, x, y, b = occFor(u)) {
     return (
         u.raidFor == null &&
+        !u.summoned &&
         alive(u) &&
         u.x === null &&
         inside(x, y) &&
@@ -792,7 +870,7 @@ function buy(s, i) {
 function sell(id = selection, s = localSide) {
     if (!editable(s)) return false;
     const u = get(id);
-    if (!u || u.s !== s || u.t === 'k' || u.raidFor != null) return false;
+    if (!u || u.s !== s || u.t === 'k' || u.summoned || u.raidFor != null) return false;
     creditGold(s, price(u), 'sell', u);
     u.dead = true;
     u.act = null;
@@ -932,6 +1010,7 @@ function reset(useSeed = 1, { online = false, round = 1 } = {}) {
         units: [],
         fx: [],
         ramChains: [],
+        fragments: [],
         logs: [],
         winner: null,
         stats: [
@@ -988,6 +1067,7 @@ function startBattle() {
     S.roundStartTick = S.tick;
     S.fx = [];
     S.ramChains = [];
+    S.fragments = [];
     if (S.raid) beginRaid();
     if (!get(selection) || !onBoard(get(selection))) selection = null;
     say(
@@ -1001,6 +1081,7 @@ function startBattle() {
 function endRound() {
     const wasRaid = !!S.raid;
     if (wasRaid) endRaid();
+    clearSummons();
     for (const u of allBoard()) {
         u.act = null;
         u.shield = 0;
@@ -1009,6 +1090,7 @@ function endRound() {
     }
     S.fx = [];
     S.ramChains = [];
+    S.fragments = [];
     S.phase = 'shop';
     emitPresentation({ kind: 'phase', phase: S.phase });
     S.ready = [false, false];
@@ -1103,6 +1185,7 @@ export function finishRaid(side, won, reason = won ? '보스 처치' : '장군 �
     if (!arena || arena.done) return;
     arena.done = true;
     arena.won = won;
+    S.fragments = S.fragments.filter((f) => f.side !== side);
     for (const u of arenaUnits(side)) u.act = null;
     event(`PvE · ${side === 0 ? '초' : '한'} ${reason} · 보상 ${arena.rewardGold}G`);
     invalidate();
@@ -1135,13 +1218,19 @@ function endRaid() {
     S.units = S.units.filter((u) => u.raidFor == null);
     S.raid = null;
 }
+function clearSummons() {
+    S.units = S.units.filter((u) => !u.summoned);
+    if (!get(selection)) selection = null;
+}
 function finish(w) {
+    clearSummons();
     S.winner = w;
     S.phase = 'end';
     emitPresentation({ kind: 'phase', phase: S.phase, winner: w });
     for (const u of allBoard()) u.act = null;
     S.fx = [];
     S.ramChains = [];
+    S.fragments = [];
     say('전투 종료');
     dirty = true;
 }
@@ -1253,6 +1342,76 @@ function validImpactState(u, state) {
                 point(a.interrupted.fromX, a.interrupted.fromY) &&
                 point(a.interrupted.toX, a.interrupted.toY)))
     );
+}
+function adjacentCell(x, y, tx, ty) {
+    return (
+        [x, y, tx, ty].every(Number.isInteger) &&
+        inside(x, y) &&
+        inside(tx, ty) &&
+        Math.max(Math.abs(x - tx), Math.abs(y - ty)) === 1
+    );
+}
+function validSummon(u, state) {
+    const a = u.act;
+    if (u.summoned === undefined) return a?.kind !== 'summon';
+    if (
+        u.summoned !== true ||
+        state.phase !== 'battle' ||
+        u.t !== 'p' ||
+        u.star >= MAX_STAR ||
+        !abilityFor({ t: u.t, star: u.star + 1 }, state.augments[u.s]).reinforcementCount ||
+        u.x === null ||
+        u.raidFor != null
+    )
+        return false;
+    if (a?.kind !== 'summon') return true;
+    const now = TIME.tickToMs(state.tick);
+    return (
+        alive(u) &&
+        a.toX === u.x &&
+        a.toY === u.y &&
+        adjacentCell(a.fromX, a.fromY, a.toX, a.toY) &&
+        Number.isSafeInteger(a.startMs) &&
+        a.startMs >= 0 &&
+        a.startMs <= now &&
+        a.endMs > now &&
+        a.endMs === a.startMs + SUMMON_FLIGHT_MS
+    );
+}
+function validFragments(state, byId, nextUid) {
+    if (!Array.isArray(state.fragments)) return false;
+    if (!state.fragments.length) return true;
+    if (state.phase !== 'battle') return false;
+    const now = TIME.tickToMs(state.tick);
+    const volleys = new Map();
+    for (const f of state.fragments) {
+        const source = byId.get(f?.sourceId),
+            target = byId.get(f?.excludeId);
+        if (
+            !source ||
+            !Number.isSafeInteger(f.excludeId) ||
+            f.excludeId < 1 ||
+            f.excludeId > nextUid ||
+            source.s !== f.side ||
+            target?.s === f.side ||
+            !adjacentCell(f.fromX, f.fromY, f.x, f.y) ||
+            !Number.isSafeInteger(f.startMs) ||
+            f.startMs < 0 ||
+            f.startMs > now ||
+            f.endMs <= now ||
+            f.endMs !== f.startMs + FRAGMENT_FLIGHT_MS
+        )
+            return false;
+        const count = abilityFor(source, state.augments[source.s]).fragmentCount;
+        if (!count) return false;
+        const id = f.sourceId + ':' + f.startMs;
+        if (!volleys.has(id)) volleys.set(id, new Set());
+        const cells = volleys.get(id);
+        const cell = key(f.x, f.y);
+        if (cells.size >= count || cells.has(cell)) return false;
+        cells.add(cell);
+    }
+    return true;
 }
 export function validMatchState(snapshot) {
     const { uid: nextUid, seed: nextSeed, state } = snapshot ?? {};
@@ -1371,7 +1530,7 @@ export function validMatchState(snapshot) {
         ![null, -1, 0, 1].includes(state.winner)
     )
         return false;
-    const typeById = new Map();
+    const byId = new Map();
     const cells = new Set();
     for (const u of state.units) {
         if (
@@ -1379,13 +1538,14 @@ export function validMatchState(snapshot) {
             !Number.isSafeInteger(u.id) ||
             u.id < 1 ||
             u.id > nextUid ||
-            typeById.has(u.id) ||
+            byId.has(u.id) ||
             !Object.hasOwn(TYPES, u.t) ||
             !validImpactState(u, state) ||
             (u.s !== 0 && u.s !== 1) ||
             !Number.isInteger(u.star) ||
             u.star < 1 ||
             u.star > MAX_STAR ||
+            !validSummon(u, state) ||
             !Number.isFinite(u.hp) ||
             u.hp < 0 ||
             !Number.isFinite(u.readyAtMs) ||
@@ -1418,7 +1578,7 @@ export function validMatchState(snapshot) {
                 !([u.x, u.y].every(Number.isInteger) && inside(u.x, u.y)))
         )
             return false;
-        typeById.set(u.id, u.t);
+        byId.set(u.id, u);
         if (onBoard(u)) {
             const cell = key(u.x, u.y) + (state.raid ? (u.raidFor ?? u.s) * W * H : 0);
             if (cells.has(cell)) return false;
@@ -1426,9 +1586,10 @@ export function validMatchState(snapshot) {
         }
     }
     if (
+        !validFragments(state, byId, nextUid) ||
         !Array.isArray(state.ramChains) ||
         state.ramChains.some((chain) => {
-            const source = state.units.find((u) => u.id === chain?.sourceId);
+            const source = byId.get(chain?.sourceId);
             return (
                 state.phase !== 'battle' ||
                 state.raid !== null ||
@@ -1437,7 +1598,7 @@ export function validMatchState(snapshot) {
                 !Array.isArray(chain.touched) ||
                 !chain.touched.length ||
                 new Set(chain.touched).size !== chain.touched.length ||
-                !chain.touched.every((id) => typeById.has(id))
+                !chain.touched.every((id) => byId.has(id))
             );
         })
     )
@@ -1464,11 +1625,11 @@ export function validMatchState(snapshot) {
                     (!preparing || (!a.before.length && a.rewardGold === 0 && !a.won)) &&
                     a.before.every(
                         (v) =>
-                            typeById.has(v.id) &&
+                            byId.has(v.id) &&
                             inside(v.x, v.y) &&
                             Number.isFinite(v.remainingMs) &&
                             v.remainingMs >= 0 &&
-                            validChargeDuration(typeById.get(v.id), v.chargeDurationMs),
+                            validChargeDuration(byId.get(v.id).t, v.chargeDurationMs),
                     ),
             )
         )
