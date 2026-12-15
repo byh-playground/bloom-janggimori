@@ -65,7 +65,9 @@
                         </div>
                         <div class="kinghp">
                             <span id="hp0">320</span>
-                            <div class="hpbar"><i id="hpbar0"></i></div>
+                            <div class="hpbar">
+                                <span class="hp-trail" aria-hidden="true"></span><i id="hpbar0"></i>
+                            </div>
                         </div>
                     </div>
                     <div class="phase">
@@ -75,14 +77,16 @@
                         <div class="team-name" id="enemyTeam">한 · AI</div>
                         <div class="kinghp">
                             <span id="hp1">320</span>
-                            <div class="hpbar"><i id="hpbar1"></i></div>
+                            <div class="hpbar">
+                                <span class="hp-trail" aria-hidden="true"></span><i id="hpbar1"></i>
+                            </div>
                         </div>
                     </div>
                 </div>
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.19.1</span></strong>
+                        <strong>장기모리 <span id="version">v0.19.2</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
                         <button class="small" id="reportMenu" hidden>이전 전투 기록</button>
                         <button class="small" id="helpBtn">기물·규칙</button>
@@ -122,7 +126,7 @@
                         </div>
                         <div class="overlay" id="endOverlay">
                             <div class="result">
-                                <div class="eyebrow">BATTLE RESULT</div>
+                                <div class="eyebrow" id="resultCause"></div>
                                 <h2 id="resultTitle">승리</h2>
                                 <p id="resultText"></p>
                                 <button type="button" id="endReport" hidden>
@@ -192,7 +196,12 @@
                             </div>
                         </div>
                         <div class="bench-dock">
-                            <div id="mergeMsg" class="merge-msg" role="status"></div>
+                            <div
+                                id="mergeMsg"
+                                class="merge-msg"
+                                role="group"
+                                aria-label="합성 후 남길 위치 선택"
+                            ></div>
                             <div class="bench" id="bench" aria-label="대기석"></div>
                         </div>
                         <div class="shop-dock">

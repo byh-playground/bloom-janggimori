@@ -801,12 +801,21 @@ function mergeGroup(g, anchor) {
     }
     anchor.freeCopies += other.reduce((sum, u) => sum + u.freeCopies, 0);
     anchor.star++;
-    emitPresentation({ kind: 'merge', side: anchor.s, star: anchor.star, x: anchor.x });
     const uses = S.augmentUses[anchor.s];
-    if (!uses.mergeReward && hasAugment(anchor.s, 'mergeReroll')) {
+    const grantsReroll = !uses.mergeReward && hasAugment(anchor.s, 'mergeReroll');
+    if (grantsReroll) {
         uses.mergeReward = true;
         uses.freeReroll = true;
     }
+    emitPresentation({
+        kind: 'merge',
+        side: anchor.s,
+        star: anchor.star,
+        x: anchor.x,
+        y: anchor.y,
+        id: anchor.id,
+        grantsReroll,
+    });
     anchor.hp = stat(anchor.t, anchor.star, 'hp');
     anchor.act = null;
     event(`${anchor.s ? '한' : '초'} ${TYPES[anchor.t].name} ${anchor.star}성 합성!`);
@@ -833,10 +842,7 @@ function resolveMerges(s) {
                 t: g[0].t,
                 star: g[0].star,
             });
-            if (s === localSide) {
-                selection = null;
-                say('합성: 장기판에서 남길 기물을 선택하세요.');
-            }
+            if (s === localSide) selection = null;
             return;
         }
         let anchor = board.sort((a, b) => b.hp - a.hp)[0] || g[0];

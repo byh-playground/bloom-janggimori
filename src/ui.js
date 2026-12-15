@@ -96,10 +96,19 @@ import {
     clearPreview,
     renderStats,
 } from './render.js';
-import { $, viewState, deploymentDurationMs } from './view-state.js';
+import { $, viewState, deploymentDurationMs, isKingInDanger } from './view-state.js';
 import { renderTutorial, initTutorial } from './tutorial.js';
 import { renderMovementGuide } from './movement-guide.js';
-import { BASE_ROW_PX, ROW_PX, unitViewScale, viewCell, viewY, viewTeam } from './board-art.js';
+import {
+    BASE_ROW_PX,
+    ROW_PX,
+    unitViewScale,
+    viewCell,
+    MERGE_COLORS,
+    viewMergeCandidates,
+    viewY,
+    viewTeam,
+} from './board-art.js';
 import { resetGoldFeedback, renderGoldFeedback } from './gold-feedback.js';
 import { audioStats } from './sound.js';
 let resetClock;
@@ -319,14 +328,13 @@ function hasPlacement(t, board) {
 }
 
 function mergeSummary(roster, counts) {
-    const candidates = mergePending.eligible.map(get);
+    const candidates = viewMergeCandidates(mergePending.eligible);
     const affected = [...new Set(candidates.map((u) => u.element))].filter(
         (id) => synergyLevel(counts[id]) > 0,
     );
     const title = TYPES[mergePending.t].name + ' ' + (mergePending.star + 1) + '성 합성';
-    if (!affected.length) return title + ' · 남길 위치 선택 · 오행 변화 없음';
     return candidates
-        .map((anchor) => {
+        .map((anchor, i) => {
             const remaining = roster.filter(
                 (u) => u === anchor || !mergePending.ids.includes(u.id),
             );
@@ -339,9 +347,54 @@ function mergeSummary(roster, counts) {
                 const effect = kept ? ' 유지' : after ? '→' + after : ' 해제';
                 return `<span class="${kept ? 'keep' : 'loss'}">${name}${before}${effect}</span>`;
             });
-            return `<span class="merge-choice"><b>${viewCell(anchor)}</b> ${changes.join(' · ')}</span>`;
+            const cell = viewCell(anchor);
+            const element = ELEMENTS[anchor.element]?.name ?? '';
+            return `<button type="button" class="merge-choice" data-merge-id="${anchor.id}" style="--merge-color:${MERGE_COLORS[i]}" title="${title} · ${cell} ${element} 선택">
+                <b>${cell} ${element} 선택</b>
+                <span>${changes.join(' · ') || '오행 변화 없음'}</span>
+            </button>`;
         })
         .join('');
+}
+
+// Compare only consecutive frames of the same encounter. Boss HP and round
+// restoration must never trigger a general's damage flash.
+const healthFrames = [];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function renderTeamHealth(slot, unit, max) {
+    const hp = unit?.hp ?? max;
+    const label = $('hp' + slot);
+    const fill = $('hpbar' + slot);
+    const bar = fill.parentElement;
+    const trail = fill.previousElementSibling;
+    const prior = healthFrames[slot];
+    const battle = S.phase === 'battle' || S.phase === 'end';
+    const same = battle && prior?.round === S.round && prior.id === unit?.id;
+    label.textContent = hp + '/' + max;
+    fill.style.width = (100 * hp) / max + '%';
+    bar.parentElement.classList.toggle('king-danger', !!unit && isKingInDanger(unit));
+    if (!same && prior?.battle) {
+        trail.getAnimations().forEach((animation) => animation.cancel());
+        label.getAnimations().forEach((animation) => animation.cancel());
+    }
+    if (same && unit?.t === 'k' && hp < prior.hp && !reduceMotion.matches) {
+        trail.animate(
+            [
+                { transform: 'scaleX(' + prior.hp / max + ')', offset: 0 },
+                { transform: 'scaleX(' + prior.hp / max + ')', offset: 0.35 },
+                { transform: 'scaleX(' + hp / max + ')', opacity: 0 },
+            ],
+            640,
+        );
+        label.animate(
+            [
+                { color: '#fff', backgroundColor: '#bb3929' },
+                { color: '#ffd7a7', backgroundColor: 'transparent' },
+            ],
+            480,
+        );
+    }
+    healthFrames[slot] = { hp, id: unit?.id, round: S.round, battle };
 }
 
 function renderUI() {
@@ -349,8 +402,11 @@ function renderUI() {
     renderProgressionUI();
     $('endOverlay').classList.toggle('show', S.phase === 'end');
     if (S.phase === 'end') {
-        $('resultTitle').textContent =
-            S.winner === localSide ? '승리!' : S.winner === 1 - localSide ? '패배' : '무승부';
+        const won = S.winner === localSide;
+        const lost = S.winner === 1 - localSide;
+        $('endOverlay').dataset.outcome = won ? 'win' : lost ? 'loss' : 'draw';
+        $('resultCause').textContent = won ? '적 장군 처치' : lost ? '아군 장군 전사' : '대전 종료';
+        $('resultTitle').textContent = won ? '승리!' : lost ? '패배' : '무승부';
         $('resultText').textContent =
             `라운드 ${S.round} · 적 기물 ${S.stats[localSide].kills}개 처치 · 아군 ${S.stats[localSide].lost}개 손실`;
     }
@@ -385,9 +441,7 @@ function renderUI() {
     for (let s = 0; s < 2; s++) {
         const k = s === 1 && raid ? bossFor(localSide) : king(s === 0 ? localSide : 1 - localSide);
         const max = k ? unitStat(k, 'hp') : raid.hp;
-        const hp = k ? k.hp : max;
-        $('hp' + s).textContent = `${hp}/${max}`;
-        $('hpbar' + s).style.width = (100 * hp) / max + '%';
+        renderTeamHealth(s, k, max);
     }
     $('myTeam').textContent = S.online ? '나' : '초 · 나';
     $('enemyTeam').textContent = raid
@@ -481,6 +535,8 @@ function renderUI() {
             };
     }
     const cost = rerollCost(localSide);
+    const freeReroll = shop && cost === 0;
+    $('reroll').classList.toggle('free-reroll', freeReroll);
     $('reroll').disabled = !shop || !!mergePending || S.gold[localSide] < cost;
     $('reroll').textContent = cost ? `리롤 ${cost}G` : '리롤 무료';
     $('lock').disabled = !shop || !!mergePending;
@@ -488,8 +544,14 @@ function renderUI() {
     $('lock').textContent = S.lock[localSide] ? '잠금 중' : '잠금';
     $('lock').setAttribute('aria-pressed', String(S.lock[localSide]));
     $('benchCount').textContent = `${pending.length} / ${BENCH}`;
-    $('mergeMsg').classList.toggle('show', !!mergePending);
-    $('mergeMsg').innerHTML = mergePending ? mergeSummary(roster, counts) : '';
+    const mergePanel = $('mergeMsg');
+    mergePanel.classList.toggle('show', !!mergePending);
+    mergePanel.inert = !shop;
+    const comparison = mergePending ? mergeSummary(roster, counts) : '';
+    if (mergePanel.dataset.comparison !== comparison) {
+        mergePanel.dataset.comparison = comparison;
+        mergePanel.innerHTML = comparison;
+    }
     const n = Math.max(BENCH, pending.length),
         benchSig = JSON.stringify([
             pending.map((u) => [u.id, u.star, u.element]),
@@ -546,6 +608,11 @@ function renderUI() {
                   : raid
                     ? `${S.round}라운드 · 레이드 시작`
                     : `${S.round}라운드 · ${durationMs / 1000}초 전투 시작`;
+    if (freeReroll && !mergePending) {
+        const hint = document.createElement('small');
+        hint.textContent = '무료 리롤 1회 남음';
+        $('start').append(hint);
+    }
     $('speed').textContent = `${viewState.speed}×`;
     $('speed').hidden = S.online;
     $('onlineReady').hidden = !S.online || !phaseShop;
@@ -563,6 +630,7 @@ function renderUI() {
     const candidate = get(selection);
     const picked = isVisible(candidate) ? candidate : null;
     renderTutorial();
+    if (mergePending) $('boardHint').textContent = '합성 · 전장이나 아래 버튼에서 남길 위치 선택';
     $('boardHint').title = $('boardHint').textContent;
     renderCooldownHUD(picked);
     renderRoundReport(picked, glyph, skinMode);
@@ -687,6 +755,14 @@ $('bench').addEventListener(
     },
     true,
 );
+$('mergeMsg').onclick = (event) => {
+    const button = event.target.closest('[data-merge-id]');
+    if (!button || !canEditInputs()) return;
+    const id = Number(button.dataset.mergeId);
+    if (!mergePending?.eligible.includes(id)) return;
+    command('merge', { id });
+    renderUI();
+};
 $('reroll').onclick = () => {
     if (command('reroll') && !S.online) say('새 기물 5개가 등장했습니다.');
     renderUI();

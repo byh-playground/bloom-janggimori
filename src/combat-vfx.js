@@ -44,6 +44,78 @@ const shape = (world, key, x, y, w, h, angle = 0, alpha = 1, emission = 0) => {
 };
 const fx = (world, kind, color, x, y, w, h, angle, alpha, emission) =>
     shape(world, kind + ':' + color, x, y, w, h, angle, alpha, emission);
+// Show the locked cell, never track a general that has already escaped it.
+export function drawKingAim(world, a, pos, king) {
+    if (a?.kind !== 'windup' && a?.kind !== 'attack') return;
+    const aimed = a.cells
+        ? a.cells.some(([x, y]) => x === king.x && y === king.y)
+        : a.toX === king.x && a.toY === king.y;
+    if (!aimed) return;
+    const origin = proj(pos.x, pos.y);
+    const target = proj(king.x, king.y);
+    const dx = target.x - origin.x,
+        dy = target.y - origin.y;
+    const distance = Math.hypot(dx, dy);
+    const sc = unitViewScale(king.y);
+    fx(world, 'ring', 'flame', target.x, target.y, 74 * sc, 36 * sc, 0, 0.95, 1.2);
+    if (distance < 42 * sc) return;
+    const ux = dx / distance,
+        uy = dy / distance;
+    const from = { x: origin.x + ux * 16, y: origin.y + uy * 16 };
+    const inset = Math.min(distance - 18, (24 + 22 * Math.max(0, uy)) * sc);
+    const to = { x: target.x - ux * inset, y: target.y - uy * inset };
+    world.line(from, to, '#fff0cf', 8, null, 0.9);
+    world.line(from, to, '#a8332c', 5);
+    world.arrow(to.x, to.y, ux, uy, '#a8332c');
+}
+
+export function drawKingWarning(world, pos, team, skin, timeMs, reduced) {
+    const p = proj(pos.x, pos.y);
+    const sc = unitViewScale(pos.y);
+    const pulse = reduced ? 0.6 : 0.5 + 0.5 * Math.sin((timeMs * 2 * Math.PI) / 900);
+    const height = skin === 'cute' ? 32 : skin === 'symbol' ? 8 : 42;
+    const y = Math.max(12, p.y - pos.z - height * sc);
+    if (skin === 'classic') {
+        const size = 0.36 * sc;
+        world.sprite(
+            world.get('crown' + team),
+            size,
+            0,
+            0,
+            size,
+            p.x,
+            y + 11 * sc,
+            1,
+            0.12 * pulse,
+        );
+    }
+    for (const sign of [-1, 1]) {
+        const x = p.x + sign * (20 + 3 * pulse) * sc;
+        const tip = { x: x - sign * 4 * sc, y };
+        for (const dy of [-7, 7]) {
+            const base = { x: x + sign * 3 * sc, y: y + dy * sc };
+            world.line(base, tip, '#fff0cf', 7);
+            world.line(base, tip, '#a8332c', 4.5);
+        }
+    }
+}
+
+export function drawKingDefeat(world, king, ageMs) {
+    if (ageMs < 0 || ageMs >= 500) return;
+    const p = proj(king.x, king.y);
+    const t = ageMs / 500;
+    const spread = 1 - (1 - t) ** 3;
+    const size = 46 + 170 * spread;
+    fx(world, 'ring', 'flame', p.x, p.y, size, size * 0.65, 0, 1 - t, 2);
+    fx(world, 'star', 'gold', p.x, p.y - 15, 135, 130, 0, 1 - t, 2.2);
+    for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4;
+        const x = p.x + Math.cos(angle) * 95 * spread;
+        const y = p.y - 15 + Math.sin(angle) * 75 * spread;
+        fx(world, 'spark', 'gold', x, y, 52 * (1 - t), 8, angle, 1 - t, 1.8);
+    }
+}
+
 function poseAngle(a) {
     const from = proj(a.fromX, a.fromY),
         to = proj(a.toX, a.toY);

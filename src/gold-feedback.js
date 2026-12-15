@@ -1,7 +1,13 @@
-import { S, localSide } from './game.js';
+import { S, localSide, observePresentation } from './game.js';
 import { $ } from './view-state.js';
 import { viewProj, CW, CH } from './board-art.js';
 
+let pendingReroll = null;
+// Consume only the local grant signal, after the new board and bench have been laid out.
+observePresentation((event) => {
+    if (event.kind === 'merge' && event.grantsReroll && event.side === localSide)
+        pendingReroll = event;
+});
 let seen = 0;
 let walletPulse = null;
 let rewardPulse = null;
@@ -10,6 +16,7 @@ const center = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.he
 const limit = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export function resetGoldFeedback() {
+    pendingReroll = null;
     seen = S.goldReceipts[localSide].at(-1)?.seq ?? 0;
     walletPulse?.cancel();
     rewardPulse?.cancel();
@@ -122,8 +129,60 @@ function pulse(target, delay = 0) {
         { duration: 480, delay, easing: 'ease-out' },
     );
 }
+function renderRerollGrant() {
+    const grant = pendingReroll;
+    pendingReroll = null;
+    if (S.phase !== 'shop' || !S.augmentUses[localSide].freeReroll) {
+        for (const fx of $('goldFxLayer').querySelectorAll('[data-source="reroll"]'))
+            fx.getAnimations().forEach((animation) => animation.cancel());
+        return;
+    }
+    if (!grant) return;
+    const camera = $('arenaCamera').getBoundingClientRect();
+    const chip = document.createElement('span');
+    chip.className = 'gold-gain-chip';
+    chip.dataset.source = 'reroll';
+    chip.textContent = '합성 보급 · 무료 리롤 +1';
+    chip.style.left = center(camera).x + 'px';
+    chip.style.top = camera.top + 12 + 'px';
+    chip.style.transform = 'translateX(-50%)';
+    $('goldStatus').textContent = chip.textContent;
+    appendFx(chip);
+    animate(chip, [{ opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 1600 });
+    if (reducedMotion()) return;
+    const benchUnit = $('bench').querySelector('[data-u="' + grant.id + '"]');
+    const destination = center($('reroll').getBoundingClientRect());
+    const origin =
+        grant.x == null
+            ? center((benchUnit ?? $('bench')).getBoundingClientRect())
+            : receiptOrigin(grant, destination);
+    const light = document.createElement('span');
+    light.dataset.source = 'reroll';
+    light.className = 'reroll-spark';
+    light.style.left = origin.x + 'px';
+    light.style.top = origin.y + 'px';
+    appendFx(light);
+    const dx = destination.x - origin.x;
+    const dy = destination.y - origin.y;
+    animate(
+        light,
+        [
+            { transform: 'scale(.4)', opacity: 0 },
+            { transform: 'scale(1.2)', opacity: 1, offset: 0.2 },
+            {
+                transform: `translate(${dx * 0.55}px, ${dy * 0.55 - 36}px)`,
+                opacity: 1,
+                offset: 0.6,
+            },
+            { transform: `translate(${dx}px, ${dy}px) scale(.5)`, opacity: 0 },
+        ],
+        { duration: 700, easing: 'ease-in-out' },
+    );
+}
+
 export function renderGoldFeedback() {
     if (document.body.classList.contains('showcase-mode')) return;
+    if (pendingReroll || $('goldFxLayer').childElementCount) renderRerollGrant();
     const receipts = S.goldReceipts[localSide].filter((r) => r.seq > seen);
     if (!receipts.length) return;
     // Never replay old grants on repeated render or a reconnect snapshot.

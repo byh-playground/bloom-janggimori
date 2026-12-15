@@ -2,6 +2,9 @@ import { actionDisplay, actionPhase, secondsLeft } from './action-display.js';
 import { sampleFlight } from './impact.js';
 import {
     drawAttackMotion,
+    drawKingAim,
+    drawKingWarning,
+    drawKingDefeat,
     drawRankAura,
     drawFragments,
     collectImpactLights,
@@ -22,6 +25,8 @@ import {
     unitViewScale,
     viewProj as proj,
     viewCell,
+    MERGE_COLORS,
+    viewMergeCandidates,
     viewX,
     viewY,
     viewTeam,
@@ -52,6 +57,7 @@ import {
     clamp,
     unitStat,
     bossFor,
+    king,
     visibleEffects,
     selection,
     mergePending,
@@ -66,7 +72,7 @@ import {
     invalidate,
 } from './game.js';
 import { guardsAt, planActions, boundaryMs, decide } from './combat.js';
-import { $, viewState, DEPLOYMENT } from './view-state.js';
+import { $, viewState, isKingInDanger, DEPLOYMENT } from './view-state.js';
 const displaced = (kind) => kind === 'airborne' || kind === 'shove';
 const stepLength = (a) => Math.min(1, Math.hypot(a.toX - a.fromX, a.toY - a.fromY));
 function recoveryStep(a, time) {
@@ -545,7 +551,6 @@ function drawSelection(u, p, r, h) {
     }
     if (mergePending?.eligible.includes(u.id)) {
         // On busy boards the two solid side brackets survive overlap with the base shadow.
-        world.ring(p.x, p.y, r + 6, h + 3, '#fff0a0');
         for (const side of [-1, 1]) {
             const tip = { x: p.x + side * (r - 1), y: p.y - h };
             const outer = tip.x + side * 7;
@@ -661,9 +666,7 @@ function deploymentOptions(u, b) {
     if (mergePending) {
         // Remove the consumed copies before planning with the upgraded ability.
         const remaining = b.map((v) => (v && mergePending.ids.includes(v.id) ? null : v));
-        for (const id of mergePending.eligible) {
-            const anchor = b.find((v) => v?.id === id);
-            if (!anchor) continue;
+        for (const anchor of viewMergeCandidates(mergePending.eligible)) {
             const survivor = { ...anchor, star: anchor.star + 1, act: null };
             survivor.hp = unitStat(survivor, 'hp');
             add(survivor, remaining.slice());
@@ -948,6 +951,8 @@ function drawCombatCaptions(effects, time) {
         });
     }
 }
+const reducedKingMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let defeatedKing, defeatStartMs;
 function drawBoard() {
     if (!ctx.beginFrame({ width: CW, height: CH, clearColor: [0, 0, 0, 1] })) return;
     beginLabels();
@@ -968,7 +973,13 @@ function drawBoard() {
         b = visibleOcc();
     const options = deploymentOptions(selected, b);
     const preview = previewFor(selected, viewState.hover);
-    if (options && !mergePending && !preview) {
+    if (options && mergePending) {
+        for (const [i, { candidate }] of options.entries()) {
+            const p = proj(candidate.x, candidate.y);
+            const scale = unitViewScale(candidate.y);
+            world.ring(p.x, p.y, 27 * scale, 15 * scale, MERGE_COLORS[i]);
+        }
+    } else if (options && !preview) {
         const targets = new Set();
         for (const option of options) {
             drawForecast(option);
@@ -990,6 +1001,12 @@ function drawBoard() {
     collectImpactLights(world, effects, time);
     drawImpactEffects(world, effects, time, 'ground');
     drawJudgmentWarning(world, S.judgments, time);
+    const general = king(localSide);
+    if (S.phase === 'battle' && general && onBoard(general)) {
+        for (const { u, p } of arr) {
+            if (u.s !== localSide) drawKingAim(world, u.act, p, general);
+        }
+    }
     for (const { u, p } of arr) {
         if (p.landing > 0 && p.landing < 1) {
             const pos = proj(u.x, u.y);
@@ -1025,6 +1042,19 @@ function drawBoard() {
             if (isBoss(u)) drawCutePiece(u, p, time, wall, u === boss ? recovery : 0);
             else drawPiece(u, p);
         }
+    for (const { u, p } of arr) {
+        if (isKingInDanger(u)) {
+            drawKingWarning(world, p, viewTeam(u.s), skinMode, wall, reducedKingMotion.matches);
+        }
+    }
+    // Combat clears transient events at victory. Sample the final cell on presentation time.
+    const fallen = S.phase === 'end' && S.winner >= 0 ? king(1 - S.winner) : null;
+    if (fallen !== defeatedKing) {
+        defeatedKing = fallen;
+        defeatStartMs = wall;
+    }
+    if (fallen?.dead && !reducedKingMotion.matches)
+        drawKingDefeat(world, fallen, wall - defeatStartMs);
     // World-space FX belong to the same ordered sprite pass; UI is emitted after resolve.
     drawFragments(world, S.fragments, time, S.raid ? localSide : null);
     drawImpactEffects(world, effects, time, 'air');
@@ -1054,13 +1084,13 @@ function drawBoard() {
         drawForecastLabel('공개 기물 기준 · ' + preview.label);
     } else if (options?.length) {
         if (mergePending) {
-            const summaries = options.map(({ candidate, action }) => {
+            const summaries = options.map(({ candidate, action }, i) => {
                 const cell = viewCell(candidate);
                 const point = proj(candidate.x, candidate.y);
                 const x = clamp(point.x - 25, cameraInset + 22, CW - cameraInset - 22);
                 const y = point.y - 35;
-                rr(x - 18, y - 12, 36, 24, 6, '#183530fa', '#ffd478');
-                text(cell, x, y, 17, '#ffe699', 900);
+                rr(x - 18, y - 12, 36, 24, 6, MERGE_COLORS[i], '#183530');
+                text(cell, x, y, 17, '#142820', 900);
                 return cell + ' ' + (ELEMENTS[candidate.element]?.name ?? '') + ' · ' + action;
             });
             drawForecastLabel('합성 예상   ' + summaries.join('    |    '));
