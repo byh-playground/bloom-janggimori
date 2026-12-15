@@ -1,6 +1,6 @@
 import { actionPhase } from './action-display.js';
 import { statelessRandom } from '../vendor/deterministic.js';
-import { viewProj as proj, unitViewScale } from './board-art.js';
+import { CW, CH, viewProj as proj, unitViewScale } from './board-art.js';
 import { BOSS_TYPES } from './raid.js';
 import { W, H, get } from './game.js';
 
@@ -100,10 +100,42 @@ export function drawKingWarning(world, pos, team, skin, timeMs, reduced) {
     }
 }
 
-export function drawKingDefeat(world, king, ageMs) {
-    if (ageMs < 0 || ageMs >= 500) return;
-    const p = proj(king.x, king.y);
-    const t = ageMs / 500;
+// Submit the dimming quad and path between the other pieces and the two
+// highlighted actors. Secondary hits originate at the actual collision cell.
+export function drawFinalPath(world, finish, source, progress) {
+    world.line({ x: 0, y: CH / 2 }, { x: CW, y: CH / 2 }, '#10191b', CH, null, 0.86);
+    const origin = proj(finish.fromX, finish.fromY);
+    const target = proj(finish.toX, finish.toY);
+    if (source) {
+        const actor = proj(source.x, source.y);
+        world.ring(actor.x, actor.y, 45, 22, '#fff0a0');
+        if (source.x !== finish.fromX || source.y !== finish.fromY)
+            world.line(actor, origin, '#fff0cf', 4, [7, 6]);
+    }
+    world.line(origin, target, '#a8332c', 13);
+    world.line(origin, target, '#fff3c4', 5);
+    const dx = target.x - origin.x;
+    const dy = target.y - origin.y;
+    const f = sat(progress * 3);
+    fx(
+        world,
+        'spark',
+        'gold',
+        origin.x + dx * f,
+        origin.y + dy * f,
+        64,
+        19,
+        Math.atan2(dy, dx),
+        1 - f * 0.65,
+        2,
+    );
+    world.ring(target.x, target.y, 44, 22, '#ffb06d');
+}
+
+export function drawKingDefeat(world, finish, progress) {
+    if (progress < 0.3) return;
+    const p = proj(finish.toX, finish.toY);
+    const t = (progress - 0.3) / 0.7;
     const spread = 1 - (1 - t) ** 3;
     const size = 46 + 170 * spread;
     fx(world, 'ring', 'flame', p.x, p.y, size, size * 0.65, 0, 1 - t, 2);

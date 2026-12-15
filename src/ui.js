@@ -1,3 +1,4 @@
+import { finishFocus } from './finish-focus.js';
 import { actionDisplay, secondsLeft } from './action-display.js';
 import {
     S,
@@ -97,7 +98,7 @@ import {
     clearPreview,
     renderStats,
 } from './render.js';
-import { $, viewState, deploymentDurationMs, isKingInDanger } from './view-state.js';
+import { $, viewState, deploymentDurationMs, isCriticalHp, isKingInDanger } from './view-state.js';
 import { renderTutorial, initTutorial } from './tutorial.js';
 import { renderMovementGuide } from './movement-guide.js';
 import {
@@ -289,9 +290,12 @@ function renderCooldownHUD(u) {
         value = $('hud-action-value'),
         bar = $('hud-action-fill');
     hud.dataset.active = String(!!u);
-    $('cdUnit').textContent = u
-        ? `${ELEMENTS[u.element]?.glyph ?? ''}${TYPES[u.t].name}${u.star > 1 ? ' ' + u.star + '★' : ''}`
+    const name = $('cdUnit');
+    name.textContent = u
+        ? `${ELEMENTS[u.element]?.glyph ?? ''}${TYPES[u.t].name}${u.star > 1 ? ' ' + u.star + '★' : ''}
+HP ${u.hp}/${unitStat(u, 'hp')}`
         : '행동';
+    name.classList.toggle('critical-hp', !!u && isCriticalHp(u));
     const fresh =
         S.phase === 'shop' &&
         u?.s === localSide &&
@@ -301,8 +305,9 @@ function renderCooldownHUD(u) {
     chip.classList.toggle('is-ready', !!v?.available);
     chip.classList.toggle('is-active', !!u?.act);
     chip.style.setProperty('--c', v?.color ?? '');
+    chip.classList.toggle('fresh', fresh);
     label.textContent = fresh
-        ? '기본 주기 · ' + secondsLeft(TYPES[u.t].cooldownMs)
+        ? '기본 ' + secondsLeft(TYPES[u.t].cooldownMs)
         : v
           ? u.act || v.remainingMs === undefined
               ? v.label
@@ -414,6 +419,7 @@ function renderTeamHealth(slot, unit, max) {
 function renderUI() {
     consumeDirty();
     renderProgressionUI();
+    finishFocus();
     $('endOverlay').classList.toggle('show', S.phase === 'end');
     if (S.phase === 'end') {
         const won = S.winner === localSide;
@@ -569,7 +575,7 @@ function renderUI() {
     }
     const n = Math.max(BENCH, pending.length),
         benchSig = JSON.stringify([
-            pending.map((u) => [u.id, u.star, u.element]),
+            pending.map((u) => [u.id, u.star, u.element, u.hp]),
             selection,
             mergePending?.eligible,
             owned,
@@ -584,12 +590,18 @@ function renderUI() {
             const bonuses = unitAugments(u).map((a) => a.name);
             const eligible = mergePending?.eligible.includes(u.id);
             const classes = ['slot', 'occupied'];
+            const maxHp = unitStat(u, 'hp');
+            if (isCriticalHp(u)) classes.push('critical-hp');
+            const injury =
+                u.hp < maxHp
+                    ? `<span class="injury-bar" aria-hidden="true"><i style="width:${(100 * u.hp) / maxHp}%"></i></span>`
+                    : '';
             if (selection === u.id) classes.push('selected');
             if (eligible) classes.push('mergeable');
             if (bonuses.length) classes.push('augmented');
-            const label = `${ELEMENTS[u.element]?.name ?? '무'} 속성 ${TYPES[u.t].name} ${u.star}성 · 행동 ${formatCooldown(u)}${bonuses.length ? ' · 증강 ' + bonuses.join(', ') : ''}`;
+            const label = `${ELEMENTS[u.element]?.name ?? '무'} 속성 ${TYPES[u.t].name} ${u.star}성 · HP ${u.hp}/${maxHp} · 행동 ${formatCooldown(u)}${bonuses.length ? ' · 증강 ' + bonuses.join(', ') : ''}`;
             return `<button class="${classes.join(' ')}" data-u="${u.id}" ${mergePending && !eligible ? 'disabled' : ''} aria-label="${label}" title="${label}">
-                ${elementBadge(u.element)}${glyph(u)}<span class="stars">${'★'.repeat(u.star)}</span>
+                ${elementBadge(u.element)}${glyph(u)}<span class="stars">${'★'.repeat(u.star)}</span>${injury}
             </button>`;
         }).join('');
         for (const el of $('bench').querySelectorAll('[data-u]'))

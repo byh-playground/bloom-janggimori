@@ -78,10 +78,13 @@ export async function verifyRoundReport(page) {
         while (s.phase === 'battle' && s.tick < 35) g.step();
         g.renderUI();
     });
+    assert.equal(await page.evaluate(() => window.__game.state.lastRound.finish.amount), 25);
+    await page.locator('#resultDefense').waitFor({ state: 'visible' });
     assert.match(await page.locator('#resultDefense').innerText(), /결정타 · 적 차 1성 .*I2/);
     await page.locator('#endReport').click();
     const defense = await page.locator('.defense-report').innerText();
     assert.match(defense, /적 차 3성 .*E6.*160/);
     assert.match(defense, /장군 피격 2회/);
+    assert.match(defense, /장군 HP 185 → 0/);
     await page.locator('#closeReport').click();
 }

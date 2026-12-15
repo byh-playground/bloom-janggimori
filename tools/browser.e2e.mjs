@@ -842,6 +842,13 @@ try {
             if (
                 defender.protections !== 1 ||
                 defender.counters !== 1 ||
+                !defender.support.some(
+                    (r) =>
+                        r.id === ally.id &&
+                        r.attempts === 1 &&
+                        r.hits === 1 &&
+                        r.healed === (star === 2 ? 10 : 20),
+                ) ||
                 mark?.startMs !== 900 ||
                 mark.endMs !== 1400 ||
                 mark.x !== 4 ||

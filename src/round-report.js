@@ -36,7 +36,7 @@ function participant(unit, hp = unit.hp) {
         protections: 0,
         counters: 0,
         kingDealt: 0,
-        kingFinisher: false,
+        support: [],
         procs: {},
     };
 }
@@ -45,6 +45,7 @@ export function beginReport(state, board) {
     state.currentRound = {
         round: state.round,
         raid: !!state.raid,
+        finish: null,
         sides: [teamReport(), teamReport()],
     };
     for (const u of board) if (u.raidFor == null) registerParticipant(state, u);
@@ -65,22 +66,45 @@ function row(state, unit, beforeHp) {
     return entry;
 }
 
-// Count a committed defense only once. A delayed contact may never arrive.
-export function recordProtection(state, guard) {
-    row(state, guard).protections++;
+// One entry per pair, including self regeneration. Keep ids after a death or merge.
+function supportFor(unit, id) {
+    let entry = unit.support.find((item) => item.id === id);
+    if (!entry) {
+        entry = { id, attempts: 0, hits: 0, healed: 0 };
+        unit.support.push(entry);
+    }
+    return entry;
+}
+export function recordProtection(state, guard, id) {
+    const entry = row(state, guard);
+    entry.protections++;
+    supportFor(entry, id).attempts++;
+}
+// Contact can be delayed or occur on an empty landing cell, with no ally to protect.
+export function recordCounter(state, guard, id) {
+    const entry = row(state, guard);
+    entry.counters++;
+    if (id != null) supportFor(entry, id).hits++;
 }
 
 // Damage is effective HP loss, after absorption, overkill and the 1 HP rescue floor.
-export function recordDamage(state, source, target, beforeHp, rescued, counter) {
+export function recordDamage(state, source, target, beforeHp, rescued, origin) {
     const amount = beforeHp - target.hp;
     const attacker = row(state, source);
     const defender = row(state, target, beforeHp);
     if (attacker) {
         attacker.dealt += amount;
-        if (counter) attacker.counters++;
         if (target.t === 'k') {
             attacker.kingDealt += amount;
-            if (target.hp === 0) attacker.kingFinisher = true;
+            if (target.hp === 0)
+                state.currentRound.finish = {
+                    sourceId: source.id,
+                    fromX: origin.x,
+                    fromY: origin.y,
+                    toX: target.x,
+                    toY: target.y,
+                    amount,
+                };
         }
         if (target.hp === 0 && !target.summoned) {
             attacker.kills++;
@@ -104,7 +128,10 @@ export function recordDamage(state, source, target, beforeHp, rescued, counter) 
 export function recordHealing(state, source, target, healed) {
     if (!healed || !state.currentRound) return;
     const healer = row(state, source);
-    if (healer) healer.healed += healed;
+    if (healer) {
+        healer.healed += healed;
+        supportFor(healer, target.id).healed += healed;
+    }
     const recipient = source === target ? healer : row(state, target);
     if (recipient) recipient.hp = target.hp;
 }
@@ -137,6 +164,33 @@ export function endReport(state, income, winner = null) {
 }
 
 const integer = (n) => Number.isSafeInteger(n) && n >= 0;
+function validSupport(team) {
+    const members = new Set(team.units.map((u) => u.id));
+    return team.units.every((u) => {
+        if (!Array.isArray(u.support) || u.support.length > members.size) return false;
+        const seen = new Set();
+        let attempts = 0,
+            hits = 0,
+            healed = 0;
+        for (const item of u.support) {
+            if (
+                !item ||
+                !members.has(item.id) ||
+                seen.has(item.id) ||
+                ![item.attempts, item.hits, item.healed].every(integer) ||
+                item.hits > item.attempts ||
+                (item.id === u.id && item.attempts)
+            )
+                return false;
+            seen.add(item.id);
+            attempts += item.attempts;
+            hits += item.hits;
+            healed += item.healed;
+        }
+        return attempts === u.protections && hits <= u.counters && healed === u.healed;
+    });
+}
+
 export function validReports(state, uid, types, inside, maxStar) {
     const valid = (report, round) => {
         if (
@@ -181,9 +235,7 @@ export function validReports(state, uid, types, inside, maxStar) {
                     !integer(u.x) ||
                     !integer(u.y) ||
                     !inside(u.x, u.y) ||
-                    ![u.summoned, u.dead, u.rescued, u.kingFinisher].every(
-                        (v) => typeof v === 'boolean',
-                    ) ||
+                    ![u.summoned, u.dead, u.rescued].every((v) => typeof v === 'boolean') ||
                     ![
                         u.startHp,
                         u.hp,
@@ -196,7 +248,6 @@ export function validReports(state, uid, types, inside, maxStar) {
                         u.kingDealt,
                     ].every(integer) ||
                     u.kingDealt > u.dealt ||
-                    (u.kingFinisher && !u.kingDealt) ||
                     (report.raid && u.kingDealt > 0) ||
                     !u.procs ||
                     typeof u.procs !== 'object' ||
@@ -213,13 +264,35 @@ export function validReports(state, uid, types, inside, maxStar) {
                 );
             });
         });
-        if (!validTeams || report.raid) return validTeams;
+        if (!validTeams || !report.sides.every(validSupport)) return false;
+        const hit = report.finish;
+        if (report.raid) return hit === null;
+        if (
+            hit !== null &&
+            (state.phase !== 'end' ||
+                report !== state.lastRound ||
+                !report.sides[state.winner]?.units.some((u) => u.id === hit?.sourceId))
+        )
+            return false;
+        if (
+            hit !== null &&
+            (!hit ||
+                ![hit.fromX, hit.fromY, hit.toX, hit.toY, hit.amount].every(integer) ||
+                !hit.amount ||
+                !inside(hit.fromX, hit.fromY) ||
+                !inside(hit.toX, hit.toY))
+        )
+            return false;
         return report.sides.every((team, side) => {
             const enemies = report.sides[1 - side].units;
             const dead = team.units.some((u) => u.t === 'k' && u.dead);
             return (
                 enemies.reduce((sum, u) => sum + u.kingDealt, 0) === team.kingDamage &&
-                enemies.filter((u) => u.kingFinisher).length === Number(dead)
+                dead ===
+                    !!(
+                        hit &&
+                        enemies.some((u) => u.id === hit.sourceId && u.kingDealt >= hit.amount)
+                    )
             );
         });
     };

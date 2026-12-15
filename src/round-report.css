@@ -345,6 +345,60 @@
     width: 100%;
     color: var(--gold);
 }
+.hp-change,
+.healing-totals,
+.support-pair {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 3px 6px;
+    flex-wrap: wrap;
+}
+.hp-change,
+.support-details {
+    width: 100%;
+    font-variant-numeric: tabular-nums;
+}
+.hp-change {
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 12px;
+}
+.hp-change .lost-hp {
+    color: #ffa08e;
+}
+.hp-change .survived-hp {
+    color: #ffe299;
+}
+.restored-hp,
+.healing-totals b {
+    color: #87e4c0;
+}
+.support-details {
+    border-top: 1px solid #325049;
+    padding-top: 7px;
+    display: grid;
+    gap: 6px;
+    line-height: 1.4;
+    word-break: keep-all;
+}
+.healing-totals {
+    color: #bdd6cf;
+}
+.support-targets {
+    margin-top: 2px;
+    color: #8fc9f0;
+    font-weight: 700;
+}
+.support-pair {
+    font-size: 11px;
+}
+@media (max-width: 359px) {
+    .hp-change,
+    .support-details {
+        font-size: 11px;
+    }
+}
 .report-note {
     color: #aec4b9;
     font-size: 11px;

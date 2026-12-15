@@ -66,6 +66,7 @@ const DISC_COLORS = [
     '#31261e50',
 ];
 const LINE_COLORS = [
+    '#10191b',
     '#f1f8f1',
     '#2777aa',
     '#fff1ce',
