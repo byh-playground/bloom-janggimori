@@ -60,8 +60,10 @@ try {
     await page.locator('#pwaInstall').waitFor({ state: 'visible' });
     await page.locator('#showcaseHost iframe').waitFor({ state: 'attached' });
     const showcaseFrame = () =>
-        page.evaluate(() =>
-            document.querySelector('#showcaseHost iframe').contentWindow.__game?.renderStats().frame,
+        page.evaluate(
+            () =>
+                document.querySelector('#showcaseHost iframe').contentWindow.__game?.renderStats()
+                    .frame,
         );
     await page.waitForFunction(
         () =>
@@ -76,9 +78,9 @@ try {
         await page.setViewportSize({ width, height });
         assert.equal(await page.locator('#soundDialog').isVisible(), false);
         assert.deepEqual(
-            await page.locator('.menu-actions > button').evaluateAll((buttons) =>
-                buttons.map((button) => button.id),
-            ),
+            await page
+                .locator('.menu-actions > button')
+                .evaluateAll((buttons) => buttons.map((button) => button.id)),
             ['menuStart', 'menuTutorial', 'pwaInstall'],
         );
         const layout = await page.evaluate(() => {
