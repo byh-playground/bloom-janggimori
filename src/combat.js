@@ -262,19 +262,22 @@ function chooseAttack(u, att, b = occFor(u)) {
     return att.slice().sort((a, c) => lex(attackRank(u, a, b), attackRank(u, c, b)))[0] || null;
 }
 // Resolve each transition on its own simulation boundary, as in step().
-function boundaryMs(ms) {
+export function boundaryMs(ms) {
     return TIME.tickToMs(TIME.ceilTicks(Math.ceil(ms - EPS)));
 }
 function returnMs(outboundMs) {
     return clamp(outboundMs * 0.8, 140, 290);
 }
+export function raidImpactMs(boss) {
+    const a = boss.act;
+    const end = boundaryMs(a.endMs);
+    return a.kind === 'raidWindup' ? boundaryMs(end + BOSS_TYPES[boss.t].strikeMs) : end;
+}
 function planRaidResponse(u, b, now, elapsed, hit, moves, exposed) {
     const boss = bossFor(u.s);
     const a = boss.act;
     const winding = a.kind === 'raidWindup';
-    const strikeMs = winding
-        ? boundaryMs(boundaryMs(a.endMs) + BOSS_TYPES[boss.t].strikeMs)
-        : boundaryMs(a.endMs);
+    const strikeMs = raidImpactMs(boss);
     const x = winding ? a.landingX : a.toX,
         y = winding ? a.landingY : a.toY;
     const relocating = x !== boss.x || y !== boss.y;

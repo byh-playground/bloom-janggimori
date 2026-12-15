@@ -4,6 +4,7 @@ export const RAID_REWARD_GOLD = 5;
 export function raidRewardGold(maxHp, hp) {
     return Math.floor((Math.max(0, maxHp - Math.max(0, hp)) * RAID_REWARD_GOLD) / maxHp);
 }
+const WINDUP_MS = 2000;
 export const BOSS_TYPES = Object.freeze({
     bt: {
         name: '수호 거북',
@@ -12,7 +13,7 @@ export const BOSS_TYPES = Object.freeze({
         hp: 350,
         atk: 35,
         cooldownMs: 1800,
-        windupMs: 2500,
+        windupMs: WINDUP_MS,
         strikeMs: 300,
         moveCooldownMs: 700,
         pattern: 'slam',
@@ -26,7 +27,7 @@ export const BOSS_TYPES = Object.freeze({
         hp: 550,
         atk: 50,
         cooldownMs: 1800,
-        windupMs: 2500,
+        windupMs: WINDUP_MS,
         strikeMs: 400,
         moveCooldownMs: 700,
         range: 5,
@@ -41,7 +42,7 @@ export const BOSS_TYPES = Object.freeze({
         hp: 750,
         atk: 65,
         cooldownMs: 1800,
-        windupMs: 2500,
+        windupMs: WINDUP_MS,
         strikeMs: 500,
         moveCooldownMs: 700,
         pattern: 'pounce',

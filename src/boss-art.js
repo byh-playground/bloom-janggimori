@@ -82,7 +82,7 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const windup = pose.kind === 'raidWindup';
     const phase = pose.phase;
     const swing = pulse(phase);
-    const charge = windup ? smooth(phase / 0.6) * (1 - 0.08 * pulse(phase * 2)) : 0;
+    const charge = windup ? phase : strike ? 1 - smooth(phase / 0.35) : 0;
     const landing = strike ? smooth((phase - 0.78) / 0.22) : recovery;
     const action = u.act;
     const from = action ? viewProj(action.fromX, action.fromY) : p;
@@ -95,8 +95,7 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const face = boardDx ? Math.sign(dx) : pose.face;
     // Foreshorten a vertical charge; a 2D side-view sprite cannot be turned into a rear view.
     const foreshorten = pattern === 'charge' && (windup || strike) ? 0.84 + 0.16 * lateral : 1;
-    const lean =
-        pose.lean * 0.65 + (windup ? -profile.tilt * charge : strike ? profile.tilt * swing : 0);
+    const lean = pose.lean * 0.65 - profile.tilt * charge + (strike ? profile.tilt * swing : 0);
     const stretch =
         pose.stretch *
         foreshorten *
@@ -125,7 +124,7 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
                 : windup
                   ? -0.13 * charge * sign
                   : strike
-                    ? profile.legSwing * swing * sign
+                    ? (profile.legSwing * swing - 0.13 * charge) * sign
                     : -0.12 * landing * sign;
             legY = move ? -1.5 * Math.max(0, step) : 0;
         } else if (tag === 'tail') {

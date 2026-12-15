@@ -1,3 +1,4 @@
+import { actionDisplay, secondsLeft } from './action-display.js';
 import {
     S,
     emitPresentation,
@@ -25,6 +26,7 @@ import {
     beginDeployment,
     visibleBoard,
     visibleOcc,
+    occFor,
     isVisible,
     ownUnits,
     get,
@@ -57,7 +59,6 @@ import { ELEMENTS, describeAbility } from './progression.js';
 import { elementBadge, initProgressionUI, renderProgressionUI } from './progression-ui.js';
 import {
     cdState,
-    actionLabel,
     step,
     decide,
     planActions,
@@ -244,14 +245,17 @@ cv.addEventListener('pointerdown', (e) => {
     } else select(null);
     invalidate();
 });
-function cdText(u) {
-    const v = cdState(u);
+function cdText(u, v) {
     if (u.x === null) return '배치 후 충전';
-    return v.available
-        ? '준비 완료'
-        : u.act && v.ready
-          ? '행동 중'
-          : `${(Math.ceil(v.remainingMs / 100 - 1e-8) / 10).toFixed(1)}초`;
+    if (v.remainingMs === undefined) return '종료';
+    if (v.available) {
+        if (S.phase === 'battle' && u.raidFor == null) {
+            const plan = decide(u, occFor(u));
+            if (plan.kind === 'wait') return plan.reason;
+        }
+        return '준비 완료';
+    }
+    return (v.cast ? '타격까지 ' : '') + secondsLeft(v.remainingMs);
 }
 function renderCooldownHUD(u) {
     const hud = $('cdHud'),
@@ -263,15 +267,19 @@ function renderCooldownHUD(u) {
     $('cdUnit').textContent = u
         ? `${ELEMENTS[u.element]?.glyph ?? ''}${TYPES[u.t].name}${u.star > 1 ? ' ' + u.star + '★' : ''}`
         : '행동';
-    chip.classList.toggle('is-ready', !!u && cdState(u).available);
+    const v = u && actionDisplay(u);
+    chip.classList.toggle('is-ready', !!v?.available);
     chip.classList.toggle('is-active', !!u?.act);
-    label.textContent = u
-        ? `${u.act ? actionLabel(u.act.kind) + ' 중' : '행동 게이지'} · ${formatCooldown(u)}`
+    chip.style.setProperty('--c', v?.color ?? '');
+    label.textContent = v
+        ? u.act || v.remainingMs === undefined
+            ? v.label
+            : v.label + ' · ' + formatCooldown(u)
         : '행동 게이지';
-    value.textContent = u ? cdText(u) : '기물 선택 시 충전량 표시';
-    bar.style.width = (u ? 100 * cdState(u).progress : 0) + '%';
+    value.textContent = u ? cdText(u, v) : '기물 선택 시 충전량 표시';
+    bar.style.width = 100 * (v?.progress ?? 0) + '%';
     chip.title = u
-        ? `${value.textContent} · 공격·이동 공용 / ${formatCooldown(u)}`
+        ? label.textContent + ' · ' + value.textContent
         : '공격 또는 이동 중 한 수 · 기물별 행동 쿨타임';
     chip.setAttribute('aria-label', chip.title);
     const movement = $('selectedMove');
@@ -464,10 +472,11 @@ function renderUI() {
     $('quickSell').hidden = !sellable;
     const u = picked || king(localSide);
     if (u) {
+        const gauge = actionDisplay(u);
         let type = TYPES[u.t],
             canSell =
                 shop && !mergePending && u.s === localSide && u.t !== 'k' && u.raidFor == null;
-        const info = `${glyph(u)}<div><strong>${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')}${describeAbility(u) ? '<br>' + describeAbility(u) : ''}</div><div class="cooldowns"><span class="cd"><b style="color:#f1b456">행동</b> ${cdText(u)} / ${formatCooldown(u)}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
+        const info = `${glyph(u)}<div><strong>${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')}${describeAbility(u) ? '<br>' + describeAbility(u) : ''}</div><div class="cooldowns"><span class="cd"><b style="color:${gauge.color}">${gauge.label}</b> ${cdText(u, gauge)}${!u.act && gauge.remainingMs !== undefined ? ' / ' + formatCooldown(u) : ''}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
         if ($('inspect').innerHTML !== info) {
             $('inspect').innerHTML = info;
             if ($('sellBtn'))
