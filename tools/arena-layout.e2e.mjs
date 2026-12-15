@@ -39,15 +39,17 @@ export async function measureArena(page, viewport, { candidate = true } = {}) {
             };
         };
         const byId = (id) => rect(document.getElementById(id));
+        const field = document.querySelector('.field');
+        const availableHeight = field.clientHeight - parseFloat(getComputedStyle(field).paddingTop);
         const canvas = byId('board');
         const board = byId('arenaCamera') ?? canvas;
         const viewBox = document.getElementById('boardLabels').getAttribute('viewBox');
-        const height = Number(viewBox.split(' ')[3]);
+        const height = art.CH;
         const scaleX = canvas.width / art.CW;
         const scaleY = canvas.height / height;
         const project = (x, y) => {
             const p = art.proj(x, y);
-            return { x: canvas.x + p.x * scaleX, y: canvas.y + ((p.y * height) / art.CH) * scaleY };
+            return { x: canvas.x + p.x * scaleX, y: canvas.y + p.y * scaleY };
         };
         const points = [];
         for (let y = 0; y < 10; y++) for (let x = 0; x < 9; x++) points.push(project(x, y));
@@ -62,7 +64,7 @@ export async function measureArena(page, viewport, { candidate = true } = {}) {
         const a = project(4, 8);
         const columnPitch = project(5, 8).x - a.x;
         const rowPitch = project(4, 9).y - a.y;
-        const pieceDepth = art.unitViewScale?.(8) ?? 0.9 + (8 / 9) * 0.22;
+        const pieceDepth = art.unitViewScale(8);
         const g = window.__game;
         // Check glyph bounds, not just the outer button boxes. Long, intentionally
         // elided explanatory hints remain available in the existing detail panel.
@@ -125,7 +127,7 @@ export async function measureArena(page, viewport, { candidate = true } = {}) {
             board,
             canvas,
             labels: byId('boardLabels'),
-            field: rect(document.querySelector('.field')),
+            field: rect(field),
             dock: rect(document.querySelector('.side')),
             context: rect(document.querySelector('.arena-context')),
             controls: Object.fromEntries(
@@ -146,6 +148,11 @@ export async function measureArena(page, viewport, { candidate = true } = {}) {
                 ].map((id) => [id, byId(id)]),
             ),
             viewBox,
+            logicalHeight: art.CH,
+            idealHeight: Math.min(
+                art.MAX_HEIGHT,
+                Math.max(art.BOARD_HEIGHT, Math.floor((availableHeight * 700) / field.clientWidth)),
+            ),
             textIssues,
             points,
             corners,
@@ -189,7 +196,13 @@ export function verifyArenaGeometry(sample) {
         'labels must fit without clipping or overlap at ' + viewport.join('x'),
     );
     assert.ok(within(board, viewport), 'visible camera must be fully on screen');
-    assert.equal(viewBox, '0 0 760 650', 'original board projection must be restored');
+    assert.equal(viewBox, '0 0 760 ' + sample.logicalHeight, 'projection and text must agree');
+    assert.ok(
+        Math.abs(sample.logicalHeight - sample.idealHeight) <= 2,
+        'board must use available field height',
+    );
+    if (viewport[0] === 390 && viewport[1] === 844)
+        assert.ok(sample.rowPitch > 40, 'portrait rows must extend beyond the compact board');
     assert.ok(Math.abs(scaleX - scaleY) < 0.002, 'camera must scale uniformly');
     for (const key of ['x', 'y', 'width', 'height'])
         assert.ok(

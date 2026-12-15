@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'node:net';
 import { verifyOnlineDuel } from './online.e2e.mjs';
 import { verifyArenaLayouts } from './arena-layout.e2e.mjs';
+import { verifyRoundReport } from './round-report.e2e.mjs';
 import { verifyAudio } from './audio.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 const port = await new Promise((resolve, reject) => {
@@ -131,6 +132,7 @@ try {
     await page.waitForFunction(() => window.__game.renderStats().frame > 0);
     await page.locator('#help').waitFor({ state: 'visible' });
     assert.equal(await page.locator('.movement-card').count(), 6);
+    assert.match(await page.locator('#guideSynergy').textContent(), /2·3·4기/);
     const guide = await page.evaluate(() =>
         Object.fromEntries(
             [...document.querySelectorAll('.movement-card')].map((card) => [
@@ -261,11 +263,12 @@ try {
     assert.equal(await page.evaluate(() => JSON.stringify(window.__game.state)), beforeGuide);
     await verifyArenaLayouts(page);
     const board = await page.locator('#board').boundingBox();
-    // Center of a free point in the player's first rank: projected (380, 364).
-    await page.mouse.click(
-        board.x + (board.width * 380) / 760,
-        board.y + (board.height * 357) / 650,
-    );
+    const [pointX, pointY] = await page.evaluate(async () => {
+        const { proj, CW, CH } = await import('/src/board-art.js');
+        const p = proj(4, 5);
+        return [p.x / CW, (p.y - 7) / CH];
+    });
+    await page.mouse.click(board.x + board.width * pointX, board.y + board.height * pointY);
     assert.equal(
         await page.evaluate(
             () =>
@@ -510,6 +513,7 @@ try {
     assert.equal(charges.aiGeneralSurvived, true);
     assert.ok(charges.aiReinforcements > 0 && charges.aiChargeZero);
 
+    await verifyRoundReport(page);
     const progression = await page.evaluate(async () => {
         const g = window.__game;
         const model = await import('/src/game.js');
@@ -1654,19 +1658,29 @@ try {
             }
         }
         const { drawBoard } = await import('/src/render.js');
+        const { proj, CW, CH } = await import('/src/board-art.js');
+        // Read synchronously before the compositor can discard the WebGL drawing buffer.
         drawBoard();
         const stats = g.renderStats();
         const gl = document.getElementById('board').getContext('webgl2');
-        // Sample empty wood cells and the stage surround, not the moving character at center.
         const samples = [];
-        for (const [x, y] of [
-            [340, 385],
-            [420, 385],
-            [340, 478],
-            [20, 325],
+        // Sample between grid lines in the empty central strip and outside the board.
+        for (const { x, y } of [
+            proj(1.5, 3.65),
+            proj(3.5, 3.65),
+            proj(6.5, 3.65),
+            { x: 10, y: CH / 2 },
         ]) {
             const pixel = new Uint8Array(4);
-            gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            gl.readPixels(
+                Math.floor((x / CW) * gl.drawingBufferWidth),
+                gl.drawingBufferHeight - 1 - Math.floor((y / CH) * gl.drawingBufferHeight),
+                1,
+                1,
+                gl.RGBA,
+                gl.UNSIGNED_BYTE,
+                pixel,
+            );
             samples.push(Array.from(pixel));
         }
         return { ...stats, samples, glError: gl.getError() };
@@ -1684,7 +1698,10 @@ try {
     assert.ok(dense.samples.every((p) => p[3] === 255));
     const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
     const surround = luminance(dense.samples[3]);
-    assert.ok(dense.samples.slice(0, 3).filter((p) => luminance(p) > surround + 25).length >= 2);
+    assert.ok(
+        dense.samples.slice(0, 3).filter((p) => luminance(p) > surround + 25).length >= 2,
+        JSON.stringify(dense.samples),
+    );
     console.log('PBR dense scene:', JSON.stringify(dense));
     const targetChoices = await page.evaluate(() => {
         const g = window.__game;

@@ -43,7 +43,7 @@ import {
     chooseMerge,
     resolveMerges,
     reroll,
-    groups,
+    MERGE_COUNT,
     income,
     price,
     say,
@@ -57,7 +57,8 @@ import {
     rerollCost,
     buyCost,
 } from './game.js';
-import { ELEMENTS } from './progression.js';
+import { ELEMENTS, SYNERGY_THRESHOLDS } from './progression.js';
+import { renderRoundReport } from './round-report-ui.js';
 import { elementBadge, initProgressionUI, renderProgressionUI } from './progression-ui.js';
 import {
     cdState,
@@ -98,7 +99,7 @@ import {
 import { $, viewState, deploymentDurationMs } from './view-state.js';
 import { renderTutorial, initTutorial } from './tutorial.js';
 import { renderMovementGuide } from './movement-guide.js';
-import { unitViewScale, viewY, viewTeam } from './board-art.js';
+import { BASE_ROW_PX, ROW_PX, unitViewScale, viewY, viewTeam } from './board-art.js';
 import { resetGoldFeedback, renderGoldFeedback } from './gold-feedback.js';
 import { audioStats } from './sound.js';
 let resetClock;
@@ -185,7 +186,7 @@ function pointAt(e) {
     for (let j = 0; j < H; j++)
         for (let i = 0; i < W; i++) {
             let p = proj(i, j),
-                d = Math.hypot((p.x - x) / 1.0, (p.y - 7 - y) / 0.9);
+                d = Math.hypot((p.x - x) / 1.0, (p.y - 7 - y) / ((0.9 * ROW_PX) / BASE_ROW_PX));
             if (d < bd) {
                 bd = d;
                 best = { x: i, y: j };
@@ -355,29 +356,65 @@ function renderUI() {
           : '한 · AI';
     $('enemyTeam').title = raid ? `보스 체력 ${100 / RAID_REWARD_GOLD}% 감소마다 1G 획득` : '';
     $('hpbar1').parentElement.classList.toggle('raid-hpbar', !!raid);
-    const pending = ownUnits(localSide).filter((u) => u.x === null);
+    const roster = ownUnits(localSide);
+    const pending = roster.filter((u) => u.x === null);
+    const starters = {};
+    for (const u of roster) if (u.star === 1) starters[u.t] = (starters[u.t] ?? 0) + 1;
+    const owned = S.augments[localSide];
     $('shopStatus').textContent = shop ? '구매 → 대기석 → 배치' : '전투 중';
     const shopSig = JSON.stringify([
         S.shops[localSide],
         S.gold[localSide],
         S.augmentUses[localSide],
+        owned,
         shop,
         !!mergePending,
         pending.length,
-        groups(localSide).length,
-        ownUnits(localSide)
-            .filter((u) => u.star === 1)
-            .map((u) => u.t)
-            .join(''),
+        starters,
     ]);
     if ($('shop').dataset.sig !== shopSig) {
         $('shop').dataset.sig = shopSig;
         $('shop').innerHTML = S.shops[localSide]
             .map((offer, i) => {
-                const t = offer?.t;
-                return t
-                    ? `<button class="offer ${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? 'ready' : ''}" data-cost="${buyCost(localSide, t)}" data-i="${i}" ${!shop || mergePending || S.gold[localSide] < buyCost(localSide, t) || (pending.length >= BENCH && ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length < 2) ? 'disabled' : ''} title="${ELEMENTS[offer.element].name} 속성 ${TYPES[t].name} / ${ART_NAMES[t]} · ${TYPES[t].role} · ${TYPES[t].movement} · 체력 ${TYPES[t].hp} · 공격력 ${TYPES[t].atk} · 행동 ${formatCooldown(t)} ±${COOLDOWN_VARIATION_PCT}% · 선딜 ${secondsLeft(TYPES[t].windupMs)}">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length ? `<span class="owned">${ownUnits(localSide).filter((u) => u.t === t && u.star === 1).length >= 2 ? '합성' : '1/3'}</span>` : ''}${elementBadge(offer.element)}${glyph(t)}<span class="offer-caption"><span class="offername">${TYPES[t].name}</span><span class="coinlabel">${buyCost(localSide, t)}G</span><span class="offer-cd">${formatCooldown(t)}</span></span></button>`
-                    : `<button class="offer sold" disabled>판매됨</button>`;
+                if (!offer) return '<button class="offer sold" disabled>판매됨</button>';
+                const { t, element } = offer;
+                const type = TYPES[t],
+                    cost = buyCost(localSide, t);
+                const count = starters[t] ?? 0;
+                const merge = count >= MERGE_COUNT - 1;
+                const disabled =
+                    !shop ||
+                    mergePending ||
+                    S.gold[localSide] < cost ||
+                    (pending.length >= BENCH && !merge);
+                const bonuses = unitAugments({ s: localSide, t }).map((a) => a.name);
+                const augmented = bonuses.length > 0;
+                const title = [
+                    ELEMENTS[element].name + ' 속성 ' + type.name + ' / ' + ART_NAMES[t],
+                    type.role,
+                    type.movement,
+                    '체력 ' + type.hp,
+                    '공격력 ' + type.atk,
+                    '행동 ' + formatCooldown(t) + ' ±' + COOLDOWN_VARIATION_PCT + '%',
+                    '선딜 ' + secondsLeft(type.windupMs),
+                    ...(augmented ? ['선택한 증강 ' + bonuses.join(', ')] : []),
+                ].join(' · ');
+                const copies = count
+                    ? `<span class="owned">${merge ? '합성' : count + '/' + MERGE_COUNT}</span>`
+                    : '';
+                const badge = augmented
+                    ? '<span class="shop-augment">증<span>강</span></span>'
+                    : '';
+                const classes = ['offer'];
+                if (merge) classes.push('ready');
+                if (augmented) classes.push('augmented');
+                return `<button class="${classes.join(' ')}" data-cost="${cost}" data-i="${i}" ${disabled ? 'disabled' : ''} title="${title}">
+                    ${copies}${elementBadge(element)}${glyph(t)}
+                    <span class="offer-caption">
+                        <span class="offername">${type.name}</span>
+                        <span class="coinlabel">${cost}G</span>
+                        <span class="offer-cd">${badge}${formatCooldown(t)}</span>
+                    </span></button>`;
             })
             .join('');
         for (const el of $('shop').querySelectorAll('[data-i]'))
@@ -396,22 +433,32 @@ function renderUI() {
     $('benchCount').textContent = `${pending.length} / ${BENCH}`;
     $('mergeMsg').classList.toggle('show', !!mergePending);
     $('mergeMsg').textContent = mergePending
-        ? `${TYPES[mergePending.t].name} ${mergePending.star + 1}성 합성 · 남길 기물을 선택`
+        ? `${TYPES[mergePending.t].name} ${mergePending.star + 1}성 합성 · 전장에서 남길 위치와 속성 선택`
         : ' ';
     const n = Math.max(BENCH, pending.length),
         benchSig = JSON.stringify([
             pending.map((u) => [u.id, u.star, u.element]),
             selection,
             mergePending?.eligible,
+            owned,
             shop,
         ]);
     if ($('bench').dataset.sig !== benchSig) {
         $('bench').dataset.sig = benchSig;
         $('bench').innerHTML = Array.from({ length: n }, (_, i) => {
             const u = pending[i];
-            return u
-                ? `<button class="slot occupied ${selection === u.id ? 'selected' : ''} ${mergePending?.eligible.includes(u.id) ? 'mergeable' : ''}" data-u="${u.id}" aria-label="${ELEMENTS[u.element]?.name ?? '무'} 속성 ${TYPES[u.t].name} ${u.star}성 · 행동 ${formatCooldown(u)}">${elementBadge(u.element)}${glyph(u)}<span class="stars">${'★'.repeat(u.star)}</span></button>`
-                : `<button disabled class="slot"><span class="slotnum">${i + 1}</span></button>`;
+            if (!u)
+                return `<button disabled class="slot"><span class="slotnum">${i + 1}</span></button>`;
+            const bonuses = unitAugments(u).map((a) => a.name);
+            const eligible = mergePending?.eligible.includes(u.id);
+            const classes = ['slot', 'occupied'];
+            if (selection === u.id) classes.push('selected');
+            if (eligible) classes.push('mergeable');
+            if (bonuses.length) classes.push('augmented');
+            const label = `${ELEMENTS[u.element]?.name ?? '무'} 속성 ${TYPES[u.t].name} ${u.star}성 · 행동 ${formatCooldown(u)}${bonuses.length ? ' · 증강 ' + bonuses.join(', ') : ''}`;
+            return `<button class="${classes.join(' ')}" data-u="${u.id}" ${mergePending && !eligible ? 'disabled' : ''} aria-label="${label}" title="${label}">
+                ${elementBadge(u.element)}${glyph(u)}<span class="stars">${'★'.repeat(u.star)}</span>
+            </button>`;
         }).join('');
         for (const el of $('bench').querySelectorAll('[data-u]'))
             el.onclick = () => {
@@ -463,6 +510,7 @@ function renderUI() {
     renderTutorial();
     $('boardHint').title = $('boardHint').textContent;
     renderCooldownHUD(picked);
+    renderRoundReport(picked, glyph, skinMode);
     const sellable =
         shop &&
         !mergePending &&
@@ -624,6 +672,7 @@ function openHelp(firstRun = false) {
     if ($('help').open || S.phase === 'deploy') return;
     $('gameMenu').open = false;
     if ($('augmentDialog').open) $('augmentDialog').close();
+    $('guideSynergy').textContent = '같은 속성 ' + SYNERGY_THRESHOLDS.join('·') + '기 (중복 포함)';
     renderMovementGuide(glyph);
     $('closeHelp').textContent = firstRun ? '배치 시작' : '확인';
     $('help').showModal();

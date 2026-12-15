@@ -2,6 +2,7 @@ import { actionDisplay, actionPhase, secondsLeft } from './action-display.js';
 import { sampleFlight } from './impact.js';
 import {
     drawAttackMotion,
+    drawRankAura,
     drawFragments,
     collectImpactLights,
     drawImpactEffects,
@@ -16,6 +17,8 @@ import {
     CW,
     CH,
     ROW_PX,
+    fitArena,
+    BOARD_HEIGHT,
     unitViewScale,
     viewProj as proj,
     viewX,
@@ -26,6 +29,7 @@ import { beginLabels, endLabels, drawLabel, measureLabel } from './board-labels.
 import {
     ART_SCALE,
     ART_RIGS,
+    rigFor,
     ART_PARTS,
     ART_PALETTES,
     ART_NAMES,
@@ -178,12 +182,22 @@ const ARENA_SIDE_INSET = 30;
 let cameraInset = 0;
 function configureArenaCamera() {
     const field = $('arenaCamera').parentElement;
-    // Keep the complete wooden rim (x≈35..725) and all 90 intersections.
-    // The 30px side matte is presentation-only; the fixed GPU viewport is unchanged.
-    cameraInset = document.body.classList.contains('showcase-mode') ? 0 : ARENA_SIDE_INSET;
+    const showcase = document.body.classList.contains('showcase-mode');
+    cameraInset = showcase ? 0 : ARENA_SIDE_INSET;
+    const width = CW - cameraInset * 2;
     field.style.setProperty('--source-width', String(CW));
-    field.style.setProperty('--source-height', String(CH));
-    field.style.setProperty('--camera-width', String(CW - cameraInset * 2));
+    field.style.setProperty('--camera-width', String(width));
+    field.style.setProperty('--source-height', String(BOARD_HEIGHT));
+    if (showcase) return;
+    // Observe only the content box, so a horizontal synergy rail costs no playable area.
+    const resize = new ResizeObserver(([entry]) => {
+        const box = entry.contentRect;
+        if (!box.width || !box.height) return;
+        fitArena((width * box.height) / box.width);
+        field.style.setProperty('--source-height', String(CH));
+        $('boardLabels').setAttribute('viewBox', '0 0 ' + CW + ' ' + CH);
+    });
+    resize.observe(field);
 }
 async function initRenderer() {
     configureArenaCamera();
@@ -358,7 +372,7 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
     const tx = p.x,
         ty = p.y + 1 - pos.z + pose.bob * s;
     const wrists = {};
-    for (const part of ART_RIGS[u.t]) {
+    for (const part of rigFor(u.t, u.star)) {
         let x = part.x,
             y = part.y,
             rot = part.r,
@@ -475,10 +489,35 @@ function drawCutePiece(u, pos, time, wall, recovery = 0) {
         );
         world.disc(p.x + 5 * sc, p.y + 5 * sc, r * 0.72, 8 * sc, '#31261e50', 1 - height * 0.75);
     } else drawPieceShadow(u, pos, p, 2, r * 0.98, 8 * sc, '#3e2e2350');
-    if (selection === u.id || mergePending?.eligible.includes(u.id)) {
-        world.ring(p.x, p.y, r + 4, 11 * sc, '#fff0a0', !!mergePending?.eligible.includes(u.id));
-    }
+    drawSelection(u, p, r, 11 * sc);
     drawRig(u, pos, time, wall, 1, 0, recovery);
+}
+function drawSelection(u, p, r, h) {
+    if (mergePending?.eligible.includes(u.id)) {
+        // On busy boards the two solid side brackets survive overlap with the base shadow.
+        world.ring(p.x, p.y, r + 6, h + 3, '#fff0a0');
+        for (const side of [-1, 1]) {
+            const tip = { x: p.x + side * (r - 1), y: p.y - h };
+            const outer = tip.x + side * 7;
+            for (const dy of [-8, 8]) {
+                const base = { x: outer, y: tip.y + dy };
+                world.line(base, tip, '#775a29', 7);
+                world.line(base, tip, '#fff3c4', 4);
+            }
+        }
+    } else if (selection === u.id) world.ring(p.x, p.y, r + 4, h, '#fff0a0');
+}
+function drawRank(u, x, y, sc) {
+    if (u.t === 'k' || isBoss(u)) return;
+    const elite = u.star > 1;
+    drawLabel(
+        '★'.repeat(u.star),
+        x,
+        y - (elite ? 7 : 5) * sc,
+        (elite ? 12 : 9) * sc,
+        u.star === 3 ? '#fff3a1' : '#ffce57',
+        { weight: 900, stroke: elite ? '#43230c' : '#473527', strokeWidth: elite ? 3.6 : 2 },
+    );
 }
 function drawElement(u, x, y, scale) {
     const element = ELEMENTS[u.element];
@@ -517,15 +556,7 @@ function drawCuteStatus(u, pos, time) {
             stroke: '#561c16',
             strokeWidth: 4,
         });
-    // Show one, two or three stars as a separate UI layer, not a different texture.
-    if (u.t !== 'k' && !isBoss(u)) {
-        const stars = '★'.repeat(u.star);
-        drawLabel(stars, p.x, sy - 4.9 * sc, 9 * sc, '#ffdb70', {
-            weight: 900,
-            stroke: '#473527',
-            strokeWidth: 2,
-        });
-    }
+    drawRank(u, p.x, sy, sc);
 }
 
 let previewCache = { key: null, value: null };
@@ -633,6 +664,40 @@ function drawIntent(p) {
         text(TYPES[u.t].glyph, a.x, a.y - 8, 23, color, 900);
     }
 }
+// Two-syllable callouts leave room for adjacent damage numbers.
+const PROC_CAPTION = {
+    assault: '돌격',
+    guardian: '수호',
+    steppingStone: '경유',
+    quake: '강타',
+    piercing: '관통',
+    breakthrough: '돌파',
+    locomotive: '폭주',
+    reinforcements: '지원',
+    judgment: '심판',
+    fragmentation: '분열',
+};
+// Keep the callout in its own column. Prefer the first open line near
+// the hit; on a crowded board retain the cue even if every line is full.
+const labelBounds = [];
+function effectLabelY(x, y, halfWidth) {
+    for (const offset of [0, -24, 24, -48, 48, -72, 72]) {
+        const line = y + offset;
+        if (line < 14 || line > CH - 14) continue;
+        if (
+            labelBounds.some(
+                (r) =>
+                    Math.abs(x - r.x) < halfWidth + r.halfWidth &&
+                    line > r.top - 12 &&
+                    line < r.bottom + 12,
+            )
+        )
+            continue;
+        labelBounds.push({ x, halfWidth, top: line - 11, bottom: line + 11 });
+        return line;
+    }
+    return clamp(y, 14, CH - 14);
+}
 function drawBoard() {
     if (!ctx.beginFrame({ width: CW, height: CH, clearColor: [0, 0, 0, 1] })) return;
     beginLabels();
@@ -702,6 +767,8 @@ function drawBoard() {
                 (1 - p.landing) * 0.67,
             );
         }
+        if (u.star === 3 && !isBoss(u))
+            drawRankAura(world, u, proj(p.x, p.y), unitViewScale(p.y), wall);
         drawAttackMotion(world, u, p, time);
     }
     if (skinMode === 'cute') {
@@ -726,14 +793,27 @@ function drawBoard() {
     drawFragments(world, S.fragments, time, S.raid ? localSide : null);
     drawImpactEffects(world, effects, time, 'air');
     world.render();
-    if (skinMode === 'cute') {
-        for (const { u, p } of arr) if (!p.arriving) drawCuteStatus(u, p, time);
-    } else {
-        for (const { u, p } of arr)
-            if (!p.arriving) {
-                if (isBoss(u)) drawCuteStatus(u, p, time);
-                else drawClassicStatus(u, p, time);
-            }
+    labelBounds.length = 0;
+    for (const { u, p } of arr) {
+        if (p.arriving) continue;
+        // A lunge is not a move. Keep HP and stars at its occupied intersection.
+        const kind = u.act?.kind;
+        const atOrigin =
+            !isBoss(u) && (kind === 'attack' || kind === 'return' || kind === 'counter');
+        const anchor = atOrigin ? { x: u.x, y: u.y, z: 0 } : p;
+        if (effects.length) {
+            const point = proj(anchor.x, anchor.y);
+            const sc = unitViewScale(anchor.y);
+            const baseY = point.y - anchor.z;
+            labelBounds.push({
+                x: point.x,
+                halfWidth: (isBoss(u) ? 36 : 22) * sc,
+                top: baseY - (skinMode === 'cute' ? 16 : 30) * sc,
+                bottom: baseY + (skinMode === 'cute' ? 12 : 24) * sc,
+            });
+        }
+        if (skinMode === 'cute' || isBoss(u)) drawCuteStatus(u, anchor, time);
+        else drawClassicStatus(u, anchor, time);
     }
     if (preview) {
         const a = proj(preview.x, preview.y),
@@ -753,25 +833,31 @@ function drawBoard() {
         );
     }
     for (const e of effects) {
-        const f = clamp((time - e.timeMs) / e.lifeMs, 0, 1),
-            p = proj(e.x, e.y);
-        if (e.text) {
-            const gold = e.kind === 'raidGold';
-            const c = gold
-                ? '#ffdb72'
-                : e.kind === 'counter'
-                  ? '#ffbd61'
-                  : e.kind === 'hit'
-                    ? '#ffe3a2'
-                    : '#d3f2ff';
-            const pop = gold ? Math.sin(Math.PI * Math.min(1, f * 3)) : 0;
-            drawLabel(e.text, p.x, p.y - (gold ? 60 : 37) - f * 22, gold ? 21 + 6 * pop : 16, c, {
-                weight: 900,
-                stroke: gold ? '#5c3516' : '#25312b',
-                strokeWidth: gold ? 4 : 3,
-                alpha: gold ? Math.min(1, (1 - f) * 3) : 1 - f,
-            });
-        }
+        const proc = e.kind === 'augmentProc';
+        const caption = proc ? PROC_CAPTION[e.augmentId] : e.text;
+        if (!caption) continue;
+        const f = clamp((time - e.timeMs) / e.lifeMs, 0, 1);
+        const p = proj(e.x, e.y);
+        const gold = e.kind === 'raidGold';
+        const color = proc
+            ? '#fff4ad'
+            : gold
+              ? '#ffdb72'
+              : e.kind === 'counter'
+                ? '#ffbd61'
+                : e.kind === 'hit'
+                  ? '#ffe3a2'
+                  : '#d3f2ff';
+        const pop = gold ? Math.sin(Math.PI * Math.min(1, f * 3)) : 0;
+        const margin = cameraInset + 8 + caption.length * 9;
+        const x = clamp(p.x, margin, CW - margin);
+        const y = effectLabelY(x, p.y - Math.min(ROW_PX - 20, 45) - f * 9, caption.length * 7);
+        drawLabel(caption, x, y, gold ? 21 + 6 * pop : proc ? 18 : 16, color, {
+            weight: 900,
+            stroke: proc ? (viewTeam(e.s) ? '#862917' : '#17396b') : gold ? '#5c3516' : '#25312b',
+            strokeWidth: proc ? 6 : gold ? 4 : 3,
+            alpha: proc ? Math.min(1, (1 - f) * 3) : 1 - f,
+        });
     }
     endLabels();
     frameStats = ctx.endFrame();
@@ -784,9 +870,7 @@ function drawPiece(u, pos) {
         h = r * 0.7;
     const cy = p.y - 8 * sc - pos.z;
     drawPieceShadow(u, pos, p, 5 * sc, r * 0.93, h * 0.47, '#31261e50');
-    const sel = selection === u.id,
-        merge = mergePending?.eligible.includes(u.id);
-    if (sel || merge) world.ring(p.x, p.y, r + 6, h + 4, '#fff0a0', !!merge);
+    drawSelection(u, p, r, h + 4);
     world.token(viewTeam(u.s), u.star, u.t === 'k', p.x, cy, sc);
     if (skinMode === 'symbol') {
         const [n, z, x, y] = ART_EMBLEMS[u.t];
@@ -832,12 +916,12 @@ function drawClassicStatus(u, pos, time) {
         viewTeam(u.s) ? '#e56d61' : '#5bc78d',
     );
     drawElement(u, p.x - bw / 2 - 7 * sc, yy + 2 * sc, sc);
-    if (u.star > 1) text('★'.repeat(u.star), p.x, yy - 5 * sc, 9.5 * sc, '#fff0a6', 900);
     const v = actionDisplay(u, time),
         dw = r * 1.6,
         dh = 6.5 * sc,
         sy = cy + h + depth + 1.7 * sc,
         sx = p.x - dw / 2;
+    if (u.star > 1) drawRank(u, p.x, sy, sc);
     rr(sx - 1.9 * sc, sy - 1.5 * sc, dw + 3.8 * sc, dh + 3 * sc, 2.4 * sc, '#152226');
     rr(sx, sy, dw, dh, 1.3 * sc, '#465354');
     if (v.progress > 0) rr(sx, sy, dw * v.progress, dh, 1.3 * sc, v.color);

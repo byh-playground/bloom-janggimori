@@ -184,11 +184,12 @@ export async function verifyOnlineDuel(browser, url) {
             // Screen-local (3,7), a legal empty palace point for every piece type.
             const board = peer.locator('#board');
             const rect = await board.boundingBox();
-            const x = 380 - (65 + (12 * 7) / 9);
-            await page.mouse.click(
-                rect.x + (rect.width * x) / 760,
-                rect.y + (rect.height * 473) / 650,
-            );
+            const [x, y] = await peer.evaluate(async () => {
+                const { proj, CW, CH } = await import('/src/board-art.js');
+                const p = proj(3, 7);
+                return [p.x / CW, (p.y - 7) / CH];
+            });
+            await page.mouse.click(rect.x + rect.width * x, rect.y + rect.height * y);
             await peer.waitForFunction(() => {
                 const g = window.__game;
                 return (
@@ -314,6 +315,18 @@ export async function verifyOnlineDuel(browser, url) {
             ),
         );
         console.log('Online duel: round 2 entered');
+        for (const peer of [host, guest]) {
+            const ownReport = await peer.evaluate(() => {
+                const g = window.__game;
+                const report = g.state.lastRound;
+                return (
+                    report?.round === 1 &&
+                    report.raid &&
+                    report.sides[g.localSide].units.some((u) => u.t === 'k')
+                );
+            });
+            assert.equal(ownReport, true);
+        }
         const hashes = await Promise.all(
             [host, guest].map((peer) =>
                 peer.evaluate(async () => {

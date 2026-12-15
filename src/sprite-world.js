@@ -1,14 +1,13 @@
 import { authorSurface } from './material-art.js';
 import { prepareVfx } from './vfx-art.js';
 import { Pbr2DRenderer, PostProcess2D } from '../vendor/rendering.js';
-import { CW, CH, paintBoardBase, paintClassicToken } from './board-art.js';
+import { CW, CH, BOARD_HEIGHT, paintBoardBase, paintClassicToken } from './board-art.js';
 
 const CAPACITY = 4096;
 const MATERIAL_CAPACITY = 128;
 const MAX_IMPACT_LIGHTS = 8;
 const ATLAS_SIZE = 2048;
 const PROJECTION = new Float32Array([2 / CW, 0, 0, 0, -2 / CH, 0, -1, 1, 1]);
-const IDENTITY = [1, 0, 0, 1, 0, 0];
 
 export function rasterSurface(width, height, paint) {
     const canvas = document.createElement('canvas');
@@ -98,7 +97,7 @@ export class SpriteWorld {
         this.hdr = device.halfFloatRenderTargetsSupported;
         this.post = new PostProcess2D(device, {
             width: CW,
-            height: CH,
+            height: BOARD_HEIGHT,
             hdr: this.hdr,
             bloomScale: this.hdr ? 0.5 : 0,
         });
@@ -211,7 +210,7 @@ export class SpriteWorld {
             for (const shop of [false, true]) {
                 this.register(
                     'board:' + Number(cute) + Number(shop),
-                    rasterSurface(CW, CH, (ctx) => {
+                    rasterSurface(CW, BOARD_HEIGHT, (ctx) => {
                         paintBoardBase(ctx, cute, shop);
                     }),
                     0,
@@ -393,7 +392,17 @@ export class SpriteWorld {
         this.instances.push(record);
     }
     board(cute, shop) {
-        this.sprite(this.get('board:' + Number(cute) + Number(shop)), ...IDENTITY);
+        // Keep the preloaded board and post-process targets across orientation changes.
+        PROJECTION[4] = -2 / CH;
+        this.sprite(
+            this.get('board:' + Number(cute) + Number(shop)),
+            1,
+            0,
+            0,
+            CH / BOARD_HEIGHT,
+            0,
+            0,
+        );
     }
     disc(x, y, rx, ry, color, opacity = 1) {
         this.sprite(this.get('disc:' + color), rx / 30, 0, 0, ry / 30, x, y, opacity);
