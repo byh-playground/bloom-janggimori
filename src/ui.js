@@ -1,3 +1,4 @@
+import { initArenaTheme } from './arena-theme.js';
 import { showShopTip, hideShopTip } from './shop-tip.js';
 import { finishFocus } from './finish-focus.js';
 import { actionDisplay, gaugeLabel, secondsLeft } from './action-display.js';
@@ -279,15 +280,15 @@ cv.addEventListener('pointerdown', (e) => {
 // The compact line describes the path; the full rules stay in the piece details.
 const movementSummary = {
     p: '앞·좌우 1칸',
-    g: '궁성 선 따라 1칸',
-    k: '궁성 선 따라 1칸',
-    h: '직선 1칸 → 대각 1칸',
-    e: '직선 1칸 → 대각 2칸',
+    g: '궁성선 1칸',
+    k: '궁성선 1칸',
+    h: '직선1 → 대각1',
+    e: '직선1 → 대각2',
     c: '기물 1개 넘기',
-    r: '막힐 때까지 직선',
-    bt: '접근 후 주변 8칸',
-    bb: '돌진·근접 휩쓸기',
-    bg: '도약·근접 휩쓸기',
+    r: '직선 이동',
+    bt: '주변 8칸',
+    bb: '돌진·휩쓸기',
+    bg: '도약·휩쓸기',
 };
 function projectedUnit(u) {
     if (S.phase !== 'shop' || !u) return u;
@@ -449,8 +450,6 @@ function renderUI() {
         $('resultCause').textContent = won ? '적 장군 처치' : lost ? '아군 장군 전사' : '대전 종료';
         $('resultTitle').textContent = won ? '승리!' : lost ? '패배' : '무승부';
         renderDefeat(S.lastRound, localSide);
-        $('resultText').textContent =
-            `라운드 ${S.round} · 적 기물 ${S.stats[localSide].kills}개 처치 · 아군 ${S.stats[localSide].lost}개 손실`;
     }
     const phaseShop = S.phase === 'shop';
     const shop = canEditInputs();
@@ -461,6 +460,8 @@ function renderUI() {
     const raid = raidSpec(S.round);
     const arena = S.raid?.[localSide];
     const durationMs = roundDurationMs(S.round);
+    $('roundLabel').dataset.round = S.round;
+    $('gold').dataset.gold = S.gold[localSide];
     $('roundLabel').textContent = `ROUND ${S.round}${raid ? ' · PvE' : ''}`;
     $('clock').textContent =
         S.phase === 'battle'
@@ -487,12 +488,17 @@ function renderUI() {
     }
     $('myTeam').textContent = S.online ? '나' : '초 · 나';
     $('enemyTeam').textContent = raid
-        ? `${TYPES[raid.type].name} · ${arena?.rewardGold ?? 0}/${RAID_REWARD_GOLD}G`
+        ? `${TYPES[raid.type].name} ${arena?.rewardGold ?? 0}/${RAID_REWARD_GOLD}G`
         : S.online
           ? '상대'
           : '한 · AI';
     $('enemyTeam').title = raid ? `보스 체력 ${100 / RAID_REWARD_GOLD}% 감소마다 1G 획득` : '';
     $('hpbar1').parentElement.classList.toggle('raid-hpbar', !!raid);
+    if (phaseShop)
+        $('arenaCamera').classList.toggle(
+            'frontline',
+            visibleBoard().some((u) => viewY(u.y) === 0),
+        );
     const roster = ownUnits(localSide);
     const pending = roster.filter((u) => u.x === null);
     const starters = {};
@@ -588,6 +594,7 @@ function renderUI() {
     const freeReroll = shop && cost === 0;
     $('reroll').classList.toggle('free-reroll', freeReroll);
     $('reroll').disabled = !shop || !!mergePending || S.gold[localSide] < cost;
+    $('reroll').dataset.price = cost ? `${cost}G` : '무료';
     $('reroll').textContent = cost ? `리롤 ${cost}G` : '리롤 무료';
     $('lock').disabled = !shop || !!mergePending;
     $('lock').classList.toggle('locked', S.lock[localSide]);
@@ -664,6 +671,7 @@ function renderUI() {
                   : raid
                     ? `${S.round}라운드 · 레이드 시작`
                     : `${S.round}라운드 · ${durationMs / 1000}초 전투 시작`;
+    $('start').dataset.go = S.online ? $('start').textContent : raid ? '레이드 시작' : '전투 시작';
     if (freeReroll && !mergePending) {
         const hint = document.createElement('small');
         hint.textContent = '무료 리롤 1회 남음';
@@ -1001,6 +1009,7 @@ window.__game = {
 };
 export function initUI(resetTiming, { seed, side = 0, online = null } = {}) {
     resetClock = resetTiming;
+    if (!document.body.classList.contains('showcase-mode')) initArenaTheme(artSVG);
     viewState.online = online;
     initProgressionUI({
         glyph,

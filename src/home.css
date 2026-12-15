@@ -1,0 +1,392 @@
+#mainMenu {
+    position: relative;
+    isolation: isolate;
+    margin: auto;
+    display: block;
+    width: 100%;
+    max-width: 560px;
+    height: 100dvh;
+    overflow: hidden;
+    background: linear-gradient(#6acedf, #cbf8fe 46%, #89d95e 70%, #99db61);
+    color: var(--plum);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+#mainMenu .menu-stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+}
+#mainMenu .menu-brand > .eyebrow {
+    display: none;
+}
+#mainMenu #showcaseHost iframe {
+    position: absolute;
+    inset: 0;
+    border: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+#mainMenu #showcaseHost {
+    position: absolute;
+    width: min(84%, 42dvh);
+    height: auto;
+    aspect-ratio: 760/650;
+    z-index: 1;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow:
+        0 0 0 3px #63413d,
+        0 0 0 7px #ffdd89,
+        0 0 0 10px #523042,
+        0 14px #934c31,
+        0 17px #502c41,
+        0 22px #387d5659;
+}
+#mainMenu .m-scenery {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    width: 100%;
+    height: 100%;
+}
+#mainMenu .menu-brand {
+    position: absolute;
+    inset: 9.6% 0 auto;
+    pointer-events: none;
+    text-align: center;
+    width: min(94%, 46dvh);
+    margin: auto;
+    z-index: 2;
+}
+#mainMenu .menu-brand h1 {
+    margin: 0;
+    line-height: 0;
+}
+#mainMenu .menu-brand h1 svg {
+    width: 100%;
+    overflow: visible;
+}
+#mainMenu .menu-brand p {
+    position: absolute;
+    width: 100%;
+    top: 76%;
+    font-size: min(3.55vw, 1.95dvh, 19px);
+    white-space: nowrap;
+    color: white;
+    font-weight: 1000;
+    line-height: 1.2;
+    text-shadow: 0 2px #aa3848;
+    letter-spacing: -0.04em;
+    margin: 0;
+}
+#mainMenu .m-cast {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    max-width: 60dvh;
+    position: absolute;
+    inset: auto 0 30%;
+    width: 100%;
+    height: 16.5%;
+    margin: auto;
+    z-index: 2;
+    overflow: visible;
+    pointer-events: none;
+}
+#mainMenu .menu-actions {
+    display: contents;
+}
+#mainMenu .menu-actions button {
+    position: relative;
+    color: var(--plum);
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-weight: 1000;
+    border: 3px solid var(--plum);
+    border-radius: 22px;
+    min-height: 0;
+    line-height: 1.12;
+    letter-spacing: -0.055em;
+    background: linear-gradient(#fff6d3, #ffe6a9);
+    box-shadow:
+        inset 0 3px #fff9,
+        inset 0 -5px #ebb773,
+        0 4px #6f4043,
+        0 9px #356a4752;
+    transition: transform 0.1s;
+}
+#mainMenu .menu-actions button:hover {
+    filter: brightness(1.04);
+}
+#mainMenu .menu-actions button:active {
+    transform: translateY(4px);
+    box-shadow:
+        inset 0 4px #8d42332e,
+        0 2px #41293d;
+}
+#mainMenu .menu-actions button:focus-visible {
+    outline: 3px solid white;
+    outline-offset: 5px;
+}
+#mainMenu .menu-actions button svg {
+    width: 1.21em;
+    height: 1.21em;
+    flex: none;
+    overflow: visible;
+}
+#mainMenu #menuStart {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    right: 0;
+    margin: auto;
+    bottom: 18%;
+    width: min(72%, 40dvh);
+    height: clamp(54px, 8.9dvh, 84px);
+    font-size: min(7vw, 3.65dvh, 34px);
+    background: linear-gradient(#ffe983 1%, #ffcb33 48%, #ffb520 50%, #ffad1d);
+    box-shadow:
+        inset 0 4px #fffbc4,
+        inset 0 -7px #fa8123,
+        0 5px #884437,
+        0 8px #493241,
+        0 13px #36684640;
+    text-shadow: 0 2px #fff4a3;
+}
+#mainMenu #menuStart::before {
+    content: '';
+    width: 9%;
+    height: 6%;
+    left: 6%;
+    top: 13%;
+    position: absolute;
+    background: #fffbe3;
+    border-radius: 70%;
+    transform: rotate(-6deg);
+}
+#mainMenu #menuStart:active {
+    transform: translateY(5px);
+    box-shadow:
+        inset 0 4px #ed941e,
+        inset 0 -4px #eb8122,
+        0 3px #493241;
+}
+#mainMenu #menuTutorial {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    right: 0;
+    margin: auto;
+    bottom: 8.4%;
+    font-size: min(4.7vw, 2.42dvh, 23px);
+    height: clamp(41px, 6.4dvh, 60px);
+    width: min(61%, 34dvh);
+    border-radius: 18px;
+    background: linear-gradient(#9aeaff, #60d0fd 49%, #53bbff 51%, #58b6ee);
+    box-shadow:
+        inset 0 3px #dffbff,
+        inset 0 -5px #367ccb,
+        0 4px #4c3a54,
+        0 8px #30675752;
+    text-shadow: 0 1px #d7f7ff;
+}
+#mainMenu .menu-footer {
+    display: contents;
+}
+#mainMenu #menuSettings {
+    pointer-events: auto;
+    z-index: 4;
+    position: absolute;
+    right: 4%;
+    top: max(2.5%, env(safe-area-inset-top));
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 16px;
+    box-shadow:
+        inset 0 3px #fff,
+        inset 0 -4px #ecba83,
+        0 3px #5c4162;
+    gap: 0;
+    font-size: 0;
+}
+#mainMenu #menuSettings svg {
+    width: 27px;
+    height: 27px;
+}
+#mainMenu #menuVersion {
+    position: absolute;
+    bottom: max(env(safe-area-inset-bottom), 2%);
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1;
+    color: #28563b;
+    font-weight: 850;
+}
+#mainMenu .m-cloud {
+    animation: m-wander 9s ease-in-out infinite alternate;
+}
+#mainMenu .m-cast svg {
+    animation: m-hop 2.6s ease-in-out infinite;
+}
+@keyframes m-wander {
+    to {
+        transform: translateX(15px);
+    }
+}
+@keyframes m-hop {
+    0%,
+    70%,
+    100% {
+        translate: 0 0;
+    }
+    80% {
+        translate: 0 -5px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #mainMenu .m-cloud,
+    #mainMenu .m-cast svg {
+        animation: none;
+    }
+}
+
+#mainMenu #pwaInstall {
+    position: absolute;
+    z-index: 4;
+    left: 4%;
+    top: max(2.5%, env(safe-area-inset-top));
+    width: auto;
+    height: 42px;
+    min-height: 40px;
+    gap: 6px;
+    border-radius: 15px;
+    padding: 0 10px;
+    font-size: 13px;
+}
+#mainMenu #pwaInstall svg {
+    width: 19px;
+    height: 19px;
+}
+#mainMenu #pwaNotice {
+    position: absolute;
+    top: max(calc(2.5% + 54px), calc(env(safe-area-inset-top) + 54px));
+    left: 4%;
+    right: 4%;
+    z-index: 5;
+    background: #fff9e4;
+    border: 2px solid var(--plum);
+    border-radius: 15px;
+    padding: 12px;
+    color: var(--plum);
+    margin: 0;
+    box-shadow: 0 4px #754844;
+    font-weight: 800;
+}
+#mainMenu .m-cast svg {
+    height: 100%;
+    width: 34%;
+    overflow: visible;
+    filter: drop-shadow(0 5px #78462342);
+}
+#mainMenu .m-cast svg:last-child {
+    transform: scaleX(-1);
+    animation-delay: -1.3s;
+}
+#mainMenu .m-cast svg:first-child {
+    transform: rotate(-5deg);
+}
+@media (max-height: 650px) {
+    #mainMenu #menuStart {
+        bottom: 19%;
+        height: 52px;
+    }
+    #mainMenu #pwaInstall {
+        padding-inline: 6px;
+        font-size: 11px;
+        gap: 4px;
+    }
+    #mainMenu .menu-brand {
+        top: 11.6%;
+        width: min(90%, 41dvh);
+    }
+    #mainMenu .menu-brand p {
+        font-size: 1.84dvh;
+    }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+    #mainMenu {
+        max-width: none;
+    }
+    #mainMenu .menu-brand {
+        width: min(46vw, 80dvh);
+        top: 17%;
+        left: auto;
+        right: 3%;
+        margin: 0;
+    }
+    #mainMenu .menu-brand p {
+        font-size: 3.05dvh;
+    }
+    #mainMenu .m-cast {
+        width: 53%;
+        max-width: unset;
+        height: 30%;
+        right: auto;
+        bottom: 6%;
+    }
+    #mainMenu #showcaseHost {
+        left: 27%;
+        top: 50%;
+        width: min(40%, 76dvh);
+    }
+    #mainMenu #menuStart,
+    #mainMenu #menuTutorial {
+        left: 71%;
+        right: auto;
+        transform: translateX(-44%);
+        width: 34%;
+        bottom: 29%;
+        font-size: 5.5dvh;
+        height: 14dvh;
+    }
+    #mainMenu #menuTutorial {
+        bottom: 11%;
+        font-size: 4.3dvh;
+        height: 12dvh;
+        width: 29%;
+        transform: translateX(-43%);
+    }
+    #mainMenu #menuStart:active,
+    #mainMenu #menuTutorial:active {
+        transform: translate(-44%, 3px);
+    }
+    #mainMenu #menuVersion {
+        left: 48%;
+        bottom: 3%;
+    }
+}
+
+/* The title frame contains the entire rendered board, including its own mint surround. */
+body.showcase-mode #gameScreen .arena-camera #board {
+    clip-path: none;
+    mask-image: none;
+}
+body.showcase-mode #gameScreen .field {
+    background: #91d4b1;
+}
+@media (min-width: 561px) and (min-height: 561px) {
+    #mainMenu {
+        box-shadow: 0 0 48px #32655445;
+    }
+}

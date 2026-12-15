@@ -11,6 +11,23 @@ import {
 import { $ } from './view-state.js';
 import { updateSynergyFeedback } from './synergy-feedback.js';
 
+const augmentIcons = {
+    recruits:
+        '<path fill="#55baff" d="M7 10 24 4l17 6v12Q41 36 24 44 7 36 7 22Z"/><path d="M24 14v17m-8-8h16" stroke="#fff" stroke-width="5"/>',
+    fusion: '<path fill="#8be2fa" d="M4 22 13 9h22l9 13-20 22Z"/><path stroke="#236da4" d="M4 22h40M13 9l11 35L35 9M17 22l7-13 7 13"/>',
+    affinity:
+        '<path fill="#a5e487" d="M24 41Q5 35 5 16q12-1 19 13 7-14 19-13 0 19-19 25Z"/><path fill="#ffbd54" d="M24 4Q8 19 24 36 40 19 24 4Z"/>',
+    command:
+        '<path fill="#ffc344" d="M4 13 16 24 24 6 32 24 44 13 39 39H9Z"/><path fill="#fff" d="m24 25 4 5-4 5-4-5Z"/><path d="M10 39h28" stroke-width="5"/>',
+    supply: '<circle fill="#ec9137" cx="24" cy="26" r="18"/><circle fill="#ffcf4c" cx="24" cy="22" r="18"/><path fill="#fff9bc" stroke="#dd811b" d="m24 10 4 8 8 4-8 4-4 8-4-8-8-4 8-4Z"/>',
+    rescue: '<path fill="#ff7984" d="M24 43Q-6 18 10 8q8-4 14 5 6-9 14-5 16 10-14 35Z"/><path d="M24 17v13m-6-7h12" stroke="#fff" stroke-width="5"/>',
+    opening: '<path fill="#ffd654" d="M23 4h15L27 19h13L12 45l7-18H8Z"/>',
+};
+const augmentIcon = (key) =>
+    '<svg viewBox="0 0 48 48" aria-hidden="true" stroke="#402b40" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">' +
+    augmentIcons[key] +
+    '</svg>';
+
 // One roster per render, shared by offered and owned augments. Transient
 // summons, dead pieces and the opponent's hidden units never enter ownUnits.
 function augmentRoster(side) {
@@ -132,7 +149,7 @@ export function renderProgressionUI() {
         $('augmentChoices').innerHTML = offers
             .map(
                 (id) =>
-                    `<button type="button" class="augment-choice" data-augment="${id}" ${allowed ? '' : 'disabled'}>${AUGMENTS[id].unit ? callbacks.glyph(AUGMENTS[id].unit) : ''}${augmentContent(id, roster)}</button>`,
+                    `<button type="button" class="augment-choice" data-augment="${id}" ${allowed ? '' : 'disabled'}>${AUGMENTS[id].unit ? callbacks.glyph(AUGMENTS[id].unit) : `<span class="trait-icon">${augmentIcon(id)}</span>`}${augmentContent(id, roster)}</button>`,
             )
             .join('');
         for (const button of $('augmentChoices').querySelectorAll('[data-augment]'))

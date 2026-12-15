@@ -8,10 +8,10 @@
     text-align: left;
     min-width: 0;
     width: 100%;
-    border: 1px solid #527462;
-    border-radius: 5px;
-    background: linear-gradient(100deg, #23473e, #193733);
-    color: #e2eee6;
+    border: 1px solid #ba8150;
+    border-radius: 11px;
+    background: linear-gradient(110deg, #fffefa, #ffeeb9);
+    color: #573547;
     padding: 0 7px;
     gap: 0 7px;
     font-size: 11px;
@@ -36,7 +36,7 @@
 #roundRecap strong,
 #augmentRecap strong {
     grid-area: round;
-    color: var(--gold);
+    color: #995000;
 }
 #roundRecap span,
 #augmentRecap span {
@@ -45,22 +45,14 @@
 #roundRecap b,
 #augmentRecap b {
     grid-area: highlight;
-    color: #8eefd0;
+    color: #1e638f;
 }
 #roundRecap::after,
 #augmentRecap::after {
     content: '›';
     grid-area: arrow;
-    color: #8eefd0;
+    color: #1e638f;
     font-size: 16px;
-}
-@media (min-width: 430px) and (max-width: 819px) and (min-height: 541px),
-    (min-width: 1170px) and (min-height: 541px) {
-    #roundRecap {
-        grid-template-columns: auto 1fr auto auto;
-        grid-template-areas: 'round result highlight arrow';
-        font-size: 11px;
-    }
 }
 #fieldReport {
     display: none;
@@ -72,14 +64,15 @@
         z-index: 2;
         top: 2px;
         right: 4px;
-        height: 24px;
-        min-height: 24px;
+        height: 26px;
+        min-height: 26px;
         padding: 0 8px;
         max-width: calc(100% - 200px);
-        background: #203f36;
-        border: 1px solid #4e7464;
-        color: #d0efdc;
-        border-radius: 6px;
+        background: #fff6da;
+        box-shadow: 0 2px #593446;
+        border: 2px solid #492c42;
+        color: #442f43;
+        border-radius: 11px;
         font-size: 11px;
         white-space: nowrap;
     }
@@ -87,7 +80,7 @@
 @keyframes report-entry {
     from {
         box-shadow: inset 0 0 16px #ffc35e63;
-        border-color: var(--gold);
+        border-color: #995000;
     }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -95,25 +88,18 @@
         animation: none;
     }
 }
-#roundReport {
-    width: min(510px, calc(100% - 20px));
-    max-height: calc(100dvh - 24px);
-    background: #162c29;
-    color: var(--ink);
+dialog#roundReport {
     padding: 0;
-    border: 1px solid #627f6e;
-    border-radius: 16px;
     overflow: hidden;
-    box-shadow: 0 20px 65px #09161099;
+    width: min(430px, calc(100% - 22px));
+    max-height: calc(100dvh - 24px);
     font-variant-numeric: tabular-nums;
 }
 #roundReport[open] {
     display: flex;
     flex-direction: column;
 }
-#roundReport::backdrop {
-    background: #04110ecc;
-}
+
 .report-head,
 .report-foot {
     flex: none;
@@ -121,8 +107,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: #203b34;
-    border-bottom: 1px solid #426152;
+    background: linear-gradient(#fffdf3, #ffe6ad);
+    border-bottom: 2px solid #dbac79;
 }
 .report-head h2 {
     font-size: 20px;
@@ -133,17 +119,13 @@
     font-size: 11px;
     letter-spacing: 0.1em;
     font-weight: 800;
-    color: var(--gold);
-}
-#closeReport {
-    min-height: 34px;
-    font-size: 12px;
-    padding: 0 12px;
+    color: #995000;
 }
 .report-foot {
     border: 0;
-    border-top: 1px solid #37554b;
-    padding: 10px 14px;
+    border-top: 2px solid #dbac79;
+    background: #ffefce;
+    padding: 10px 14px 14px;
 }
 .report-foot button {
     width: 100%;
@@ -157,7 +139,8 @@
 .report-stats {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    background: #10221f;
+    background: #fffdfa;
+    border: 2px solid #deb383;
     border-radius: 9px;
     padding: 11px 0;
 }
@@ -165,62 +148,31 @@
     display: grid;
     gap: 5px;
     text-align: center;
-    border-right: 1px solid #385048;
+    border-right: 1px solid #e1c49b;
 }
 .report-stats div:last-child {
     border: none;
-    color: var(--gold);
+    color: #995000;
 }
 .report-stats span,
 .report-subline {
     font-size: 11px;
-    color: #c1d4c7;
+    color: #73515c;
 }
 .report-stats strong {
     font-size: 18px;
 }
-.defense-report,
-#resultDefense {
+.defense-report {
     display: grid;
     gap: 4px;
     font-size: 12px;
-    line-height: 1.4;
-    font-variant-numeric: tabular-nums;
+    line-height: 1.45;
     word-break: keep-all;
-    color: #d4e5db;
+    padding: 10px 4px 0;
+    color: #704d51;
 }
-.defense-report {
-    padding: 9px 4px 0;
-}
-.defense-report b,
-#resultDefense b {
-    color: #ffb69b;
-}
-#resultDefense {
-    background: #0e211ecc;
-    border-radius: 8px;
-    padding: 8px;
-}
-#resultDefense[hidden] {
-    display: none;
-}
-#endOverlay:has(#resultDefense:not([hidden])) .result {
-    width: min(100%, 330px);
-    padding: 16px 12px;
-    max-height: 100%;
-    overflow-y: auto;
-}
-@media (max-height: 440px), (max-width: 359px) {
-    #endOverlay:has(#resultDefense:not([hidden])) .result {
-        padding: 8px;
-    }
-    #resultDefense,
-    .defense-report {
-        font-size: 11px;
-    }
-    #resultDefense {
-        padding: 5px;
-    }
+.defense-report > b {
+    color: #b04354;
 }
 .report-metrics {
     display: grid;
@@ -228,19 +180,22 @@
     gap: 3px;
     padding: 13px 0 10px;
 }
-.report-metrics button {
-    font-size: 12px;
-    color: #d6e8d9;
+#roundReport .report-metrics button {
+    font-size: clamp(10px, 2.85vw, 12px);
+    color: #503345;
+    box-shadow: 0 2px #dbb48d;
+    border: 1.5px solid #a8715b;
     padding: 0;
     min-height: 34px;
-    border-radius: 6px;
+    border-radius: 11px;
     white-space: nowrap;
-    background: #234039;
+    background: #fffdf8;
 }
-.report-metrics [aria-pressed='true'] {
-    color: #102e25;
-    background: #8ce8bc;
-    border-color: #a3f7ce;
+#roundReport .report-metrics [aria-pressed='true'] {
+    color: #3d2c43;
+    background: linear-gradient(#b6f2ff, #57cafa);
+    box-shadow: 0 2px #487591;
+    border-color: #482c45;
 }
 .report-subline {
     display: flex;
@@ -249,24 +204,24 @@
     padding: 0 2px 7px;
 }
 .report-subline b {
-    color: #e0f5e7;
+    color: #462b40;
     font-size: 13px;
 }
 #reportRows {
-    --bar: #80ddaf;
+    --bar: #3db8ed;
 }
 #reportRows[data-stat='taken'] {
-    --bar: #f19b80;
+    --bar: #ff7d81;
 }
 #reportRows[data-stat='healed'] {
-    --bar: #79daed;
+    --bar: #28c4a4;
 }
 #reportRows[data-stat='kills'],
 #reportRows[data-stat='procs'] {
-    --bar: var(--gold);
+    --bar: #e9a029;
 }
 .report-row {
-    border-top: 1px solid #36524a;
+    border-top: 1px solid #e3c6a1;
 }
 .report-row summary {
     display: grid;
@@ -283,11 +238,11 @@
 .report-row summary::after {
     content: '›';
     font-size: 20px;
-    color: #a7c7b7;
+    color: #86575c;
 }
 .report-row[open] {
-    background: #214238;
-    box-shadow: inset 3px 0 var(--gold);
+    background: #ffe6b0;
+    box-shadow: inset 3px 0 #e9a029;
 }
 .report-row[open] summary::after {
     transform: rotate(90deg);
@@ -308,16 +263,16 @@
     font-size: 9px;
     font-style: normal;
     letter-spacing: 0.02em;
-    color: var(--gold);
+    color: #995000;
 }
 .report-unit small {
     font-size: 10px;
-    color: #bbd2c6;
+    color: #73515c;
 }
 .report-bar {
     height: 8px;
     border-radius: 4px;
-    background: #314d45;
+    background: #f1dabe;
     overflow: hidden;
 }
 .report-bar i {
@@ -336,14 +291,15 @@
     flex-wrap: wrap;
     gap: 7px 15px;
     font-size: 12px;
-    background: #10221f;
+    background: #fffdfa;
+    border: 2px solid #deb383;
     padding: 10px;
     margin-bottom: 8px;
-    color: #d4e9dc;
+    color: #543041;
 }
 .report-info strong {
     width: 100%;
-    color: var(--gold);
+    color: #995000;
 }
 .hp-change,
 .healing-totals,
@@ -360,22 +316,22 @@
     font-variant-numeric: tabular-nums;
 }
 .hp-change {
-    color: var(--ink);
+    color: var(--cocoa);
     font-weight: 700;
     font-size: 12px;
 }
 .hp-change .lost-hp {
-    color: #ffa08e;
+    color: #b93146;
 }
 .hp-change .survived-hp {
-    color: #ffe299;
+    color: #14679b;
 }
 .restored-hp,
 .healing-totals b {
-    color: #87e4c0;
+    color: #097455;
 }
 .support-details {
-    border-top: 1px solid #325049;
+    border-top: 1px solid #dac09f;
     padding-top: 7px;
     display: grid;
     gap: 6px;
@@ -383,11 +339,11 @@
     word-break: keep-all;
 }
 .healing-totals {
-    color: #bdd6cf;
+    color: #644653;
 }
 .support-targets {
     margin-top: 2px;
-    color: #8fc9f0;
+    color: #1f6489;
     font-weight: 700;
 }
 .support-pair {
@@ -400,7 +356,7 @@
     }
 }
 .report-note {
-    color: #aec4b9;
+    color: #755560;
     font-size: 11px;
     line-height: 1.55;
     margin: 9px 0;
@@ -440,4 +396,101 @@
     .report-amount {
         font-size: 12px;
     }
+}
+
+#roundReport .report-head h2 {
+    color: var(--cocoa);
+    margin: 3px 0 0;
+    padding: 0;
+    text-align: left;
+    font-size: clamp(17px, 5vw, 21px);
+}
+#roundReport .report-head #closeReport {
+    color: var(--cocoa);
+    background: #fff9ec;
+    border: 2px solid var(--edge);
+    box-shadow: var(--press);
+    border-radius: 13px;
+    font-size: 12px;
+    min-height: 34px;
+    width: auto;
+    padding-inline: 12px;
+}
+#roundReport .report-unit em {
+    background: #ffca45;
+    color: #592f37;
+    border-radius: 6px;
+    padding: 2px 3px;
+    white-space: nowrap;
+}
+#reportRows .report-row {
+    padding: 0 6px;
+}
+#reportRows .report-row[open] {
+    border-radius: 12px;
+    padding-bottom: 1px;
+}
+#reportRows .report-bar i {
+    box-shadow:
+        inset 0 2px #fff6,
+        inset 0 -2px #43204126;
+}
+#reportBody .report-stats div:first-child strong {
+    color: #be4953;
+}
+#reportBody .report-stats div:nth-child(2) strong {
+    color: #166da2;
+}
+#reportBody .report-stats div:nth-child(3) strong {
+    color: #6e4988;
+}
+#gameScreen #roundRecap,
+#augmentDialog #augmentRecap {
+    box-shadow: none;
+    overflow: hidden;
+    min-width: 0;
+}
+#gameScreen #roundRecap {
+    flex: 1;
+    height: 32px;
+    min-height: 28px;
+    max-height: 38px;
+}
+#gameScreen #roundRecap :is(span, b),
+#augmentDialog #augmentRecap :is(span, b) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#gameScreen #roundRecap,
+#augmentDialog #augmentRecap {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'round result arrow' 'round highlight arrow';
+}
+@media (max-width: 359px) {
+    .report-metrics {
+        gap: 2px;
+    }
+    #roundReport .report-metrics button {
+        font-size: 10px;
+        letter-spacing: -0.5px;
+    }
+    #reportRows .report-row {
+        padding-inline: 3px;
+    }
+    #reportBody .report-stats strong {
+        font-size: 16px;
+    }
+}
+
+#reportBody .report-note summary {
+    font-weight: 800;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 9px 3px;
+    color: var(--muted-ink);
+}
+#roundReport #reportBody {
+    scrollbar-color: #d59262 transparent;
+    scrollbar-width: thin;
 }

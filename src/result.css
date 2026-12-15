@@ -1,0 +1,275 @@
+#gameScreen #endOverlay:not(.finish-focus) {
+    position: fixed;
+    inset: 0;
+    z-index: 12;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+        max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    background: radial-gradient(ellipse at 50% 45%, #3f466066, #291c39cc);
+    backdrop-filter: blur(3px);
+    --result-gold: #ffcf48;
+    --result-sky: #8be3fc;
+    --result-shade: #f48e33;
+}
+#gameScreen #endOverlay[data-outcome='loss'] {
+    --result-gold: #b8bfff;
+    --result-sky: #d5e9ff;
+    --result-shade: #898ae0;
+}
+#gameScreen #endOverlay[data-outcome='draw'] {
+    --result-gold: #8ce0c5;
+    --result-sky: #d5fafe;
+    --result-shade: #66bfc1;
+}
+#gameScreen #endOverlay:not(.finish-focus) .result {
+    text-align: center;
+    width: min(100%, 328px);
+    max-width: none;
+    max-height: 100%;
+    overflow: auto;
+    scrollbar-width: none;
+    padding: 12px 17px 20px;
+    border-radius: 26px;
+    border: 3px solid #442f43;
+    background: radial-gradient(ellipse at top, #fffce4 5%, var(--cream) 65%);
+    color: var(--cocoa);
+    box-shadow: var(--sheet);
+}
+.result-medal {
+    position: relative;
+    width: min(100%, 42dvh);
+    margin: auto;
+}
+.result-medal .result-crest {
+    display: block;
+    width: 100%;
+}
+.result-medal .result-general {
+    position: absolute;
+    inset: 6% 27% 0;
+    display: grid;
+    place-items: center;
+    filter: drop-shadow(0 3px #643e4b59);
+}
+.result-medal .result-general svg {
+    width: 100%;
+    display: block;
+}
+#endOverlay:not([data-outcome='win']) .result-stars,
+#endOverlay:not([data-outcome='loss']) .result-drops {
+    display: none;
+}
+#endOverlay[data-outcome='loss'] .result-general {
+    transform: rotate(-12deg) translateY(5%);
+}
+.result-ribbon {
+    width: 94%;
+    margin: -10% auto 0;
+    position: relative;
+    display: grid;
+    place-items: center;
+}
+.result-ribbon svg {
+    display: block;
+    width: 100%;
+    grid-area: 1/1;
+}
+#endOverlay .result-ribbon #resultTitle {
+    grid-area: 1/1;
+    margin: 0 0 3%;
+    font-size: clamp(22px, 7.5vw, 30px);
+    color: #fffdf1;
+    -webkit-text-stroke: 4px #4a3041;
+    paint-order: stroke fill;
+    text-shadow: 0 4px #4a3041;
+    font-weight: 1000;
+    line-height: 1.1;
+}
+#gameScreen #resultCause {
+    font-size: 14px;
+    letter-spacing: 0;
+    color: #6d404a;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    margin: 6px 0 12px;
+    font-weight: 900;
+}
+#resultText {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: #fffdf7;
+    border-radius: 15px;
+    border: 2px solid #e8c495;
+    padding: 9px 0;
+    margin: 0 0 5px;
+}
+#resultText div {
+    display: grid;
+    gap: 3px;
+}
+#resultText div + div {
+    border-left: 1px solid #e9cba9;
+}
+#resultText small {
+    font-size: 12px;
+    color: #774f46;
+    font-weight: 800;
+}
+#resultText strong {
+    font-size: 22px;
+    font-weight: 1000;
+}
+#resultText div:nth-child(2) strong {
+    color: #1877ac;
+}
+#resultText div:last-child strong {
+    color: #c64c54;
+}
+#gameScreen #resultDefense {
+    word-break: keep-all;
+    line-height: 1.5;
+    background: #f1e3fa;
+    color: #513367;
+    border-radius: 10px;
+    padding: 8px 4px;
+    font-size: 11px;
+    margin-bottom: 9px;
+}
+#gameScreen #resultDefense b {
+    display: block;
+    color: #813e6e;
+    font-size: 12px;
+}
+#gameScreen #endOverlay .result button,
+#roundReport #returnReport {
+    width: 100%;
+    margin-top: 10px;
+    color: var(--cocoa);
+    background: var(--honey);
+    font-weight: 950;
+    font-size: 18px;
+    border: 2.5px solid var(--cocoa);
+    border-radius: 16px;
+    box-shadow: var(--press);
+    min-height: 50px;
+    padding: 7px 10px;
+}
+#gameScreen #endOverlay .result #endReport {
+    background: var(--soda);
+    box-shadow: var(--press);
+    font-size: 15px;
+    min-height: 42px;
+}
+#gameScreen #endOverlay .result button:active,
+#roundReport #returnReport:active {
+    transform: translateY(2px);
+    box-shadow: inset 0 3px #0002;
+}
+@media (max-height: 650px) {
+    .result-medal {
+        width: 76%;
+    }
+    .result-ribbon {
+        width: 84%;
+    }
+    #resultText {
+        padding: 6px 0;
+    }
+    #resultText strong {
+        font-size: 18px;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    #endOverlay.show:not(.finish-focus) .result-general {
+        animation: king-cheer 0.5s ease-out both;
+    }
+    @keyframes king-cheer {
+        0% {
+            translate: 0 18px;
+        }
+        55% {
+            translate: 0 -9px;
+        }
+        100% {
+            translate: 0;
+        }
+    }
+}
+
+#endOverlay #resultCause::before,
+#endOverlay #resultCause::after {
+    content: '';
+    width: 24px;
+    height: 2px;
+    border-radius: 2px;
+    background: #ce9c79;
+}
+#roundReport #returnReport {
+    margin: 0;
+    min-height: 44px;
+    font-size: 16px;
+}
+#endOverlay #skipFinish:after {
+    background: #fff3db;
+    color: var(--cocoa);
+    border-radius: 20px;
+    padding: 5px 12px;
+    border: 2px solid var(--cocoa);
+}
+@media (max-height: 505px) and (orientation: landscape) {
+    #gameScreen #endOverlay:not(.finish-focus) .result {
+        width: min(94vw, 520px);
+        display: grid;
+        grid-template-columns: 38% 1fr;
+        gap: 5px 15px;
+        padding: 9px 15px 16px;
+        align-items: center;
+    }
+    #gameScreen #endOverlay .result .result-medal {
+        width: 96%;
+        grid-column: 1;
+        grid-row: 1/4;
+        align-self: end;
+    }
+    #gameScreen #endOverlay .result .result-ribbon {
+        width: 100%;
+        grid-column: 1;
+        grid-row: 4;
+        align-self: start;
+        margin-top: -21%;
+    }
+    #gameScreen #endOverlay .result #resultCause {
+        grid-column: 1;
+        grid-row: 5;
+        margin: 0;
+        align-self: start;
+    }
+    #gameScreen #endOverlay .result #resultDefense,
+    #gameScreen #endOverlay .result #resultText,
+    #gameScreen #endOverlay .result button {
+        grid-column: 2;
+        margin: 0;
+    }
+    #gameScreen #endOverlay .result #resultDefense {
+        grid-row: 1;
+        padding: 5px 2px;
+    }
+    #gameScreen #endOverlay .result #resultText {
+        grid-row: 2;
+        padding: 4px 0;
+    }
+    #gameScreen #endOverlay .result #endReport {
+        grid-row: 3;
+        min-height: 38px;
+        font-size: 14px;
+    }
+    #gameScreen #endOverlay .result #again {
+        grid-row: 4/6;
+        min-height: 42px;
+        font-size: 16px;
+    }
+    #endOverlay .result-ribbon #resultTitle {
+        font-size: 21px;
+    }
+}
