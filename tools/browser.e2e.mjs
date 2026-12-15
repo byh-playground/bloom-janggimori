@@ -1658,22 +1658,23 @@ try {
             }
         }
         const { drawBoard } = await import('/src/render.js');
+        const { proj, CW, CH } = await import('/src/board-art.js');
+        // Read synchronously before the compositor can discard the WebGL drawing buffer.
         drawBoard();
         const stats = g.renderStats();
         const gl = document.getElementById('board').getContext('webgl2');
-        // Sample empty wood cells and the stage surround, not the moving character at center.
-        const { BOARD_HEIGHT } = await import('/src/board-art.js');
         const samples = [];
-        for (const [x, y] of [
-            [340, 385],
-            [420, 385],
-            [340, 478],
-            [20, 325],
+        // Sample between grid lines in the empty central strip and outside the board.
+        for (const { x, y } of [
+            proj(1.5, 3.65),
+            proj(3.5, 3.65),
+            proj(6.5, 3.65),
+            { x: 10, y: CH / 2 },
         ]) {
             const pixel = new Uint8Array(4);
             gl.readPixels(
-                x,
-                Math.round((y / BOARD_HEIGHT) * gl.drawingBufferHeight),
+                Math.floor((x / CW) * gl.drawingBufferWidth),
+                gl.drawingBufferHeight - 1 - Math.floor((y / CH) * gl.drawingBufferHeight),
                 1,
                 1,
                 gl.RGBA,
@@ -1697,7 +1698,10 @@ try {
     assert.ok(dense.samples.every((p) => p[3] === 255));
     const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
     const surround = luminance(dense.samples[3]);
-    assert.ok(dense.samples.slice(0, 3).filter((p) => luminance(p) > surround + 25).length >= 2);
+    assert.ok(
+        dense.samples.slice(0, 3).filter((p) => luminance(p) > surround + 25).length >= 2,
+        JSON.stringify(dense.samples),
+    );
     console.log('PBR dense scene:', JSON.stringify(dense));
     const targetChoices = await page.evaluate(() => {
         const g = window.__game;
