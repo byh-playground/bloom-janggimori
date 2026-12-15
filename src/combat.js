@@ -41,7 +41,7 @@ import {
 } from './game.js';
 import { abilityFor } from './progression.js';
 import { advanceImpacts, applyImpulse, land, strikeImpulse } from './impact.js';
-import { raidPlan } from './raid.js';
+import { raidPlan, raidAttack } from './raid.js';
 // Battle decisions use board geometry only; purchases / unit IDs do not grant priority.
 const EPS = 1e-4;
 const ready = (u, now = S.timeMs) => u.readyAtMs <= now + EPS;
@@ -68,7 +68,7 @@ function startAction(u, act) {
     act.openingReset = u.openingPending;
     u.openingPending = false;
     u.act = act;
-    const dx = act.toX - act.fromX;
+    const dx = act.pattern === 'sweep' ? act.dx : act.toX - act.fromX;
     if (dx && act.kind !== 'return') u.artFace = Math.sign(dx);
     emitAction(u, act);
     return true;
@@ -332,8 +332,7 @@ function returnMs(outboundMs) {
     return clamp(outboundMs * 0.8, 140, 290);
 }
 // Commit the destination and both deadlines before consuming the shared action.
-function attackTiming(u, x, y, now) {
-    const def = TYPES[u.t];
+function attackTiming(u, x, y, now, def = TYPES[u.t]) {
     const endMs = boundaryMs(now + def.windupMs);
     const flightMs = def.strikeMs ?? travelMs(u, x, y);
     return { endMs, impactMs: endMs + flightMs };
@@ -791,6 +790,9 @@ function resolveBossStrike(boss) {
         sourceStar: boss.star,
         fromX: a.fromX,
         fromY: a.fromY,
+        pattern: a.pattern,
+        dx: a.dx,
+        dy: a.dy,
         cells: a.cells,
     });
     const b = occFor(boss);
@@ -810,7 +812,11 @@ function resolveBossStrike(boss) {
     }
     // Damage is resolved once on the original board, before the physical step.
     for (const target of struck)
-        applyImpulse(target, strikeImpulse(TYPES[boss.t].impact, a, target), S.timeMs);
+        applyImpulse(
+            target,
+            strikeImpulse(raidAttack(TYPES[boss.t], a.pattern).impact, a, target),
+            S.timeMs,
+        );
     boss.act = null;
 }
 function advanceBoss(boss) {
@@ -844,9 +850,10 @@ function advanceBoss(boss) {
         }
         return;
     }
-    const timing = attackTiming(boss, plan.x, plan.y, now);
+    const timing = attackTiming(boss, plan.x, plan.y, now, raidAttack(TYPES[boss.t], plan.pattern));
     if (!fitsRound(timing)) return;
     startWindup(boss, plan.x, plan.y, timing, {
+        pattern: plan.pattern,
         cells: plan.cells,
         dx: plan.dx ?? 0,
         dy: plan.dy ?? 0,

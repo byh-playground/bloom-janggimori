@@ -54,7 +54,7 @@ const smooth = (v) => {
 const pulse = (v) => Math.sin(Math.PI * clamp01(v));
 export function bossVisualMotion(u, action, phase) {
     if (action.kind !== 'attack') return null;
-    const pattern = BOSS_TYPES[u.t].pattern;
+    const pattern = action.pattern;
     const travel = pattern === 'charge' ? phase ** 1.35 : smooth(phase);
     const lift =
         pattern === 'pounce'
@@ -69,13 +69,16 @@ export function bossVisualMotion(u, action, phase) {
     };
 }
 const PROFILES = {
+    sweep: { windup: 0.13, stretch: 0.09, tilt: 0.25, recovery: 0.12, legSwing: 0.1 },
     slam: { windup: 0.18, stretch: 0.08, tilt: 0.07, recovery: 0.24, legSwing: 0.16 },
     charge: { windup: 0.22, stretch: 0.23, tilt: 0.2, recovery: 0.16, legSwing: 0.29 },
     pounce: { windup: 0.27, stretch: 0.15, tilt: 0.17, recovery: 0.29, legSwing: 0.32 },
 };
 export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death, recovery = 0) {
     const rig = rigs[u.t];
-    const pattern = BOSS_TYPES[u.t].pattern;
+    const action = u.act;
+    const pattern = action?.pattern ?? BOSS_TYPES[u.t].pattern;
+    const sweep = pattern === 'sweep';
     const profile = PROFILES[pattern];
     const move = pose.kind === 'move';
     const strike = pose.kind === 'attack';
@@ -84,14 +87,17 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const swing = pulse(phase);
     const charge = windup ? phase : strike ? 1 - smooth(phase / 0.35) : 0;
     const landing = strike ? smooth((phase - 0.78) / 0.22) : recovery;
-    const action = u.act;
     const from = action ? viewProj(action.fromX, action.fromY) : p;
-    const to = action ? viewProj(action.toX, action.toY) : p;
+    const to = sweep
+        ? viewProj(action.fromX + action.dx, action.fromY + action.dy)
+        : action
+          ? viewProj(action.toX, action.toY)
+          : p;
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const distance = Math.hypot(dx, dy);
     const lateral = distance ? Math.abs(dx) / distance : 1;
-    const boardDx = action ? action.toX - action.fromX : 0;
+    const boardDx = sweep ? action.dx : action ? action.toX - action.fromX : 0;
     const face = boardDx ? Math.sign(dx) : pose.face;
     // Foreshorten a vertical charge; a 2D side-view sprite cannot be turned into a rear view.
     const foreshorten = pattern === 'charge' && (windup || strike) ? 0.84 + 0.16 * lateral : 1;
@@ -106,8 +112,10 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const b = scale * Math.sin(lean) * stretch * (1 + 0.25 * death);
     const c = -scale * face * Math.sin(lean) * squash * (1 - 0.78 * death);
     const d = scale * Math.cos(lean) * squash * (1 - 0.78 * death);
-    const tx = p.x;
-    const ty = p.y - pos.z + pose.bob + 4 * depth * charge;
+    // Plant the feet near the origin while the upper body winds back and cuts across.
+    const reach = sweep ? (depth * (12 * swing * Number(strike) - 5 * charge)) / distance : 0;
+    const tx = p.x + dx * reach;
+    const ty = p.y - pos.z + pose.bob + 4 * depth * charge + dy * reach;
     for (const part of rig.parts) {
         const [x, y] = part.offset;
         const [sx, sy] = part.scale;
@@ -132,7 +140,7 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
         } else if (tag === 'mountHead') {
             // Only the tiger's head is a self-contained sprite. Boar muzzle/tusks
             // and turtle shell curls have separate authored attachments; keep their rigid fit.
-            if (pattern === 'pounce') rot = -0.13 * charge + 0.16 * swing * Number(strike);
+            if (pattern === 'pounce' || sweep) rot = -0.13 * charge + 0.16 * swing * Number(strike);
         }
         const pc = Math.cos(rot);
         const ps = Math.sin(rot);

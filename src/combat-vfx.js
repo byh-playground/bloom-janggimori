@@ -2,6 +2,7 @@ import { actionPhase } from './action-display.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import { viewProj as proj, unitViewScale } from './board-art.js';
 import { BOSS_TYPES } from './raid.js';
+import { W, H } from './game.js';
 
 // Pure presentation sampling. Attack/HP/cooldown/positions remain the model's responsibility.
 const STYLES = {
@@ -48,9 +49,42 @@ function poseAngle(a) {
         to = proj(a.toX, a.toY);
     return Math.atan2(to.y - from.y, to.x - from.x);
 }
+// Project the semicircle from board space so the opposing view and diagonals
+// use the same facing as the committed cells. The atlas sparks form one trail.
+function sweepArc(world, a, color, radius, width, opacity, head = null) {
+    const angle = Math.atan2(a.dy, a.dx) - Math.PI / 2;
+    const segments = 20;
+    let prev = proj(a.fromX + radius * Math.cos(angle), a.fromY + radius * Math.sin(angle));
+    for (let i = 1; i <= segments; i++) {
+        const t = i / segments;
+        const theta = angle + t * Math.PI;
+        const x = a.fromX + radius * Math.cos(theta),
+            y = a.fromY + radius * Math.sin(theta);
+        const point = proj(x, y);
+        const strength = head === null ? 1 : sat(1 - (head - t) * 2.5) * Number(t <= head);
+        if (strength > 0 && x >= -0.4 && x <= W - 0.6 && y >= -0.4 && y <= H - 0.6) {
+            const dx = point.x - prev.x,
+                dy = point.y - prev.y;
+            const glow = opacity * strength;
+            fx(
+                world,
+                'spark',
+                color,
+                (point.x + prev.x) / 2,
+                (point.y + prev.y) / 2,
+                Math.hypot(dx, dy) * 2.2,
+                width * strength,
+                Math.atan2(dy, dx),
+                glow,
+                glow * 1.5,
+            );
+        }
+        prev = point;
+    }
+}
 export function drawRaidWarning(world, boss, timeMs) {
     const a = boss.act;
-    const pattern = BOSS_TYPES[boss.t].pattern;
+    const pattern = a.pattern;
     const st = STYLES[boss.t];
     const phase = actionPhase(a, timeMs);
     const urgent = a.kind === 'attack' ? 1 : phase;
@@ -73,7 +107,9 @@ export function drawRaidWarning(world, boss, timeMs) {
     }
     const origin = proj(a.fromX, a.fromY);
     const landing = proj(a.toX, a.toY);
-    if (pattern === 'charge') {
+    if (pattern === 'sweep') {
+        sweepArc(world, a, st.color, 1.22, 7, 0.3 + urgent * 0.35);
+    } else if (pattern === 'charge') {
         const angle = Math.atan2(landing.y - origin.y, landing.x - origin.x);
         const length = Math.hypot(landing.x - origin.x, landing.y - origin.y);
         if (length > 0) {
@@ -110,10 +146,18 @@ export function drawRaidWarning(world, boss, timeMs) {
 }
 function drawRaidMotion(world, u, pos, timeMs) {
     const a = u.act;
-    const pattern = BOSS_TYPES[u.t].pattern;
+    const pattern = a.pattern;
     const st = STYLES[u.t];
     const t = actionPhase(a, timeMs);
     const pulse = Math.sin(t * Math.PI);
+    if (pattern === 'sweep') {
+        if (a.kind === 'attack') {
+            const head = 0.15 + 0.85 * t;
+            sweepArc(world, a, st.color, 1.1, 27, 0.95, head);
+            sweepArc(world, a, st.color, 0.92, 14, 0.72, head);
+        }
+        return;
+    }
     const p = proj(pos.x, pos.y);
     const angle = poseAngle(a);
     if (a.kind === 'windup') {
@@ -310,7 +354,7 @@ export function collectImpactLights(world, events, timeMs) {
     }
 }
 function drawRaidImpact(world, e, age, layer) {
-    const pattern = BOSS_TYPES[e.sourceType].pattern;
+    const pattern = e.pattern;
     const st = STYLES[e.sourceType];
     const p = proj(e.x, e.y);
     const from = proj(e.fromX, e.fromY);
@@ -326,6 +370,7 @@ function drawRaidImpact(world, e, age, layer) {
             fx(world, 'flare', st.color, q.x, q.y, 48, 32, 0, 0.45 * flash, 1.3 * flash);
             shape(world, 'raid-crack', q.x, q.y, 53, 34, (x + y) * 0.7, fade * 0.38);
         }
+        if (pattern === 'sweep') return;
         const radius = pattern === 'slam' ? 155 : pattern === 'pounce' ? 115 : 94;
         fx(
             world,
@@ -366,6 +411,11 @@ function drawRaidImpact(world, e, age, layer) {
             );
         }
     } else {
+        if (pattern === 'sweep') {
+            const fall = 1 - sat(age / 260);
+            if (fall > 0) sweepArc(world, e, st.color, 1.1 + 0.2 * wave, 22 * fall, fall);
+            return;
+        }
         if (pattern === 'pounce') {
             for (let i = -1; i <= 1; i++)
                 fx(

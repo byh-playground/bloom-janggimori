@@ -29,7 +29,12 @@ export function actionDisplay(u, timeMs = S.timeMs) {
         const durationMs = endMs - a.windupStartMs;
         const remainingMs = Math.max(0, endMs - timeMs);
         return {
-            label: a.kind === 'windup' ? '공격 준비' : '공격 발동',
+            label:
+                a.pattern === 'sweep'
+                    ? '반원 휩쓸기'
+                    : a.kind === 'windup'
+                      ? '공격 준비'
+                      : '공격 발동',
             cast: true,
             progress: clamp(1 - remainingMs / durationMs, 0, 1),
             remainingMs,

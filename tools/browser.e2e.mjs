@@ -1156,6 +1156,65 @@ try {
         [11, 125, 450],
         [7, 110, 435],
     ]);
+    const sweeps = await page.evaluate(async () => {
+        const g = window.__game;
+        const { bossFor, raidDanger } = await import('/src/game.js');
+        const { visual, drawBoard } = await import('/src/render.js');
+        const { actionDisplay } = await import('/src/action-display.js');
+        return [2, 3].map((round) => {
+            g.reset(11, false, round);
+            const s = g.state;
+            s.augmentOffers = [[], []];
+            s.augments = [[], []];
+            const boss = bossFor(0);
+            const row = [
+                [3, 3],
+                [3, 4],
+                [4, 4],
+                [5, 4],
+                [5, 3],
+                [4, 2],
+            ].map(([x, y]) => g.unit('e', 0, 1, x, y, 'fire'));
+            s.units = [g.king(0), g.king(1), boss, bossFor(1), ...row];
+            g.startBattle();
+            for (const u of s.units) if (u !== boss) u.readyAtMs = 40000;
+            while (!boss.act && s.timeMs < 2000) g.step();
+            const a = boss.act;
+            if (
+                a?.pattern !== 'sweep' ||
+                a.kind !== 'windup' ||
+                a.endMs - a.startMs !== 500 ||
+                actionDisplay(boss).remainingMs !== 700
+            )
+                throw Error('Expected a 500ms sweep windup');
+            const danger = JSON.stringify(raidDanger(row[0]));
+            drawBoard();
+            while (s.timeMs < a.endMs) g.step();
+            drawBoard();
+            const pose = visual(boss, s.timeMs + 100);
+            if (pose.x !== 4 || pose.y !== 3 || pose.z !== 0 || boss.act.kind !== 'attack')
+                throw Error('Unexpected sweep movement');
+            while (s.timeMs < a.impactMs) g.step();
+            drawBoard();
+            const impact = s.fx.find((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
+            if (
+                impact?.pattern !== 'sweep' ||
+                JSON.stringify(impact.cells) !== danger ||
+                impact.cells.length !== 5
+            )
+                throw Error('Sweep changed its telegraph');
+            return [
+                boss.x,
+                boss.y,
+                row.map((u) => u.hp),
+                row.filter((u) => u.act?.kind === 'airborne').length,
+            ];
+        });
+    });
+    assert.deepEqual(sweeps, [
+        [4, 3, [200, 200, 200, 200, 200, 250], 5],
+        [4, 3, [185, 185, 185, 185, 185, 250], 5],
+    ]);
     const reservedCells = await page.evaluate(async () => {
         const g = window.__game;
         const model = await import('/src/game.js');

@@ -6,6 +6,15 @@ export function raidRewardGold(maxHp, hp) {
 }
 const ACTION_COOLDOWN_MS = 1500;
 const WINDUP_MS = 1000;
+const SWEEP = Object.freeze({
+    pattern: 'sweep',
+    windupMs: 500,
+    strikeMs: 200,
+    impact: { direction: 'radial', push: 5, lift: 7.5 },
+});
+export function raidAttack(type, pattern) {
+    return type.melee && type.melee.pattern === pattern ? type.melee : type;
+}
 export const BOSS_TYPES = Object.freeze({
     bt: {
         name: '수호 거북',
@@ -33,9 +42,11 @@ export const BOSS_TYPES = Object.freeze({
         range: 5,
         widenFrom: 3,
         pattern: 'charge',
+        melee: SWEEP,
         impact: { direction: 'forward', push: 5, lift: 5 },
         role: '직선 돌진',
-        movement: '직선으로 최대 5칸 돌진한다. 세 번째 칸부터 양옆도 공격한다.',
+        movement:
+            '적이 붙으면 제자리에서 반원 5칸을 휩쓴다. 아니면 최대 5칸 돌진하며 세 번째 칸부터 양옆도 공격한다.',
     },
     bg: {
         name: '산군 호랑이',
@@ -47,10 +58,11 @@ export const BOSS_TYPES = Object.freeze({
         windupMs: WINDUP_MS,
         strikeMs: 500,
         pattern: 'pounce',
+        melee: SWEEP,
         impact: { direction: 'radial', push: 3.5, lift: 7 },
         role: '도약 습격',
         movement:
-            '먼 기물 옆으로 도약한다. 착지점과 상하좌우, 도약 방향의 대각선 두 칸을 공격한다.',
+            '적이 붙으면 제자리에서 반원 5칸을 휩쓴다. 아니면 먼 기물 옆으로 도약해 착지점과 상하좌우, 전방 대각선 두 칸을 공격한다.',
     },
 });
 const ORDER = Object.keys(BOSS_TYPES);
@@ -60,6 +72,49 @@ const DIRS = [
     [0, 1],
     [0, -1],
 ];
+// Clockwise in the attacking arena. Five consecutive neighbours span 180°.
+const RING = [
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+    [1, 0],
+    [1, 1],
+];
+function meleeSweep(boss, inside, at) {
+    const sign = boss.raidFor === 0 ? 1 : -1;
+    const ring = RING.map(([dx, dy]) => {
+        const x = boss.x + sign * dx,
+            y = boss.y + sign * dy;
+        return { x, y, occupied: at(x, y)?.s === boss.raidFor };
+    });
+    if (!ring.some((p) => p.occupied)) return null;
+    let best = null,
+        most = 0;
+    for (let i = 0; i < ring.length; i++) {
+        const center = ring[i];
+        const cells = [];
+        let hits = 0;
+        for (let j = -2; j <= 2; j++) {
+            const p = ring[(i + j + ring.length) % ring.length];
+            if (!inside(p.x, p.y)) continue;
+            cells.push([p.x, p.y]);
+            if (p.occupied) hits++;
+        }
+        if (hits > most || (hits === most && center.occupied && !best?.centered)) {
+            most = hits;
+            best = {
+                cells,
+                dx: center.x - boss.x,
+                dy: center.y - boss.y,
+                centered: center.occupied,
+            };
+        }
+    }
+    return best;
+}
 export const isRaidRound = (round) => round <= 3 || round % 3 === 0;
 export function raidSpec(round) {
     if (!isRaidRound(round)) return null;
@@ -98,7 +153,17 @@ export function raidPlan(boss, players, board, width, height) {
         if (inside(x - dy, y + dx)) cells.push([x - dy, y + dx]);
         if (inside(x + dy, y - dx)) cells.push([x + dy, y - dx]);
     };
-    const strike = (cells, x, y) => ({ kind: 'strike', cells, x, y });
+    const strike = (cells, x, y) => ({ kind: 'strike', pattern: type.pattern, cells, x, y });
+    if (type.melee) {
+        const sweep = meleeSweep(boss, inside, at);
+        if (sweep)
+            return {
+                ...strike(sweep.cells, boss.x, boss.y),
+                pattern: type.melee.pattern,
+                dx: sweep.dx,
+                dy: sweep.dy,
+            };
+    }
     const bestStrike = (plans) =>
         plans
             .map((plan) => ({
