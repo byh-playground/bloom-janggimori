@@ -5,6 +5,7 @@ import {
     H,
     roundDurationMs,
     actionCooldownMs,
+    nextChargeMs,
     chargeAction,
     attackDamage,
     healPercent,
@@ -317,7 +318,7 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, exposed) {
             const releasedMs = boundaryMs(impactMs + returnMs(flightMs));
             const nextMs = u.openingPending
                 ? releasedMs
-                : Math.max(releasedMs, boundaryMs(now + actionCooldownMs(u)));
+                : Math.max(releasedMs, boundaryMs(now + nextChargeMs(u)));
             if (!exposed || lethal || !moves.length || nextMs < strikeMs)
                 return {
                     kind: 'attack',

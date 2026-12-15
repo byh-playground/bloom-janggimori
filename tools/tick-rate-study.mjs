@@ -132,12 +132,19 @@ try {
             const s = g.S;
             const u = g.unit(t, 0, 1, 4, 8);
             // Read first *eligibility*, not a forced attack for pieces with no target.
+            u.deployedRound = s.round;
             s.units = [u];
             g.startBattle();
             assert.equal(c.cdState(u).progress, 0);
+            const rolledMs = u.chargeDurationMs;
             while (!c.cdState(u).ready && !u.act && s.phase === 'battle' && s.timeMs < 3000)
                 c.step();
-            first[t] = { expected: g.actionCooldownMs(u), observed: u.act?.startMs ?? s.timeMs };
+            first[t] = {
+                base: g.actionCooldownMs(u),
+                rolledMs,
+                expected: g.TIME.tickToMs(g.TIME.ceilTicks(rolledMs)),
+                observed: u.act?.startMs ?? s.timeMs,
+            };
         }
         g.reset(11, { round: 4 });
         g.S.augmentOffers = [[], []];
