@@ -1,0 +1,46 @@
+name: Temporary raid preview and gold review
+on:
+  push:
+    branches: [review/raid-reward-format]
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx prettier --write README.md docs/PRD.md docs/balance-interview.md index.html package-lock.json package.json src/arena-layout.css src/combat-vfx.js src/combat.js src/game.js src/gold-feedback.js src/online-config.js src/raid.js src/render.js src/showcase.js src/tutorial.js src/ui.js src/vfx-art.js tools/arena-layout.e2e.mjs tools/browser.e2e.mjs tools/online.e2e.mjs tools/tick-rate-study.mjs
+      - name: Emit exact formatter patch
+        run: |
+          node --input-type=module <<'JS'
+          import {execFileSync} from 'node:child_process';
+          const patch=execFileSync('git',['diff','--no-ext-diff','--unified=3'],{encoding:'utf8'});
+          for(let i=0;i<patch.length;i+=2500) console.log('FORMAT_PATCH '+JSON.stringify([i,patch.slice(i,i+2500)]));
+          console.log('FORMAT_PATCH_LENGTH '+patch.length);
+          JS
+      - run: npx eslint index.html src/combat-vfx.js src/combat.js src/game.js src/gold-feedback.js src/online-config.js src/raid.js src/render.js src/showcase.js src/tutorial.js src/ui.js src/vfx-art.js tools/arena-layout.e2e.mjs tools/browser.e2e.mjs tools/online.e2e.mjs tools/tick-rate-study.mjs
+      - run: npm run study:tps
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: node tools/raid-gold-review.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janggimori-gold-review
+          path: gold-review/
+          retention-days: 7
+          if-no-files-found: error
