@@ -37,37 +37,54 @@ export const AUGMENTS = Object.freeze({
     supply: { name: '병력 지원', effects: { freeRecruit: 1 } },
     rescue: { name: '긴급 구조', effects: { rescue: 1 } },
     opening: { name: '전투 개시', effects: { openingReset: 1 } },
+
+    assault: {
+        unit: 'p',
+        name: '돌격',
+        condition: '이동 직후 적을 공격할 수 있을 때',
+        tiers: { 2: { moveAttackResetPct: 50 }, 3: { moveAttackResetPct: 100 } },
+        describe: (a) => a.moveAttackResetPct + '% 확률로 즉시 충전',
+    },
+    guardian: {
+        unit: 'g',
+        name: '수호의 빛',
+        condition: '아군을 보호하며 반격할 때',
+        tiers: { 2: { guardHealPct: 10 }, 3: { guardHealPct: 20 } },
+        describe: (a) => '보호 대상 최대 HP의 ' + a.guardHealPct + '% 회복',
+    },
+    ambush: {
+        unit: 'h',
+        name: '연속 기습',
+        condition: '공격이 적중한 뒤',
+        tiers: { 2: { hitResetPct: 30 }, 3: { hitResetPct: 65 } },
+        describe: (a) => a.hitResetPct + '% 확률로 즉시 충전',
+    },
+    shockwave: {
+        unit: 'e',
+        name: '충격파',
+        condition: '타격 지점 상하좌우의 적에게',
+        tiers: { 2: { splashPct: 50 }, 3: { splashPct: 100 } },
+        describe: (a) => '공격력의 ' + a.splashPct + '% 피해',
+    },
+    piercing: {
+        unit: 'c',
+        name: '관통 포격',
+        condition: '포격이 명중하면',
+        tiers: { 2: { pierceCount: 1, piercePct: 50 }, 3: { pierceCount: 2, piercePct: 50 } },
+        describe: (a) => '뒤쪽 적 ' + a.pierceCount + '기에 공격력의 ' + a.piercePct + '% 피해',
+    },
+    breakthrough: {
+        unit: 'r',
+        name: '연속 돌파',
+        condition: '처치 즉시 충전 · 연속 공격 시',
+        tiers: {
+            2: { killReset: true, followCritPct: 50, critMultiplier: 2 },
+            3: { killReset: true, followCritPct: 100, critMultiplier: 2 },
+        },
+        describe: (a) => '치명타 확률 ' + a.followCritPct + '% (' + a.critMultiplier + '배 피해)',
+    },
 });
 export const STAR_MULTIPLIERS = Object.freeze({ hp: 2.5, atk: 2 });
-const STAR_ABILITIES = Object.freeze({
-    p: [{ moveAttackResetPct: 50 }, { moveAttackResetPct: 100 }],
-    g: [{ guardHealPct: 10 }, { guardHealPct: 20 }],
-    h: [{ hitResetPct: 30 }, { hitResetPct: 65 }],
-    e: [{ splashPct: 50 }, { splashPct: 100 }],
-    c: [
-        { pierceCount: 1, piercePct: 50 },
-        { pierceCount: 2, piercePct: 50 },
-    ],
-    r: [
-        { killReset: true, followCritPct: 50, critMultiplier: 2 },
-        { killReset: true, followCritPct: 100, critMultiplier: 2 },
-    ],
-});
-const NO_ABILITY = Object.freeze({});
-export function abilityFor(u) {
-    return STAR_ABILITIES[u.t]?.[u.star - 2] ?? NO_ABILITY;
-}
-export function describeAbility(u) {
-    const a = abilityFor(u);
-    if (a.moveAttackResetPct)
-        return `돌격 · 이동 후 공격 가능 시 ${a.moveAttackResetPct}% 즉시 충전`;
-    if (a.guardHealPct) return `수호의 빛 · 반격 시 보호 대상 최대 HP ${a.guardHealPct}% 회복`;
-    if (a.hitResetPct) return `연속 기습 · 적중 후 ${a.hitResetPct}% 즉시 충전`;
-    if (a.splashPct) return `충격파 · 인접 4칸 공격력 ${a.splashPct}% 피해`;
-    if (a.pierceCount) return `관통 포격 · 후방 ${a.pierceCount}기 공격력 ${a.piercePct}% 피해`;
-    if (a.killReset) return `연속 돌파 · 처치 후 즉시 충전, 후속 치명타 ${a.followCritPct}% (2배)`;
-    return '';
-}
 export const AUGMENT_IDS = Object.freeze(Object.keys(AUGMENTS));
 
 export function elementFor(seed, side, rollIndex) {
@@ -111,7 +128,7 @@ export function synergyValue(element, count) {
     return ELEMENTS[element]?.values[synergyLevel(count) - 1] ?? 0;
 }
 export function augmentBonus(owned, effect) {
-    return owned.reduce((sum, id) => sum + (AUGMENTS[id]?.effects[effect] ?? 0), 0);
+    return owned.reduce((sum, id) => sum + (AUGMENTS[id]?.effects?.[effect] ?? 0), 0);
 }
 export function unitBonus(owned, counts, element, effect) {
     const synergy = ELEMENTS[element];
@@ -136,7 +153,9 @@ export function describeEffect(effect, value) {
     throw new Error('Unknown progression effect: ' + effect);
 }
 export function describeAugment(id) {
-    return Object.entries(AUGMENTS[id].effects)
+    const a = AUGMENTS[id];
+    if (a.unit) return a.condition;
+    return Object.entries(a.effects)
         .map(([effect, value]) => describeEffect(effect, value))
         .join(' · ');
 }

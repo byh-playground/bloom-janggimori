@@ -1975,8 +1975,9 @@ body.showcase-mode .wrap {
     gap: 6px;
 }
 .augment-choice {
+    position: relative;
     display: grid;
-    gap: 5px;
+    gap: 3px;
     text-align: left;
     padding: 10px 12px;
     min-height: 64px;
@@ -1986,7 +1987,29 @@ body.showcase-mode .wrap {
     color: var(--gold);
     font-size: 15px;
 }
-.augment-choice span {
+.augment-choice :is(.art-token, .token) {
+    position: absolute;
+    right: 10px;
+    top: 5px;
+}
+.augment-choice:has(.art-token, .token) > strong,
+.augment-choice:has(.art-token, .token) > strong + span {
+    padding-right: 40px;
+}
+#ownedAugments > div {
+    display: grid;
+    gap: 2px;
+    line-height: 1.45;
+}
+.augment-tier b {
+    display: inline-block;
+    margin-right: 7px;
+    padding: 0 5px;
+    background: #13221f;
+    color: var(--gold);
+    border-radius: 4px;
+}
+.augment-choice > span:not(.art-token, .token) {
     color: #dcebdd;
     font-size: 12px;
 }

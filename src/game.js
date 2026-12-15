@@ -216,6 +216,17 @@ function newRoundUses() {
         elite: false,
     };
 }
+const NO_ABILITY = Object.freeze({});
+export function unitAugment(u) {
+    if (u.raidFor != null) return;
+    for (const id of S.augments[u.s]) {
+        const augment = AUGMENTS[id];
+        if (augment.unit === u.t) return augment;
+    }
+}
+export function abilityFor(u) {
+    return unitAugment(u)?.tiers[u.star] ?? NO_ABILITY;
+}
 export function hasAugment(side, effect) {
     return augmentBonus(S.augments[side], effect);
 }
@@ -708,7 +719,11 @@ function mergeGroup(g, anchor) {
     event(`${anchor.s ? '한' : '초'} ${TYPES[anchor.t].name} ${anchor.star}성 합성!`);
     if (anchor.s === localSide) {
         selection = anchor.id;
-        say(`${TYPES[anchor.t].name} ${anchor.star}성 · 체력 완전 회복`);
+        const bonus = unitAugment(anchor);
+        const result = bonus
+            ? bonus.name + (anchor.star === 2 ? ' 활성화' : ' 강화')
+            : '체력 완전 회복';
+        say(TYPES[anchor.t].name + ' ' + anchor.star + '성 · ' + result);
     }
     dirty = true;
 }
