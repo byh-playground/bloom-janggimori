@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'node:net';
 import { verifyOnlineDuel } from './online.e2e.mjs';
 import { verifyArenaLayouts } from './arena-layout.e2e.mjs';
+import { verifyRoundReport } from './round-report.e2e.mjs';
 import { verifyAudio } from './audio.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 const port = await new Promise((resolve, reject) => {
@@ -131,6 +132,7 @@ try {
     await page.waitForFunction(() => window.__game.renderStats().frame > 0);
     await page.locator('#help').waitFor({ state: 'visible' });
     assert.equal(await page.locator('.movement-card').count(), 6);
+    assert.match(await page.locator('#guideSynergy').textContent(), /2·3·4기/);
     const guide = await page.evaluate(() =>
         Object.fromEntries(
             [...document.querySelectorAll('.movement-card')].map((card) => [
@@ -261,11 +263,12 @@ try {
     assert.equal(await page.evaluate(() => JSON.stringify(window.__game.state)), beforeGuide);
     await verifyArenaLayouts(page);
     const board = await page.locator('#board').boundingBox();
-    // Center of a free point in the player's first rank: projected (380, 364).
-    await page.mouse.click(
-        board.x + (board.width * 380) / 760,
-        board.y + (board.height * 357) / 650,
-    );
+    const [pointX, pointY] = await page.evaluate(async () => {
+        const { proj, CW, CH } = await import('/src/board-art.js');
+        const p = proj(4, 5);
+        return [p.x / CW, (p.y - 7) / CH];
+    });
+    await page.mouse.click(board.x + board.width * pointX, board.y + board.height * pointY);
     assert.equal(
         await page.evaluate(
             () =>
@@ -510,6 +513,7 @@ try {
     assert.equal(charges.aiGeneralSurvived, true);
     assert.ok(charges.aiReinforcements > 0 && charges.aiChargeZero);
 
+    await verifyRoundReport(page);
     const progression = await page.evaluate(async () => {
         const g = window.__game;
         const model = await import('/src/game.js');
@@ -1658,6 +1662,7 @@ try {
         const stats = g.renderStats();
         const gl = document.getElementById('board').getContext('webgl2');
         // Sample empty wood cells and the stage surround, not the moving character at center.
+        const { BOARD_HEIGHT } = await import('/src/board-art.js');
         const samples = [];
         for (const [x, y] of [
             [340, 385],
@@ -1666,7 +1671,15 @@ try {
             [20, 325],
         ]) {
             const pixel = new Uint8Array(4);
-            gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            gl.readPixels(
+                x,
+                Math.round((y / BOARD_HEIGHT) * gl.drawingBufferHeight),
+                1,
+                1,
+                gl.RGBA,
+                gl.UNSIGNED_BYTE,
+                pixel,
+            );
             samples.push(Array.from(pixel));
         }
         return { ...stats, samples, glError: gl.getError() };

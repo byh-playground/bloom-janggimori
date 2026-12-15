@@ -1,3 +1,10 @@
+import {
+    beginReport,
+    registerParticipant,
+    recordHealing,
+    endReport,
+    validReports,
+} from './round-report.js';
 import { statelessRandom, tickTime } from '../vendor/deterministic.js';
 import {
     ELEMENTS,
@@ -33,6 +40,7 @@ export const W = 9,
     STEP_MS = TIME.stepMs,
     ROUND_MS = 10000,
     BENCH = 9,
+    MERGE_COUNT = 3,
     MAX_STAR = 3;
 export const roundDurationMs = (round) => (isRaidRound(round) ? RAID_ROUND_MS : ROUND_MS);
 const palaceMovement = '궁성의 선을 따라 한 칸. 궁성 밖으로 이동 불가.';
@@ -179,14 +187,15 @@ export function attackDamage(u, target, counter = false, multiplier = 1) {
         Math.round((unitStat(u, 'atk') * multiplier * (100 + attack) * (100 - guard)) / 10000),
     );
 }
-export function healHp(u, amount) {
+export function healHp(u, amount, source = u) {
     if (!amount || !alive(u)) return 0;
     const before = u.hp;
     u.hp = Math.min(unitStat(u, 'hp'), before + amount);
+    recordHealing(S, source, u, u.hp - before);
     return u.hp - before;
 }
-export function healPercent(u, percent) {
-    return healHp(u, Math.round((unitStat(u, 'hp') * percent) / 100));
+export function healPercent(u, percent, source = u) {
+    return healHp(u, Math.round((unitStat(u, 'hp') * percent) / 100), source);
 }
 export function regenerate(u) {
     const percent = bonus(u, 'regenPctPerSec');
@@ -571,6 +580,7 @@ export function summonPawns(v) {
             endMs: S.timeMs + SUMMON_FLIGHT_MS,
         };
         S.units.push(pawn);
+        registerParticipant(S, pawn);
         board[key(x, y)] = pawn;
         spawned.push(pawn);
         if (spawned.length === count) break;
@@ -720,7 +730,7 @@ function creditGold(side, amount, source, point = null) {
 }
 function price(u) {
     const c = TYPES[u.t].cost;
-    const value = u.star === 1 ? c : c * Math.pow(3, u.star - 1) - (c === 1 ? 0 : 1);
+    const value = u.star === 1 ? c : c * Math.pow(MERGE_COUNT, u.star - 1) - (c === 1 ? 0 : 1);
     return Math.max(0, value - u.freeCopies);
 }
 function say(t) {
@@ -771,7 +781,7 @@ function groups(s) {
             let k = u.t + u.star;
             (m[k] ??= []).push(u);
         }
-    return Object.values(m).filter((g) => g.length >= 3);
+    return Object.values(m).filter((g) => g.length >= MERGE_COUNT);
 }
 function mergeGroup(g, anchor) {
     const other = g
@@ -782,8 +792,8 @@ function mergeGroup(g, anchor) {
                 a.hp / stat(a.t, a.star, 'hp') - b.hp / stat(b.t, b.star, 'hp') ||
                 a.id - b.id,
         )
-        .slice(0, 2);
-    if (other.length !== 2) return;
+        .slice(0, MERGE_COUNT - 1);
+    if (other.length !== MERGE_COUNT - 1) return;
     for (const u of other) {
         u.dead = true;
         u.act = null;
@@ -838,7 +848,7 @@ function chooseMerge(id, s = localSide) {
     if (S.phase !== 'shop' || S.ready[s] || !pending?.eligible.includes(id)) return false;
     const g = pending.ids.map(get).filter(Boolean),
         u = get(id);
-    if (!u || u.s !== s || g.length < 3) return false;
+    if (!u || u.s !== s || g.length < MERGE_COUNT) return false;
     mergeGroup(g, u);
     setPending(s, null);
     resolveMerges(s);
@@ -851,7 +861,7 @@ function buy(s, i) {
     const { t, element } = offer;
     const bench = ownUnits(s).filter((u) => u.x === null);
     const matching = ownUnits(s).filter((u) => u.t === t && u.star === 1).length;
-    if (bench.length >= BENCH && matching < 2) return false;
+    if (bench.length >= BENCH && matching < MERGE_COUNT - 1) return false;
     const cost = buyCost(s, t);
     S.gold[s] -= cost;
     if (!cost) S.augmentUses[s].freeRecruit = true;
@@ -952,7 +962,7 @@ function aiShop() {
                 S.round > 2 &&
                 S.gold[1] <= 10 &&
                 ownUnits(1).length > 6 &&
-                count < 2 &&
+                count < MERGE_COUNT - 1 &&
                 rng() < 0.55
             )
                 continue;
@@ -982,6 +992,8 @@ function reset(useSeed = 1, { online = false, round = 1 } = {}) {
     S = {
         phase: 'shop',
         raid: null,
+        currentRound: null,
+        lastRound: null,
         online,
         ready: [false, false],
         pending: [null, null],
@@ -1065,6 +1077,7 @@ function startBattle() {
     // Existing survivors retain both the current deadline and the original charge duration.
     if (S.phase === 'shop') freezeRoundSynergies();
     S.phase = 'battle';
+    beginReport(S, allBoard());
     emitPresentation({ kind: 'phase', phase: S.phase });
     S.roundStartTick = S.tick;
     S.fx = [];
@@ -1083,6 +1096,8 @@ function startBattle() {
 }
 function endRound() {
     const wasRaid = !!S.raid;
+    const payouts = [income(0), income(1)];
+    endReport(S, payouts);
     if (wasRaid) endRaid();
     clearSummons();
     for (const u of allBoard()) {
@@ -1103,7 +1118,7 @@ function endRound() {
     S.rerollUsed = [false, false];
     S.augmentUses = [newRoundUses(), newRoundUses()];
     for (let s = 0; s < 2; s++) {
-        creditGold(s, income(s), 'income');
+        creditGold(s, payouts[s], 'income');
         if (!S.lock[s]) S.shops[s] = rollShop(s);
         S.lock[s] = false;
     }
@@ -1180,6 +1195,7 @@ export function awardRaidDamage(boss) {
     const added = Math.max(0, earned - arena.rewardGold);
     if (added) {
         arena.rewardGold += added;
+        S.currentRound.sides[side].raidGold = arena.rewardGold;
         creditGold(side, added, 'raid', boss);
     }
     return added;
@@ -1189,6 +1205,7 @@ export function finishRaid(side, won, reason = won ? '보스 처치' : '장군 �
     if (!arena || arena.done) return;
     arena.done = true;
     arena.won = won;
+    if (S.currentRound) S.currentRound.sides[side].won = won;
     S.fragments = S.fragments.filter((f) => f.side !== side);
     for (const u of arenaUnits(side)) u.act = null;
     event(`PvE · ${side === 0 ? '초' : '한'} ${reason} · 보상 ${arena.rewardGold}G`);
@@ -1227,6 +1244,7 @@ function clearSummons() {
     if (!get(selection)) selection = null;
 }
 function finish(w) {
+    endReport(S, [0, 0], w);
     clearSummons();
     S.winner = w;
     S.phase = 'end';
@@ -1643,6 +1661,7 @@ export function validMatchState(snapshot) {
         }
     }
     if (
+        !validReports(state, nextUid, TYPES, inside, MAX_STAR) ||
         !validJudgments(state, byId) ||
         !validFragments(state, byId, nextUid) ||
         !Array.isArray(state.ramChains) ||

@@ -1,3 +1,4 @@
+import { recordDamage, recordProc } from './round-report.js';
 import { JUDGMENT_DELAY_MS } from './progression.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import {
@@ -114,6 +115,8 @@ function releaseCompleted(units, now = S.timeMs) {
             const strike = { ...a, kind: 'attack', startMs: now, endMs: a.impactMs };
             transitionAction(u, a, strike);
             emitAction(u, strike);
+            if (strike.via) augmentProc(u, 'steppingStone');
+            if (strike.locomotive) augmentProc(u, 'locomotive');
             continue;
         }
         if (a.kind === 'airborne' || a.kind === 'shove') {
@@ -137,6 +140,8 @@ function releaseCompleted(units, now = S.timeMs) {
             resetCharge(u);
             fx('charge', u.x, u.y, '즉시 충전', u.s, raidSide(u));
         }
+        if (moveReset) augmentProc(u, 'assault');
+        if (killReset) augmentProc(u, 'breakthrough');
         u.followCrit = !!killReset;
     }
 }
@@ -635,8 +640,14 @@ function fx(kind, x, y, text, s, arena, critical = false) {
     // Consumers drain after this committed operation, once the FX metadata is complete.
     emitPresentation({ kind: 'effect', effect: S.fx.at(-1), critical });
 }
+function augmentProc(u, augmentId, x = u.x, y = u.y) {
+    recordProc(S, u, augmentId);
+    fx('augmentProc', x, y, '', u.s, raidSide(u));
+    Object.assign(S.fx.at(-1), { augmentId, sourceId: u.id, sourceType: u.t, sourceStar: u.star });
+}
 function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false, collisionFrom = null) {
     const dmg = attackDamage(u, v, kind === 'counter', multiplier);
+    const beforeHp = v.hp;
     const absorbed = Math.min(v.shield, dmg);
     v.shield -= absorbed;
     v.hp = Math.max(0, v.hp - (dmg - absorbed));
@@ -664,16 +675,18 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false, coll
         fx('raidGold', x, y, '+' + raidGold + 'G', u.s, raidSide(u));
         Object.assign(S.fx.at(-1), { amount: raidGold, sourceId: v.id });
     }
-    if (v.hp > 0) return { killed: false, vacated: false };
-    if (tryRescue(v)) {
+    const rescued = v.hp === 0 && tryRescue(v);
+    recordDamage(S, u, v, beforeHp, rescued);
+    if (rescued) {
         fx('rescue', x, y, '긴급 구조', v.s, raidSide(u));
         return { killed: false, vacated: true };
     }
+    if (v.hp > 0) return { killed: false, vacated: false };
     v.dead = true;
     v.act = null;
     if (!S.raid && !v.summoned) S.stats[u.s].kills++;
     if (!v.summoned && v.raidFor == null && (!S.raid || v.t !== 'k')) S.stats[v.s].lost++;
-    if (abilityFor(v).reinforcementCount) summonPawns(v);
+    if (abilityFor(v).reinforcementCount && summonPawns(v).length) augmentProc(v, 'reinforcements');
     event(
         `${u.s ? '한' : '초'} ${TYPES[u.t].name} → ${TYPES[v.t].name} ${kind === 'counter' ? '반격 처치' : '처치'}`,
     );
@@ -688,6 +701,7 @@ function damage(u, v, x, y, kind = 'hit', multiplier = 1, critical = false, coll
     if (collisionFrom && idle(u) && onBoard(u) && abilityFor(u).killReset) {
         resetCharge(u);
         u.followCrit = true;
+        augmentProc(u, 'breakthrough');
     }
     for (const ally of rewardElite(u))
         fx('charge', ally.x, ally.y, '지휘 충전', ally.s, raidSide(u));
@@ -719,6 +733,7 @@ function adjacent(x, y, diagonal) {
 // strike cannot be hit twice or become a new target for that strike.
 function areaStrike(source, kind, x, y, b, ability, cells, primary) {
     const quake = kind === 'quake';
+    augmentProc(source, kind, x, y);
     areaFx(source, kind, x, y, cells);
     const multiplier = (quake ? ability.quakePct : ability.judgmentPct) / 100;
     const shock = ability.shock;
@@ -748,6 +763,7 @@ function splitShell(u, a, b, count) {
         }))
         .filter((p) => !p.v || (p.v.s !== u.s && p.v.id !== a.target));
     points.sort((p, q) => Number(!!q.v) - Number(!!p.v) || p.rank - q.rank);
+    if (points.length) augmentProc(u, 'fragmentation', a.toX, a.toY);
     for (const { x, y } of points.slice(0, count))
         S.fragments.push({
             sourceId: u.id,
@@ -785,6 +801,7 @@ function pierce(u, a, b, ability) {
     for (let x = a.toX + dx, y = a.toY + dy; inside(x, y); x += dx, y += dy) {
         const v = at(b, x, y);
         if (!v || v.s === u.s || !onBoard(v)) continue;
+        if (remaining === ability.pierceCount) augmentProc(u, 'piercing', a.toX, a.toY);
         damage(u, v, x, y, 'hit', ability.piercePct / 100);
         remaining--;
         if (!battleActive(u) || remaining === 0) break;
@@ -831,7 +848,9 @@ function counterHit(guard, attacker, target, lunge, ability) {
             endMs: S.timeMs + JUDGMENT_DELAY_MS,
         });
     }
-    const healed = target && onBoard(target) && healPercent(target, ability.guardHealPct || 0);
+    const healed =
+        target && onBoard(target) && healPercent(target, ability.guardHealPct || 0, guard);
+    if (healed) augmentProc(guard, 'guardian', target.x, target.y);
     if (healed) fx('heal', target.x, target.y, '+' + healed, target.s, raidSide(guard));
     if (!outcome.vacated) return 'hit';
     if (!at(occFor(guard), lunge.toX, lunge.toY)) {

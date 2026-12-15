@@ -1,11 +1,31 @@
 import { W, H, diagonals, localSide } from './game.js';
-const CW = 760,
-    CH = 650;
-export const ROW_PX = 58;
-function proj(x, y) {
+// The albedo is authored once. Only its board plane gains depth as the field gets taller.
+// World sprites, text and input stay in the same undistorted logical viewport.
+export const CW = 760,
+    BOARD_HEIGHT = 650,
+    MAX_HEIGHT = 1100,
+    BASE_ROW_PX = 58;
+export let CH = BOARD_HEIGHT;
+export let ROW_PX = BASE_ROW_PX;
+const BASE_PIECE_SCALE = 1.15,
+    MAX_PIECE_SCALE = 1.28;
+export let PIECE_VISUAL_SCALE = BASE_PIECE_SCALE;
+export function fitArena(height) {
+    CH = Math.max(BOARD_HEIGHT, Math.min(MAX_HEIGHT, Math.floor(height)));
+    ROW_PX = (BASE_ROW_PX * CH) / BOARD_HEIGHT;
+    PIECE_VISUAL_SCALE =
+        BASE_PIECE_SCALE +
+        ((MAX_PIECE_SCALE - BASE_PIECE_SCALE) * (CH - BOARD_HEIGHT)) / (MAX_HEIGHT - BOARD_HEIGHT);
+}
+function boardPoint(x, y) {
     const f = y / 9,
         dx = 65 + 12 * f;
-    return { x: 380 + (x - 4) * dx, y: 74 + y * ROW_PX };
+    return { x: CW / 2 + (x - 4) * dx, y: 74 + y * BASE_ROW_PX };
+}
+export function proj(x, y) {
+    const point = boardPoint(x, y);
+    point.y *= CH / BOARD_HEIGHT;
+    return point;
 }
 
 // Keep authored board textures fixed; rotate only world-to-view positions.
@@ -15,11 +35,8 @@ export const viewTeam = (side) => (side === localSide ? 0 : 1);
 export const viewProj = (x, y) => proj(viewX(x), viewY(y));
 
 // A uniform art scale; the renderer and character hit test share the same scale.
-export const PIECE_VISUAL_SCALE = 1.15;
 export const unitViewScale = (y) =>
     PIECE_VISUAL_SCALE * (0.9 + Math.max(0, Math.min(1, viewY(y) / (H - 1))) * 0.22);
-
-export { CW, CH, proj };
 
 // Cold-path authored board/token rasterization. Never used by the animation loop.
 function painter(ctx) {
@@ -64,16 +81,17 @@ function painter(ctx) {
 }
 
 export function paintBoardBase(ctx, cute, shop) {
+    const proj = boardPoint;
     const { poly, line, ellipse } = painter(ctx);
     let bg = ctx.createRadialGradient(360, 245, 50, 360, 290, 530);
     bg.addColorStop(0, cute ? '#46614d' : '#304b46');
     bg.addColorStop(0.64, cute ? '#293e32' : '#203633');
     bg.addColorStop(1, '#15251f');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, CW, CH);
+    ctx.fillRect(0, 0, CW, BOARD_HEIGHT);
     for (let i = 0; i < 26; i++) {
-        const x = (i * 173 + 47) % 760,
-            y = (i * 71 + 16) % 650;
+        const x = (i * 173 + 47) % CW,
+            y = (i * 71 + 16) % BOARD_HEIGHT;
         ellipse(x, y, 1.2, 1.2, '#6b8b7033');
     }
     // Broad contact shadow grounds the raised board on its dark velvet surround.
@@ -162,7 +180,7 @@ export function paintBoardBase(ctx, cute, shop) {
     varnish.addColorStop(0.78, '#71402108');
     varnish.addColorStop(1, '#71402124');
     ctx.fillStyle = varnish;
-    ctx.fillRect(0, 0, CW, CH);
+    ctx.fillRect(0, 0, CW, BOARD_HEIGHT);
     ctx.restore();
     // Fine bevel lines and brass corner pins preserve the clear playable grid.
     const bevel = [proj(-0.36, -0.36), proj(8.36, -0.36), proj(8.36, 9.36), proj(-0.36, 9.36)];

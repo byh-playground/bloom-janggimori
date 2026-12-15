@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <metadata id="vector-asset">{"schemaVersion":1,"id":"janggi-circlet","defaultExpression":"neutral","parts":[{"id":"part","parent":null,"pivot":[64,64]}],"expressions":{"neutral":{"show":["part"],"hide":[]}},"sockets":{},"clips":{"idle":{"durationMs":1000,"loop":"repeat","easing":"linear","keyframes":[{"timeMs":0,"easing":"linear","parts":{"part":{"rotation":0}}},{"timeMs":1000,"easing":"linear","parts":{"part":{"rotation":0}}}]}}}</metadata>
+    <g id="part" transform="translate(64 64)">
+        <path id="crest-rim" d="M-32 -28 Q0 -38 32 -28 L33 -15 Q0 -22 -32 -15 Z" fill="#db8c2c" stroke="#352b29" stroke-width="4" stroke-linejoin="round"/>
+        <path id="crest-light" d="M-30 -26 Q0 -35 30 -26 L30 -21 Q0 -28 -30 -21Z" fill="#ffeb84"/>
+        <path id="crest-gem" d="M0 -49 L13 -32 L0 -17 L-13 -32Z" fill="#ffdb59" stroke="#422c1a" stroke-width="4" stroke-linejoin="round"/>
+        <path id="crest-facet" d="M0 -41 L7 -32 L0 -24 L-7 -32Z" fill="#3562a6"/>
+        <path id="high-light" d="M0 -47 L10 -33 L5 -35 L0 -40 L-8 -32 L-10 -33Z" fill="#fff9cd"/>
+    </g>
+</svg>

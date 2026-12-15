@@ -31,6 +31,8 @@
         <!-- bloom-pwa:end -->
         <link rel="stylesheet" href="src/style.css" />
         <link rel="stylesheet" href="src/arena-layout.css" />
+        <link rel="stylesheet" href="src/augment-ux.css" />
+        <link rel="stylesheet" href="src/round-report.css" />
     </head>
     <body>
         <section id="mainMenu" class="main-menu" aria-label="메인 화면">
@@ -80,8 +82,9 @@
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.17.0</span></strong>
+                        <strong>장기모리 <span id="version">v0.18.0</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
+                        <button class="small" id="reportMenu" hidden>이전 전투 기록</button>
                         <button class="small" id="helpBtn">기물·규칙</button>
                         <button class="small" id="settingsBtn" type="button">설정</button>
                         <button class="small" id="resetBtn">메인</button>
@@ -113,6 +116,7 @@
                             class="synergy-bar"
                             aria-label="오행 시너지와 증강 상세"
                         ></button>
+                        <button id="fieldReport" type="button" hidden>전투 기록</button>
                         <div id="renderStatus" class="render-status" role="status">
                             그래픽 준비 중…
                         </div>
@@ -121,6 +125,9 @@
                                 <div class="eyebrow">BATTLE RESULT</div>
                                 <h2 id="resultTitle">승리</h2>
                                 <p id="resultText"></p>
+                                <button type="button" id="endReport" hidden>
+                                    마지막 전투 기록
+                                </button>
                                 <button id="again" class="primary">다시 시작</button>
                             </div>
                         </div>
@@ -136,6 +143,7 @@
                 <div class="side">
                     <section class="panel dock command-dock" aria-label="배치 및 상점">
                         <div class="arena-context">
+                            <button id="roundRecap" type="button" hidden></button>
                             <div
                                 class="cd-hud"
                                 id="cdHud"
@@ -203,6 +211,19 @@
         <div id="goldFxLayer" aria-hidden="true"></div>
         <span id="goldStatus" class="sr-only" role="status"></span>
         <div class="drag-ghost" id="dragGhost"></div>
+        <dialog id="roundReport" aria-labelledby="reportTitle">
+            <div class="report-head">
+                <div>
+                    <span id="reportMode"></span>
+                    <h2 id="reportTitle">전투 기록</h2>
+                </div>
+                <button type="button" id="closeReport" autofocus>닫기</button>
+            </div>
+            <div id="reportBody"></div>
+            <footer class="report-foot">
+                <button type="button" id="returnReport" class="primary">상점으로</button>
+            </footer>
+        </dialog>
         <dialog class="help duel-dialog" id="augmentDialog" aria-labelledby="augmentTitle">
             <div class="duel-card">
                 <h2 id="augmentTitle">전술 증강</h2>
@@ -210,6 +231,7 @@
                     선택한 증강은 경기 내내 유지됩니다.<br />병종 증강은 2성에 해금되고 3성에
                     강화됩니다.
                 </p>
+                <button id="augmentRecap" type="button" hidden></button>
                 <div id="augmentChoices" class="augment-choices"></div>
                 <button id="augmentExit" type="button">메인으로 나가기</button>
             </div>
@@ -217,10 +239,7 @@
         <dialog class="help duel-dialog" id="synergyDialog" aria-labelledby="synergyTitle">
             <div class="duel-card">
                 <h2 id="synergyTitle">오행 시너지</h2>
-                <p class="duel-caption">
-                    전장에 배치된 같은 속성의 서로 다른 병과 수로 활성화. 전투 시작 시 확정되고 해당
-                    라운드 동안 유지돼요.
-                </p>
+                <p class="duel-caption" id="synergyRule"></p>
                 <div id="synergyDetail" class="trait-list"></div>
                 <h2>선택한 증강</h2>
                 <div id="ownedAugments" class="duel-caption"></div>
@@ -296,7 +315,7 @@
                     <span><b>목표</b> 상대 장군 처치</span>
                     <span><b>배치</b> 구매 후 내 진영</span>
                     <span><b>성장</b> 같은 병과·등급 3개 합성</span>
-                    <span><b>오행</b> 같은 속성 다른 병과 2·4·6종</span>
+                    <span><b>오행</b> <span id="guideSynergy"></span></span>
                     <span><b>전투</b> PvP 10초 · PvE 최대 30초</span>
                 </div>
                 <button id="closeHelp" class="primary" autofocus>확인</button>

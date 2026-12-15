@@ -281,6 +281,24 @@ function drawLocomotive(world, a, p, phase, angle) {
         fx(world, 'spark', 'gold', midX, midY, length, 7, angle, 0.9, 1.4);
     }
 }
+// Rank is persistent; the burst below is driven only by an actual activation.
+export function drawRankAura(world, u, p, scale, timeMs) {
+    const pulse = 0.5 + 0.5 * Math.sin(timeMs * 0.004 + u.id);
+    const w = (69 + 3 * pulse) * scale;
+    fx(world, 'flare', 'gold', p.x, p.y - 6 * scale, w, w * 0.6, 0, 0.28 + 0.06 * pulse, 0.5);
+    fx(world, 'ring', 'gold', p.x, p.y - 1, w, w * 0.44, 0, 0.78, 0.75 + pulse * 0.25);
+}
+function drawProc(world, e, p, t) {
+    const color = STYLES[e.sourceType].color;
+    const fade = (1 - t) ** 2;
+    const d = 1 - (1 - sat(t * 1.5)) ** 3;
+    const w = (38 + 50 * d) * unitViewScale(e.y);
+    fx(world, 'ring', color, p.x, p.y, w, w * 0.48, 0, fade, 1.5 * fade);
+    for (const side of [-1, 1]) {
+        const x = p.x + side * w * 0.39;
+        fx(world, 'star', color, x, p.y - 24 * d, 11 + 9 * fade, 18 + 12 * fade, 0, fade, 2 * fade);
+    }
+}
 export function drawAttackMotion(world, u, pos, timeMs) {
     const a = u.act;
     if (!a) return;
@@ -735,6 +753,10 @@ export function drawImpactEffects(world, events, timeMs, layer) {
             t = sat(age / e.lifeMs),
             p = proj(e.x, e.y);
         if (t >= 1) continue;
+        if (e.kind === 'augmentProc') {
+            if (layer === 'ground') drawProc(world, e, p, t);
+            continue;
+        }
         if (e.kind === 'raidGold') {
             drawRaidGold(world, e, age, layer);
             continue;

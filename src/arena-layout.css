@@ -86,7 +86,7 @@ body:not(.showcase-mode) #gameScreen .board-panel {
     box-shadow: none;
     background: #192c25;
 }
-/* Crop only the side matte. The full 760x650 canvas and SVG are scaled together. */
+/* Crop only the side matte. Canvas and SVG share the camera projection. */
 #gameScreen .field {
     background: #152c23;
     --source-width: 760;
@@ -112,7 +112,7 @@ body:not(.showcase-mode) #gameScreen .board-panel {
     aspect-ratio: var(--source-width) / var(--source-height);
     transform: translateX(-50%);
 }
-/* Keep traits in the arena's left margin, never in a full-width dock row. */
+/* Wide fields use the left margin. Portrait fields have their own top strip below. */
 #gameScreen .field #synergyBar {
     position: absolute;
     top: 4px;
@@ -260,15 +260,22 @@ body:not(.showcase-mode) #gameScreen .side {
     min-width: max-content;
     white-space: nowrap;
 }
+@media (orientation: portrait) {
+    #gameScreen .wallet {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+}
 #gameScreen .coins {
     font-size: 17px;
-    line-height: 17px;
+    line-height: 21px;
 }
 #gameScreen .income,
 #gameScreen .bench-count {
     color: var(--muted);
     font-size: 10px;
-    line-height: 11px;
+    line-height: 13px;
     white-space: nowrap;
 }
 #gameScreen .income b {
@@ -403,6 +410,10 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
     height: 28px;
 }
 @media (max-width: 350px) {
+    #gameScreen .team-name {
+        font-size: 10px;
+        letter-spacing: 0;
+    }
     #gameScreen .coins {
         font-size: 15px;
     }
@@ -544,12 +555,10 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
     white-space: nowrap;
 }
 
-/* On short portrait screens the left rail can meet the near edge of the board.
- * Put the same summary in the top-left safe strip instead; never cover the grid. */
-@media (orientation: portrait) and (max-height: 670px) {
-    #gameScreen .arena-camera {
-        width: min(100cqw, calc((100cqh - 30px) * var(--camera-width) / var(--source-height)));
-        transform: translateY(15px);
+/* In portrait keep the rail in its own strip above the full-width board. */
+@media (orientation: portrait) {
+    body:not(.showcase-mode) #gameScreen .field {
+        padding-top: 30px;
     }
     #gameScreen .field #synergyBar {
         top: 2px;
@@ -571,10 +580,6 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
     #gameScreen .augment-count {
         border-top: 0;
         border-left: 1px solid #496454;
-    }
-    .showcase-mode #gameScreen .arena-camera {
-        width: min(100cqw, calc(100cqh * var(--camera-width) / var(--source-height)));
-        transform: none;
     }
 }
 

@@ -1,0 +1,315 @@
+/* The summary occupies the unused gauge line, never the playing surface. */
+#roundRecap,
+#augmentRecap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    width: 100%;
+    border: 1px solid #527462;
+    border-radius: 5px;
+    background: linear-gradient(100deg, #23473e, #193733);
+    color: #e2eee6;
+    padding: 0 7px;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+#roundRecap {
+    height: 20px;
+    min-height: 20px;
+    animation: report-entry 0.55s ease-out;
+}
+#augmentRecap {
+    min-height: 34px;
+    font-size: 12px;
+}
+#roundRecap strong,
+#augmentRecap strong {
+    color: var(--gold);
+}
+#roundRecap b,
+#augmentRecap b {
+    color: #8eefd0;
+}
+#fieldReport {
+    display: none;
+}
+@media (orientation: portrait) {
+    #gameScreen #fieldReport:not([hidden]) {
+        position: absolute;
+        display: block;
+        z-index: 2;
+        top: 2px;
+        right: 4px;
+        height: 24px;
+        min-height: 24px;
+        padding: 0 8px;
+        max-width: calc(100% - 200px);
+        background: #203f36;
+        border: 1px solid #4e7464;
+        color: #d0efdc;
+        border-radius: 6px;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+}
+@keyframes report-entry {
+    from {
+        box-shadow: inset 0 0 16px #ffc35e63;
+        border-color: var(--gold);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #roundRecap {
+        animation: none;
+    }
+}
+#roundReport {
+    width: min(510px, calc(100% - 20px));
+    max-height: calc(100dvh - 24px);
+    background: #162c29;
+    color: var(--ink);
+    padding: 0;
+    border: 1px solid #627f6e;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 20px 65px #09161099;
+    font-variant-numeric: tabular-nums;
+}
+#roundReport[open] {
+    display: flex;
+    flex-direction: column;
+}
+#roundReport::backdrop {
+    background: #04110ecc;
+}
+.report-head,
+.report-foot {
+    flex: none;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #203b34;
+    border-bottom: 1px solid #426152;
+}
+.report-head h2 {
+    font-size: 20px;
+    letter-spacing: -0.045em;
+    margin: 3px 0 0;
+}
+#reportMode {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    font-weight: 800;
+    color: var(--gold);
+}
+#closeReport {
+    min-height: 34px;
+    font-size: 12px;
+    padding: 0 12px;
+}
+.report-foot {
+    border: 0;
+    border-top: 1px solid #37554b;
+    padding: 10px 14px;
+}
+.report-foot button {
+    width: 100%;
+    font-size: 14px;
+}
+#reportBody {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 14px 2px;
+}
+.report-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: #10221f;
+    border-radius: 9px;
+    padding: 11px 0;
+}
+.report-stats div {
+    display: grid;
+    gap: 5px;
+    text-align: center;
+    border-right: 1px solid #385048;
+}
+.report-stats div:last-child {
+    border: none;
+    color: var(--gold);
+}
+.report-stats span,
+.report-subline {
+    font-size: 11px;
+    color: #c1d4c7;
+}
+.report-stats strong {
+    font-size: 18px;
+}
+.report-metrics {
+    display: grid;
+    grid-template-columns: 1.25fr 1.25fr 0.85fr 0.85fr 1.25fr;
+    gap: 3px;
+    padding: 13px 0 10px;
+}
+.report-metrics button {
+    font-size: 12px;
+    color: #d6e8d9;
+    padding: 0;
+    min-height: 34px;
+    border-radius: 6px;
+    white-space: nowrap;
+    background: #234039;
+}
+.report-metrics [aria-pressed='true'] {
+    color: #102e25;
+    background: #8ce8bc;
+    border-color: #a3f7ce;
+}
+.report-subline {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0 2px 7px;
+}
+.report-subline b {
+    color: #e0f5e7;
+    font-size: 13px;
+}
+#reportRows {
+    --bar: #80ddaf;
+}
+#reportRows[data-stat='taken'] {
+    --bar: #f19b80;
+}
+#reportRows[data-stat='healed'] {
+    --bar: #79daed;
+}
+#reportRows[data-stat='kills'],
+#reportRows[data-stat='procs'] {
+    --bar: var(--gold);
+}
+.report-row {
+    border-top: 1px solid #36524a;
+}
+.report-row summary {
+    display: grid;
+    grid-template-columns: 36px minmax(88px, auto) 1fr 46px 10px;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    list-style: none;
+    min-height: 52px;
+}
+.report-row summary::-webkit-details-marker {
+    display: none;
+}
+.report-row summary::after {
+    content: '›';
+    font-size: 20px;
+    color: #a7c7b7;
+}
+.report-row[open] summary::after {
+    transform: rotate(90deg);
+}
+.report-row .art-token,
+.report-row .token {
+    height: 32px;
+    width: 32px;
+}
+.report-unit {
+    display: grid;
+    gap: 3px;
+}
+.report-unit b {
+    font-size: 13px;
+}
+.report-unit em {
+    font-size: 9px;
+    font-style: normal;
+    letter-spacing: 0.02em;
+    color: var(--gold);
+}
+.report-unit small {
+    font-size: 10px;
+    color: #bbd2c6;
+}
+.report-bar {
+    height: 8px;
+    border-radius: 4px;
+    background: #314d45;
+    overflow: hidden;
+}
+.report-bar i {
+    display: block;
+    height: 100%;
+    background: var(--bar);
+    border-radius: 4px;
+}
+.report-amount {
+    font-size: 14px;
+    text-align: right;
+}
+.report-info {
+    border-radius: 7px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px 15px;
+    font-size: 12px;
+    background: #10221f;
+    padding: 10px;
+    margin-bottom: 8px;
+    color: #d4e9dc;
+}
+.report-info strong {
+    width: 100%;
+    color: var(--gold);
+}
+.report-note {
+    color: #aec4b9;
+    font-size: 11px;
+    line-height: 1.55;
+    margin: 9px 0;
+    word-break: keep-all;
+}
+@media (max-width: 359px), (orientation: landscape) and (max-height: 540px) {
+    #roundRecap,
+    #augmentRecap {
+        font-size: 10px;
+        padding-inline: 4px;
+        gap: 2px;
+    }
+    #reportBody {
+        padding: 8px 8px 1px;
+    }
+    .report-head,
+    .report-foot {
+        padding: 7px 10px;
+    }
+    .report-head h2 {
+        font-size: 17px;
+    }
+    .report-stats span,
+    .report-metrics button {
+        font-size: 10px;
+    }
+    .report-row summary {
+        grid-template-columns: 30px minmax(75px, auto) 1fr 39px 9px;
+        gap: 4px;
+    }
+    .report-row .art-token,
+    .report-row .token {
+        width: 28px;
+        height: 28px;
+    }
+    .report-unit b,
+    .report-amount {
+        font-size: 12px;
+    }
+}

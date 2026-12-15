@@ -100,6 +100,25 @@ const ART_RIGS = {
         part('scepter', 30, -22, 0.88, 0.16, 'weapon'),
     ],
 };
+// Assemble ranked rigs once. The crest has the helmet's pivot, including
+// the rider's pose, so the plate cannot drift away during a jump.
+const RANKED_RIGS = Object.fromEntries(
+    Object.entries(ART_RIGS).map(([type, base]) => [
+        type,
+        [
+            null,
+            base,
+            ...['circlet', 'wingedCirclet'].map((name) =>
+                base.flatMap((part) =>
+                    part.name === 'helmet' ? [part, { ...part, name }] : [part],
+                ),
+            ),
+        ],
+    ]),
+);
+export function rigFor(type, star) {
+    return RANKED_RIGS[type][star];
+}
 const ART_SCALE = [0, 1, 1.1, 1.2];
 const ART_EMBLEMS = {
     p: ['spear', 0.72, 0, 15],
@@ -114,6 +133,8 @@ const ART_EMBLEMS = {
 const PART_NAMES = [
     'head',
     'helmet',
+    'circlet',
+    'wingedCirclet',
     'plume',
     'torso',
     'arm',
