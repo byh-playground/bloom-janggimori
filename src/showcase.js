@@ -78,11 +78,14 @@ export function initShowcase(resetClock) {
     previousMs = performance.now();
     loadScene(reducedMotion ? 1 : current);
 }
-export function updateShowcase(nowMs) {
+export function showcasePaused() {
+    return !!window.frameElement?.ownerDocument.querySelector('dialog[open]');
+}
+export function updateShowcase(nowMs, paused) {
     if (current < 0) return;
     const dtMs = nowMs - previousMs;
     previousMs = nowMs;
-    if (document.hidden || reducedMotion) return;
+    if (document.hidden || reducedMotion || paused) return;
     sceneTimeMs += Math.min(dtMs, 100);
     if (sceneTimeMs < sceneDurationMs) return;
     sceneTimeMs = 0;

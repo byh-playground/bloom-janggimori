@@ -3,7 +3,7 @@ import { S, TICK_RATE, TIME, dirty } from './game.js';
 import { step } from './combat.js';
 import { drawBoard, initRenderer } from './render.js';
 import { initUI, renderUI, updateDeployment } from './ui.js';
-import { initShowcase, updateShowcase } from './showcase.js';
+import { initShowcase, updateShowcase, showcasePaused } from './showcase.js';
 import { viewState } from './view-state.js';
 import { flushSound } from './sound.js';
 
@@ -28,10 +28,21 @@ const showcase = new URLSearchParams(location.search).has('showcase');
 const loop = createLoop({
     session,
     canAdvance: () =>
-        S.phase === 'battle' && !document.hidden && !document.getElementById('help').open,
+        S.phase === 'battle' &&
+        !document.hidden &&
+        !document.getElementById('help').open &&
+        !(showcase && showcasePaused()),
     render({ alpha, frameTimeMs }) {
         const nowMs = performance.now();
-        if (showcase) updateShowcase(nowMs);
+        if (showcase) {
+            const paused = showcasePaused();
+            updateShowcase(nowMs, paused);
+            if (paused) {
+                const deployment = viewState.deployment;
+                if (deployment) deployment.startedMs = nowMs - deployment.elapsedMs;
+                return;
+            }
+        }
         updateDeployment(nowMs);
         flushSound();
         viewState.frameTimeMs = frameTimeMs ?? 0;

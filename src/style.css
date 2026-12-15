@@ -1706,6 +1706,21 @@ body[data-skin='cute'] .team:not(.right) .hpbar > i {
     height: 56px;
     font-size: 20px;
 }
+.menu-footer {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.menu-actions .menu-settings {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 12px;
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+    font-size: 12px;
+}
 .menu-version {
     color: var(--muted);
     font-size: 11px;
@@ -1774,9 +1789,6 @@ body.showcase-mode .wrap {
     .menu-actions button {
         height: 40px;
     }
-    .menu-version {
-        grid-column: 1 / -1;
-    }
 }
 
 /* Install remains secondary to starting the game. */
@@ -1834,6 +1846,54 @@ body.showcase-mode .wrap {
     background: #152622;
     color: #e3eadf;
     font: inherit;
+}
+.settings-card fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.settings-card legend {
+    padding: 0;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 650;
+}
+.sound-control {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 4ch;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 13px;
+}
+.sound-control output {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+.settings-card input[type='range'] {
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    accent-color: var(--gold);
+}
+.sound-mute {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    font-size: 13px;
+    cursor: pointer;
+}
+.settings-card input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--gold);
 }
 .duel-join {
     display: grid;

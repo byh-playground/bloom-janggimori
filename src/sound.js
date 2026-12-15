@@ -24,6 +24,7 @@ const $ = (id) => document.getElementById(id);
 function report(message, error) {
     soundError = message;
     $('soundStatus').textContent = message;
+    $('soundStatus').hidden = false;
     console.warn(message, error);
 }
 
@@ -200,41 +201,62 @@ async function preloadBuffers() {
     if (disposed) return;
     for (const [id, buffer] of buffers) player.setBuffer(id, buffer);
     ready = true;
-    $('soundStatus').textContent = soundError || '동양풍 전장 · A안';
+    $('soundStatus').hidden = !soundError;
     syncMusic();
 }
 
 function refreshControls() {
     if (!player) return;
     const state = player.snapshot();
-    $('soundVolume').value = String(Math.round(state.volume * 100));
-    $('musicVolume').value = String(Math.round(state.categoryVolumes.music * 100));
-    const effectScale = state.categoryVolumes.impact / MIX.categories.impact.volume;
-    $('effectsVolume').value = String(Math.round(effectScale * 100));
+    const volumes = {
+        soundVolume: state.volume,
+        musicVolume: state.categoryVolumes.music,
+        effectsVolume: state.categoryVolumes.impact / MIX.categories.impact.volume,
+    };
+    for (const [id, value] of Object.entries(volumes)) {
+        const percent = String(Math.round(value * 100));
+        $(id).value = percent;
+        $(id + 'Value').value = percent + '%';
+    }
     $('soundMute').checked = state.muted;
+    $('soundControls').disabled = false;
 }
 
 function bindControls() {
     const dialog = $('soundDialog');
-    const open = () => {
+    let returnFocus;
+    const open = (trigger) => {
+        if (dialog.open) return;
+        returnFocus = trigger;
+        if (trigger === $('settingsBtn')) {
+            const menu = $('gameMenu');
+            menu.open = false;
+            returnFocus = menu.querySelector('summary');
+        }
         refreshControls();
-        if (!dialog.open) dialog.showModal();
+        dialog.showModal();
         void unlockMusic();
     };
-    $('menuSound').onclick = open;
-    $('soundBtn').onclick = open;
+    $('menuSettings').onclick = () => open($('menuSettings'));
+    $('settingsBtn').onclick = () => open($('settingsBtn'));
     $('soundClose').onclick = () => dialog.close();
-    $('soundVolume').onchange = () => player?.setVolume(Number($('soundVolume').value) / 100);
-    $('musicVolume').onchange = () => {
+    dialog.addEventListener('close', () => returnFocus?.focus());
+    $('soundVolume').oninput = () => {
+        player?.setVolume(Number($('soundVolume').value) / 100);
+        refreshControls();
+    };
+    $('musicVolume').oninput = () => {
         player?.setCategoryVolume('music', Number($('musicVolume').value) / 100);
+        refreshControls();
         syncMusic();
     };
-    $('effectsVolume').onchange = () => {
+    $('effectsVolume').oninput = () => {
         const scale = Number($('effectsVolume').value) / 100;
         for (const category of EFFECT_CATEGORIES)
             player?.setCategoryVolume(category, MIX.categories[category].volume * scale);
-        play('select');
+        refreshControls();
     };
+    $('effectsVolume').onchange = () => play('select');
     $('soundMute').onchange = () => player?.setMuted($('soundMute').checked);
 }
 
