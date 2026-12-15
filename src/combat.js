@@ -39,7 +39,7 @@ import {
     emitPresentation,
 } from './game.js';
 import { abilityFor } from './progression.js';
-import { BOSS_TYPES, raidPlan } from './raid.js';
+import { raidPlan } from './raid.js';
 // Battle decisions use board geometry only; purchases / unit IDs do not grant priority.
 const EPS = 1e-4;
 const ready = (u, now = S.timeMs) => u.readyAtMs <= now + EPS;
@@ -53,8 +53,7 @@ const actionLabel = (k) =>
         counter: '반격',
         counterCapture: '반격',
         move: '이동',
-        raidWindup: '공격 예고',
-        raidStrike: '보스 공격',
+        windup: '공격 준비',
     })[k] || '대기';
 const canStart = (u, now = S.timeMs) => onBoard(u) && idle(u) && ready(u, now);
 function startAction(u, act) {
@@ -70,10 +69,12 @@ function startAction(u, act) {
     return true;
 }
 function emitAction(u, act) {
-    if (act.kind !== 'move' && act.kind !== 'attack' && act.kind !== 'raidWindup') return;
+    const cue = act.cells ? 'windup' : 'attack';
+    if (act.kind !== 'move' && act.kind !== cue) return;
+    const action = act.kind === 'windup' ? 'raidWindup' : act.kind;
     emitPresentation({
         kind: 'action',
-        action: act.kind,
+        action,
         arena: S.raid ? raidSide(u) : null,
         x: act.toX,
         variant: u.id + S.tick,
@@ -86,10 +87,17 @@ function transitionAction(u, previous, next) {
 }
 function releaseCompleted(units, now = S.timeMs) {
     for (const u of units) {
-        if (u.raidFor != null || !battleActive(u)) continue;
+        if (!battleActive(u)) continue;
         const a = u.act;
         if (!a || a.kind === 'attack' || a.endMs > now + EPS) continue;
+        if (a.kind === 'windup') {
+            const strike = { ...a, kind: 'attack', startMs: now, endMs: a.impactMs };
+            transitionAction(u, a, strike);
+            emitAction(u, strike);
+            continue;
+        }
         u.act = null;
+        if (u.raidFor != null) continue;
         const ability = abilityFor(u);
         const killReset = a.killed && ability.killReset;
         const moveReset =
@@ -268,24 +276,42 @@ export function boundaryMs(ms) {
 function returnMs(outboundMs) {
     return clamp(outboundMs * 0.8, 140, 290);
 }
-export function raidImpactMs(boss) {
-    const a = boss.act;
-    const end = boundaryMs(a.endMs);
-    return a.kind === 'raidWindup' ? boundaryMs(end + BOSS_TYPES[boss.t].strikeMs) : end;
+// Commit the destination and both deadlines before consuming the shared action.
+function attackTiming(u, x, y, now) {
+    const def = TYPES[u.t];
+    const endMs = boundaryMs(now + def.windupMs);
+    const flightMs = def.strikeMs ?? travelMs(u, x, y);
+    return { endMs, impactMs: endMs + flightMs };
+}
+function fitsRound(timing, now = S.timeMs, elapsed = S.elapsedMs) {
+    return elapsed + boundaryMs(timing.impactMs) - now <= roundDurationMs(S.round);
+}
+function startWindup(u, x, y, timing, details) {
+    return startAction(u, {
+        kind: 'windup',
+        windupStartMs: S.timeMs,
+        startMs: S.timeMs,
+        fromX: u.x,
+        fromY: u.y,
+        toX: x,
+        toY: y,
+        ...timing,
+        ...details,
+    });
 }
 function planRaidResponse(u, b, now, elapsed, hit, moves, exposed) {
     const boss = bossFor(u.s);
     const a = boss.act;
-    const winding = a.kind === 'raidWindup';
-    const strikeMs = raidImpactMs(boss);
-    const x = winding ? a.landingX : a.toX,
-        y = winding ? a.landingY : a.toY;
+    const strikeMs = boundaryMs(a.impactMs);
+    const x = a.toX,
+        y = a.toY;
     const relocating = x !== boss.x || y !== boss.y;
     // Player hits resolve before the boss. New moves only commit after its strike.
     if (hit) {
-        const flightMs = travelMs(u, hit.x, hit.y);
-        const impactMs = boundaryMs(now + flightMs);
-        const beforeEnd = elapsed + flightMs <= roundDurationMs(S.round) - 0.1;
+        const timing = attackTiming(u, hit.x, hit.y, now);
+        const flightMs = timing.impactMs - timing.endMs;
+        const impactMs = boundaryMs(timing.impactMs);
+        const beforeEnd = fitsRound(timing, now, elapsed);
         if (beforeEnd && (!relocating || impactMs <= strikeMs)) {
             const lethal = impactMs <= strikeMs && attackDamage(u, boss) >= boss.hp + boss.shield;
             const releasedMs = boundaryMs(impactMs + returnMs(flightMs));
@@ -352,7 +378,7 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
                 reason: '공격 대기',
                 remainingMs: Math.max(0, u.readyAtMs - now),
             };
-        if (elapsed + travelMs(u, hit.x, hit.y) > roundDurationMs(S.round) - 0.1)
+        if (!fitsRound(attackTiming(u, hit.x, hit.y, now), now, elapsed))
             return { kind: 'wait', reason: '라운드 종료 대기' };
         return { kind: 'attack', q: hit, reason: '공격' };
     }
@@ -402,7 +428,7 @@ function planActions(
     // a new action. Simultaneous fresh attacks keep their declared priority to
     // avoid cyclic cancellation; ready protectors can still hold their moves.
     const incoming = units
-        .filter((u) => u.act?.kind === 'attack')
+        .filter((u) => u.act?.kind === 'windup' || u.act?.kind === 'attack')
         .sort(
             (a, b) =>
                 a.act.impactMs - b.act.impactMs ||
@@ -500,23 +526,12 @@ function beginAttack(u, q) {
         !legal(u, occFor(u)).some((v) => v.v === q.v && v.x === q.x && v.y === q.y)
     )
         return false;
-    const len = travelMs(u, q.x, q.y);
-    if (S.elapsedMs + len > roundDurationMs(S.round) - 0.1) return false;
+    const timing = attackTiming(u, q.x, q.y, S.timeMs);
+    if (!fitsRound(timing)) return false;
     const ability = abilityFor(u);
     const critical = u.followCrit && chance(ability.followCritPct);
     u.followCrit = false;
-    return startAction(u, {
-        critical: !!critical,
-        kind: 'attack',
-        startMs: S.timeMs,
-        impactMs: S.timeMs + len,
-        endMs: S.timeMs + len,
-        fromX: u.x,
-        fromY: u.y,
-        toX: q.x,
-        toY: q.y,
-        target: q.v.id,
-    });
+    return startWindup(u, q.x, q.y, timing, { critical: !!critical, target: q.v.id });
 }
 function fx(kind, x, y, text, s, arena, critical = false) {
     S.fx.push({
@@ -710,105 +725,67 @@ function impact(u) {
         });
     invalidate();
 }
+function resolveBossStrike(boss) {
+    const a = boss.act;
+    // One presentation event for the committed pattern, even if every unit evades.
+    // Actual HP loss and per-target hit events remain in damage().
+    fx('raidImpact', a.toX, a.toY, '', boss.s, raidSide(boss));
+    Object.assign(S.fx.at(-1), {
+        sourceType: boss.t,
+        sourceId: boss.id,
+        sourceStar: boss.star,
+        fromX: a.fromX,
+        fromY: a.fromY,
+        cells: a.cells,
+    });
+    const b = occFor(boss);
+    for (const [x, y] of a.cells) {
+        const target = at(b, x, y);
+        if (target && target.raidFor == null && target.s === boss.raidFor && onBoard(target))
+            damage(boss, target, x, y);
+        if (!battleActive(boss)) return;
+    }
+    const fresh = occFor(boss);
+    if (!at(fresh, a.toX, a.toY) || (a.toX === boss.x && a.toY === boss.y)) {
+        boss.x = a.toX;
+        boss.y = a.toY;
+    }
+    boss.act = null;
+}
 function advanceBoss(boss) {
     if (!boss || !onBoard(boss) || !battleActive(boss)) return;
-    const def = BOSS_TYPES[boss.t];
     const now = S.timeMs;
-    const a = boss.act;
-    if (a) {
-        if (a.endMs > now + EPS) return;
-        if (a.kind === 'move') {
-            boss.act = null;
-            return;
-        }
-        if (a.kind === 'raidWindup') {
-            boss.act = {
-                kind: 'raidStrike',
-                startMs: now,
-                endMs: now + def.strikeMs,
-                fromX: boss.x,
-                fromY: boss.y,
-                toX: a.landingX,
-                toY: a.landingY,
-                cells: a.cells,
-            };
-            if (boss.act.toX !== boss.x) boss.artFace = Math.sign(boss.act.toX - boss.x);
-            return;
-        }
-        if (a.kind === 'raidStrike') {
-            // One presentation event for the committed pattern, even if every unit evades.
-            // Actual HP loss and per-target hit events remain in damage().
-            fx('raidImpact', a.toX, a.toY, '', boss.s, raidSide(boss));
-            Object.assign(S.fx.at(-1), {
-                sourceType: boss.t,
-                sourceId: boss.id,
-                sourceStar: boss.star,
-                fromX: a.fromX,
-                fromY: a.fromY,
-                cells: a.cells,
-            });
-            const b = occFor(boss);
-            for (const [x, y] of a.cells) {
-                const target = at(b, x, y);
-                if (
-                    target &&
-                    target.raidFor == null &&
-                    target.s === boss.raidFor &&
-                    onBoard(target)
-                )
-                    damage(boss, target, x, y);
-                if (!battleActive(boss)) return;
-            }
-            const fresh = occFor(boss);
-            if (!at(fresh, a.toX, a.toY) || (a.toX === boss.x && a.toY === boss.y)) {
-                boss.x = a.toX;
-                boss.y = a.toY;
-            }
-            boss.act = null;
-            chargeAction(boss);
-        }
+    if (boss.act?.kind === 'attack' && boss.act.impactMs <= now + EPS) resolveBossStrike(boss);
+    if (
+        !battleActive(boss) ||
+        !canStart(boss, now) ||
+        S.elapsedMs >= roundDurationMs(S.round) - 180
+    )
         return;
-    }
-    if (!ready(boss, now) || S.elapsedMs >= roundDurationMs(S.round) - 180) return;
     const b = occFor(boss);
     const players = b.filter((u) => u && u.raidFor == null && u.s === boss.raidFor);
     const plan = raidPlan(boss, players, b, W, H);
     if (!plan) return;
     if (plan.kind === 'move') {
-        const fromX = boss.x,
-            fromY = boss.y;
-        const len = 300;
-        boss.act = {
-            kind: 'move',
-            startMs: now,
-            endMs: now + len,
-            fromX,
-            fromY,
-            toX: plan.x,
-            toY: plan.y,
-        };
-        boss.x = plan.x;
-        boss.y = plan.y;
-        if (plan.x !== fromX) boss.artFace = Math.sign(plan.x - fromX);
-        boss.chargeDurationMs = def.moveCooldownMs;
-        boss.readyAtMs = now + def.moveCooldownMs;
-        emitAction(boss, boss.act);
+        if (
+            startAction(boss, {
+                kind: 'move',
+                startMs: now,
+                endMs: now + 300,
+                fromX: boss.x,
+                fromY: boss.y,
+                toX: plan.x,
+                toY: plan.y,
+            })
+        ) {
+            boss.x = plan.x;
+            boss.y = plan.y;
+        }
         return;
     }
-    if (S.elapsedMs + def.windupMs + def.strikeMs > roundDurationMs(S.round)) return;
-    boss.act = {
-        kind: 'raidWindup',
-        startMs: now,
-        endMs: now + def.windupMs,
-        fromX: boss.x,
-        fromY: boss.y,
-        toX: boss.x,
-        toY: boss.y,
-        landingX: plan.x,
-        landingY: plan.y,
-        cells: plan.cells,
-    };
-    emitAction(boss, boss.act);
+    const timing = attackTiming(boss, plan.x, plan.y, now);
+    if (!fitsRound(timing)) return;
+    startWindup(boss, plan.x, plan.y, timing, { cells: plan.cells });
 }
 function advanceArena(units) {
     const b = occ(units),
@@ -838,7 +815,10 @@ function step() {
               ? a.s - b.s
               : b.s - a.s;
     const impacts = active
-        .filter((u) => u.act?.kind === 'attack' && u.act.impactMs <= S.timeMs + EPS)
+        .filter(
+            (u) =>
+                u.raidFor == null && u.act?.kind === 'attack' && u.act.impactMs <= S.timeMs + EPS,
+        )
         .sort((a, b) =>
             Math.abs(a.act.impactMs - b.act.impactMs) > EPS
                 ? a.act.impactMs - b.act.impactMs

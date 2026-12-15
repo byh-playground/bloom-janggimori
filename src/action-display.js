@@ -1,5 +1,5 @@
-import { S, TYPES, clamp, raidSide } from './game.js';
-import { actionLabel, boundaryMs, cdState, raidImpactMs } from './combat.js';
+import { S, clamp, raidSide } from './game.js';
+import { actionLabel, boundaryMs, cdState } from './combat.js';
 
 // Use the same simulation boundary for the pose, trail and gauge.
 export function actionPhase(a, timeMs) {
@@ -24,14 +24,14 @@ export function actionDisplay(u, timeMs = S.timeMs) {
             color: cd.available ? '#65e6ae' : '#f5b24d',
         };
     }
-    if (a.kind === 'raidWindup' || a.kind === 'raidStrike') {
-        const endMs = raidImpactMs(u);
-        const { windupMs, strikeMs } = TYPES[u.t];
+    if (a.kind === 'windup' || a.kind === 'attack') {
+        const endMs = boundaryMs(a.impactMs);
+        const durationMs = endMs - a.windupStartMs;
         const remainingMs = Math.max(0, endMs - timeMs);
         return {
-            label: a.kind === 'raidWindup' ? '공격 시전' : '타격 중',
+            label: a.kind === 'windup' ? '공격 준비' : '공격 발동',
             cast: true,
-            progress: clamp(1 - remainingMs / (windupMs + strikeMs), 0, 1),
+            progress: clamp(1 - remainingMs / durationMs, 0, 1),
             remainingMs,
             color: '#ff6552',
         };
