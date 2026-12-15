@@ -90,6 +90,19 @@ export function raidPlan(boss, players, board, width, height) {
         return cells;
     };
     const strike = (cells, x, y) => ({ kind: 'strike', cells, x, y });
+    const bestStrike = (plans) =>
+        plans
+            .map((plan) => ({
+                plan,
+                hits: plan.cells.filter(([x, y]) => at(x, y)?.s === boss.raidFor).length,
+            }))
+            .sort(
+                (a, b) =>
+                    b.hits - a.hits ||
+                    relative(a.plan.x, a.plan.y) - relative(b.plan.x, b.plan.y) ||
+                    relative(...a.plan.cells.at(-1)) - relative(...b.plan.cells.at(-1)),
+            )
+            .find(({ hits }) => hits)?.plan;
     if (type.pattern === 'slam') {
         const cells = around(boss.x, boss.y, true).filter(([x, y]) => x !== boss.x || y !== boss.y);
         if (cells.some(([x, y]) => at(x, y)?.s === boss.raidFor))
@@ -99,29 +112,27 @@ export function raidPlan(boss, players, board, width, height) {
         const lanes = [];
         for (const [dx, dy] of DIRS) {
             const cells = [];
-            let landing = -1;
+            // A wall or occupied last cell limits travel, not the telegraphed hit line.
+            let landing = [boss.x, boss.y];
             for (let n = 1; n <= type.range; n++) {
                 const x = boss.x + dx * n,
                     y = boss.y + dy * n;
                 if (!inside(x, y)) break;
                 cells.push([x, y]);
-                if (!at(x, y)) landing = cells.length - 1;
+                if (!at(x, y)) landing = [x, y];
             }
-            if (landing < 0) continue;
-            const path = cells.slice(0, landing + 1);
-            const count = path.filter(([x, y]) => at(x, y)?.s === boss.raidFor).length;
-            if (count) lanes.push({ path, count, end: path.at(-1) });
+            if (cells.length) lanes.push(strike(cells, ...landing));
         }
-        lanes.sort((a, b) => b.count - a.count || relative(...a.end) - relative(...b.end));
-        if (lanes.length) return strike(lanes[0].path, ...lanes[0].end);
+        const charge = bestStrike(lanes);
+        if (charge) return charge;
     }
     if (type.pattern === 'pounce') {
         for (const target of targets.slice().reverse()) {
             const choices = DIRS.map(([dx, dy]) => [target.x + dx, target.y + dy]).filter(
                 ([x, y]) => inside(x, y) && !at(x, y),
             );
-            choices.sort((a, b) => relative(...a) - relative(...b));
-            if (choices.length) return strike(around(...choices[0], false), ...choices[0]);
+            const pounce = bestStrike(choices.map(([x, y]) => strike(around(x, y, false), x, y)));
+            if (pounce) return pounce;
         }
     }
     const target = targets[0];

@@ -1,5 +1,6 @@
 import {
     S,
+    TIME,
     W,
     H,
     roundDurationMs,
@@ -260,6 +261,56 @@ function attackRank(u, q, b) {
 function chooseAttack(u, att, b = occFor(u)) {
     return att.slice().sort((a, c) => lex(attackRank(u, a, b), attackRank(u, c, b)))[0] || null;
 }
+// Resolve each transition on its own simulation boundary, as in step().
+function boundaryMs(ms) {
+    return TIME.tickToMs(TIME.ceilTicks(Math.ceil(ms - EPS)));
+}
+function returnMs(outboundMs) {
+    return clamp(outboundMs * 0.8, 140, 290);
+}
+function planRaidResponse(u, b, now, elapsed, hit, moves, exposed) {
+    const boss = bossFor(u.s);
+    const a = boss.act;
+    const winding = a.kind === 'raidWindup';
+    const strikeMs = winding
+        ? boundaryMs(boundaryMs(a.endMs) + BOSS_TYPES[boss.t].strikeMs)
+        : boundaryMs(a.endMs);
+    const x = winding ? a.landingX : a.toX,
+        y = winding ? a.landingY : a.toY;
+    const relocating = x !== boss.x || y !== boss.y;
+    // Player hits resolve before the boss. New moves only commit after its strike.
+    if (hit) {
+        const flightMs = travelMs(u, hit.x, hit.y);
+        const impactMs = boundaryMs(now + flightMs);
+        const beforeEnd = elapsed + flightMs <= roundDurationMs(S.round) - 0.1;
+        if (beforeEnd && (!relocating || impactMs <= strikeMs)) {
+            const lethal = impactMs <= strikeMs && attackDamage(u, boss) >= boss.hp + boss.shield;
+            const releasedMs = boundaryMs(impactMs + returnMs(flightMs));
+            const nextMs = u.openingPending
+                ? releasedMs
+                : Math.max(releasedMs, boundaryMs(now + actionCooldownMs(u)));
+            if (!exposed || lethal || !moves.length || nextMs < strikeMs)
+                return {
+                    kind: 'attack',
+                    q: hit,
+                    reason: lethal
+                        ? '보스 마무리'
+                        : exposed && moves.length
+                          ? '회피 전 공격'
+                          : '공격',
+                };
+        }
+    }
+    if (!moves.length || elapsed >= roundDurationMs(S.round) - 180)
+        return { kind: 'wait', reason: '이동 경로 없음' };
+    // Only the first step must be legal now. Evaluate follow-up paths after landing.
+    const future = relocating ? landingBoard(boss, x, y, b).b : b;
+    if (!exposed && attacksFrom(u, future).length)
+        return { kind: 'wait', reason: '보스 착지 대기' };
+    const q = chooseMove(u, future, moves);
+    if (q) return { kind: 'move', q, reason: exposed ? '보스 공격 회피' : '공격 위치 선점' };
+    return { kind: 'wait', reason: u.t === 'k' ? '장군 위치 유지' : '공격 경로 없음 · 대기' };
+}
 function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
     if (!idle(u)) return { kind: 'wait', reason: `${actionLabel(u.act.kind)} 중` };
     // Skip expensive searches while charging, except for the selected preview.
@@ -275,18 +326,10 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
         safe = (x, y) => !danger.some(([dx, dy]) => dx === x && dy === y),
         mov = opt.filter((q) => !q.v && safe(q.x, q.y)),
         hit = chooseAttack(u, att, b);
-    // Evade through ordinary legal moves; never teleport or spend an uncharged gauge.
-    if (danger.length && !safe(u.x, u.y)) {
-        const escape = mov
-            .slice()
-            .sort(
-                (a, c) =>
-                    dist(u.x, u.y, a.x, a.y) - dist(u.x, u.y, c.x, c.y) ||
-                    relKey(a.x, a.y, u.s) - relKey(c.x, c.y, u.s),
-            )[0];
-        return escape && ready(u, now) && elapsed < roundDurationMs(S.round) - 180
-            ? { kind: 'move', q: escape, reason: '보스 공격 회피' }
-            : { kind: 'wait', reason: '위험 범위 · 회피 충전 대기' };
+    if (danger.length) {
+        if (!ready(u, now))
+            return { kind: 'wait', reason: '행동 충전 중', remainingMs: u.readyAtMs - now };
+        return planRaidResponse(u, b, now, elapsed, hit, mov, !safe(u.x, u.y));
     }
     // The king makes ordinary safety moves on its own turn, not a hit reaction.
     if (
@@ -299,8 +342,6 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
         if (q) return { kind: 'move', q, reason: '장군 안전 확보' };
     }
     if (hit) {
-        if (danger.length && !safe(hit.x, hit.y))
-            return { kind: 'wait', reason: '보스 공격 범위 대기' };
         if (!ready(u, now))
             return {
                 kind: 'wait',
@@ -658,7 +699,7 @@ function impact(u) {
             landedHit: !!a.landedHit,
             killed: !!a.killed,
             startMs: S.timeMs,
-            endMs: S.timeMs + clamp((a.impactMs - a.startMs) * 0.8, 140, 290),
+            endMs: S.timeMs + returnMs(a.impactMs - a.startMs),
             fromX: a.toX,
             fromY: a.toY,
             toX: u.x,
