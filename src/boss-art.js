@@ -39,7 +39,9 @@ export async function loadBossArt(world) {
             parts.push(part);
         }
     }
-    const frames = Object.fromEntries(parts.map(({ name, frame, pivot }) => [name, { frame, pivot }]));
+    const frames = Object.fromEntries(
+        parts.map(({ name, frame, pivot }) => [name, { frame, pivot }]),
+    );
     if (Object.keys(frames).length !== parts.length) throw new Error('Duplicate boss part');
     const atlas = world.registerAtlas(
         {
@@ -78,7 +80,14 @@ function drawPortrait(atlas, rig, canvas) {
         ctx.rotate(part.rotation ?? 0);
         ctx.scale(...part.scale);
         const sprite = atlas.get(part.name);
-        ctx.drawImage(atlas.image, ...sprite.frame, sprite.x, sprite.y, sprite.width, sprite.height);
+        ctx.drawImage(
+            atlas.image,
+            ...sprite.frame,
+            sprite.x,
+            sprite.y,
+            sprite.width,
+            sprite.height,
+        );
         ctx.restore();
     }
 }
