@@ -134,6 +134,25 @@ try {
     };
     page.on('request', captureRequest);
     await page.locator('#menuStart').click();
+    await page.locator('#modeRaid').click();
+    await page.waitForURL('**/?raid=1');
+    await page.locator('#augmentChoices [data-augment]').first().click();
+    const run = await page.evaluate(() => {
+        const g = window.__game;
+        const s = g.state;
+        const boss = s.units.find((u) => u.raidFor === 0);
+        const mode = [s.bossMode, s.raid.length, !!g.king(1), g.types[boss.t].pattern];
+        g.startBattle();
+        for (let i = 0; i < 300 && s.phase === 'battle'; i++) g.step();
+        g.renderUI();
+        return { mode, phase: s.phase, winner: s.winner };
+    });
+    assert.deepEqual(run, { mode: [true, 1, false, 'slam'], phase: 'end', winner: 1 });
+    await page.locator('#again').click();
+    await page.locator('#augmentDialog').waitFor({ state: 'visible' });
+    assert.equal(await page.evaluate(() => window.__game.state.bossMode), true);
+    await page.goBack();
+    await page.locator('#menuStart').click();
     await page.locator('#modeSolo').click();
     await page.waitForURL('**/?tutorial=1');
     await page.waitForFunction(() => window.__game?.state?.phase === 'shop');

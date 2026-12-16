@@ -6,9 +6,9 @@ import { W, H, get } from './game.js';
 
 // Pure presentation sampling. Attack/HP/cooldown/positions remain the model's responsibility.
 const STYLES = {
-    bt: { color: 'jade', kind: 'shock', power: 1.5, sparks: 16 },
-    bb: { color: 'gold', kind: 'charge', power: 1.55, sparks: 14 },
-    bg: { color: 'flame', kind: 'shock', power: 1.6, sparks: 15 },
+    slam: { color: 'jade', kind: 'shock', power: 1.5, sparks: 16 },
+    charge: { color: 'gold', kind: 'charge', power: 1.55, sparks: 14 },
+    pounce: { color: 'flame', kind: 'shock', power: 1.6, sparks: 15 },
     p: { color: 'gold', kind: 'thrust', power: 0.88, sparks: 7 },
     g: { color: 'azure', kind: 'slash', power: 0.85, sparks: 8 },
     h: { color: 'azure', kind: 'charge', power: 1.1, sparks: 10 },
@@ -17,6 +17,7 @@ const STYLES = {
     r: { color: 'gold', kind: 'charge', power: 1.18, sparks: 10 },
     k: { color: 'gold', kind: 'slash', power: 1.16, sparks: 11 },
 };
+const styleFor = (type) => STYLES[BOSS_TYPES[type]?.pattern ?? type];
 const RGB = {
     gold: [1, 0.68, 0.26],
     azure: [0.25, 0.65, 1],
@@ -189,7 +190,7 @@ function sweepArc(world, a, color, radius, width, opacity, head = null) {
 export function drawRaidWarning(world, boss, timeMs) {
     const a = boss.act;
     const pattern = a.pattern;
-    const st = STYLES[boss.t];
+    const st = styleFor(boss.t);
     const phase = actionPhase(a, timeMs);
     const striking = a.kind === 'attack';
     const urgent = striking ? 1 : phase;
@@ -253,7 +254,7 @@ export function drawRaidWarning(world, boss, timeMs) {
 function drawRaidMotion(world, u, pos, timeMs) {
     const a = u.act;
     const pattern = a.pattern;
-    const st = STYLES[u.t];
+    const st = styleFor(u.t);
     const t = actionPhase(a, timeMs);
     const pulse = Math.sin(t * Math.PI);
     if (pattern === 'sweep') {
@@ -417,7 +418,7 @@ function drawProc(world, e, p, t) {
             fx(world, 'spark', 'gold', p.x + dx * f, p.y + dy * f, 46, 18, angle, alpha, alpha * 2);
         }
     }
-    const color = STYLES[e.sourceType].color;
+    const color = styleFor(e.sourceType).color;
     const fade = (1 - t) ** 2;
     const d = 1 - (1 - sat(t * 1.5)) ** 3;
     const w = (38 + 50 * d) * unitViewScale(e.y);
@@ -507,7 +508,7 @@ export function drawAttackMotion(world, u, pos, timeMs) {
         drawRaidMotion(world, u, pos, timeMs);
         return;
     }
-    const style = STYLES[u.t],
+    const style = styleFor(u.t),
         phase = actionPhase(a, timeMs);
     const p = proj(pos.x, pos.y),
         angle = poseAngle(a),
@@ -717,7 +718,7 @@ export function drawFragments(world, fragments, time, arena) {
 function impactStyle(e) {
     if (e.kind === 'counter') return { color: 'azure', kind: 'slash', power: 1.24, sparks: 10 };
     if (e.critical) return { color: 'flame', kind: 'charge', power: 1.5, sparks: 12 };
-    return STYLES[e.sourceType] ?? STYLES.p;
+    return styleFor(e.sourceType) ?? STYLES.p;
 }
 export function collectImpactLights(world, events, timeMs) {
     for (const e of events) {
@@ -728,7 +729,7 @@ export function collectImpactLights(world, events, timeMs) {
             continue;
         }
         if (e.kind === 'raidImpact') {
-            const st = STYLES[e.sourceType];
+            const st = styleFor(e.sourceType);
             const p = proj(e.x, e.y);
             const fall = (1 - sat((timeMs - e.timeMs) / 380)) ** 2;
             world.pointLight(p.x, p.y - 12, 40, 142, RGB[st.color], 2.1 * fall);
@@ -857,7 +858,7 @@ function drawJudgment(world, e, p, age, ground) {
 }
 function drawRaidImpact(world, e, age, layer) {
     const pattern = e.pattern;
-    const st = STYLES[e.sourceType];
+    const st = styleFor(e.sourceType);
     const p = proj(e.x, e.y);
     const from = proj(e.fromX, e.fromY);
     const f = sat(age / 650);

@@ -3,6 +3,7 @@ import { BOSS_TYPES } from './raid.js';
 import { viewProj } from './board-art.js';
 
 let rigs;
+const portraits = new Map();
 export const isBoss = (u) => Object.hasOwn(BOSS_TYPES, u.t || u);
 export async function loadBossArt(world) {
     const image = new Image();
@@ -44,6 +45,42 @@ export async function loadBossArt(world) {
         parts,
     );
     rigs = data.rigs;
+    for (const [type, rig] of Object.entries(rigs)) {
+        const portrait = document.createElement('canvas');
+        portrait.width = portrait.height = 128;
+        drawPortrait(image, rig, portrait);
+        portraits.set(type, portrait);
+    }
+    document.getElementById('raidPortrait').getContext('2d').drawImage(portraits.get('b03'), 0, 0);
+}
+export function showRaidPortrait(type) {
+    const avatar = document.querySelector('.team.right .king-avatar');
+    if (avatar.dataset.boss === type) return;
+    avatar.dataset.boss = type;
+    avatar.querySelector('canvas')?.remove();
+    if (type) avatar.append(portraits.get(type));
+}
+// Reuse the decoded atlas once on the mode picker, before the splash closes.
+function drawPortrait(image, rig, canvas) {
+    const ctx = canvas.getContext('2d');
+    const scale = (canvas.height * 0.76) / rig.baseHeight;
+    for (const part of rig.parts) {
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height * 0.88);
+        ctx.scale(scale, scale);
+        ctx.translate(...part.offset);
+        ctx.rotate(part.rotation ?? 0);
+        ctx.scale(...part.scale);
+        ctx.drawImage(
+            image,
+            ...part.frame,
+            -part.pivot[0],
+            -part.pivot[1],
+            part.frame[2],
+            part.frame[3],
+        );
+        ctx.restore();
+    }
 }
 // Visual motion only. The authoritative arrival and damage remain at the model's strike end.
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -98,7 +135,7 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const distance = Math.hypot(dx, dy);
     const lateral = distance ? Math.abs(dx) / distance : 1;
     const boardDx = sweep ? action.dx : action ? action.toX - action.fromX : 0;
-    const face = boardDx ? Math.sign(dx) : pose.face;
+    const face = (boardDx ? Math.sign(dx) : pose.face) * (rig.facing ?? 1);
     // Foreshorten a vertical charge; a 2D side-view sprite cannot be turned into a rear view.
     const foreshorten = pattern === 'charge' && (windup || strike) ? 0.84 + 0.16 * lateral : 1;
     const lean = pose.lean * 0.65 - profile.tilt * charge + (strike ? profile.tilt * swing : 0);
@@ -142,6 +179,7 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
             // and turtle shell curls have separate authored attachments; keep their rigid fit.
             if (pattern === 'pounce' || sweep) rot = -0.13 * charge + 0.16 * swing * Number(strike);
         }
+        rot += part.rotation ?? 0;
         const pc = Math.cos(rot);
         const ps = Math.sin(rot);
         world.sprite(

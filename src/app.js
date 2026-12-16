@@ -21,10 +21,10 @@ function home(rematch = false) {
     startLocal(true);
     if (rematch) lobby.open({ auto: true });
 }
-function play(tutorial) {
+function play(mode) {
     hasLocalMenu = true;
-    history.pushState({ localMatch: true }, '', tutorial ? '?tutorial=1' : '?play=1');
-    startLocal(false);
+    history.pushState({ localMatch: true }, '', '?' + mode + '=1');
+    enterGame();
 }
 export async function prepareGame(boot) {
     if (window.self === window.top) initPwa();
@@ -37,13 +37,14 @@ export async function prepareGame(boot) {
     viewState.returnHome = home;
     lobby = createOnlineLobby();
     $('menuStart').onclick = () => $('modeDialog').showModal();
-    $('modeSolo').onclick = () => play(!tutorialCompleted());
+    $('modeSolo').onclick = () => play(tutorialCompleted() ? 'play' : 'tutorial');
+    $('modeRaid').onclick = () => play('raid');
     $('modeClose').onclick = () => $('modeDialog').close();
     $('modeOnline').onclick = () => {
         $('modeDialog').close();
         lobby.open();
     };
-    $('menuTutorial').onclick = () => play(true);
+    $('menuTutorial').onclick = () => play('tutorial');
     window.addEventListener('popstate', () => {
         if (viewState.online) viewState.online.exit();
         else enterGame();
@@ -55,8 +56,10 @@ export async function prepareGame(boot) {
 
 export function enterGame() {
     const params = new URLSearchParams(location.search);
-    const playing = params.has('play') || params.has('tutorial');
-    if (playing || !document.body.classList.contains('showcase-mode')) startLocal(!playing);
+    const bossMode = params.has('raid');
+    const playing = bossMode || params.has('play') || params.has('tutorial');
+    if (playing || !document.body.classList.contains('showcase-mode'))
+        startLocal(!playing, bossMode);
     const code = params.get('room');
     if (!playing && (code || params.has('match'))) lobby.open({ code, auto: params.has('match') });
 }

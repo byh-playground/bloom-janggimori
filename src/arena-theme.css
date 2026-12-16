@@ -50,6 +50,13 @@ body:not(.showcase-mode) #gameScreen {
     left: auto;
     right: -5px;
 }
+.king-avatar:has(canvas) svg {
+    display: none;
+}
+.king-avatar canvas {
+    width: 100%;
+    height: 100%;
+}
 .king-avatar svg {
     width: 150%;
     height: 150%;
@@ -114,7 +121,7 @@ body:not(.showcase-mode) #gameScreen {
     font-size: 0;
 }
 #gameScreen #roundLabel:before {
-    content: attr(data-round) '라운드';
+    content: attr(data-round);
     font-size: 11px;
     letter-spacing: -0.3px;
     color: #fff584;
@@ -1190,4 +1197,8 @@ body.battle-mode #gameScreen .team .team-wallet-line:has(#battleGold:not([hidden
     #gameScreen .arena-context .cd-chip:has(.selected-move:not([hidden])) .cd-value {
         display: none;
     }
+}
+
+body.battle-mode #gameScreen:has(#endOverlay.show) .command-dock::before {
+    display: none;
 }

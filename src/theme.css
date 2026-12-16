@@ -130,7 +130,7 @@ dialog button:active:not(:disabled),
     gap: 15px;
     padding: 22px 18px 20px;
 }
-#modeDialog :is(#modeSolo, #modeOnline) {
+#modeDialog :is(#modeSolo, #modeOnline, #modeRaid) {
     display: grid;
     grid-template-columns: 55px minmax(0, 1fr) 15px;
     align-items: center;
@@ -147,7 +147,7 @@ dialog button:active:not(:disabled),
 #onlineHost {
     background: var(--soda);
 }
-#modeDialog :is(#modeSolo, #modeOnline)::after {
+#modeDialog :is(#modeSolo, #modeOnline, #modeRaid)::after {
     content: '';
     width: 9px;
     height: 9px;
@@ -161,7 +161,14 @@ dialog button:active:not(:disabled),
     font-weight: 700;
     margin-top: 3px;
 }
-#modeDialog svg {
+#modeRaid {
+    background: linear-gradient(#ffddc0, #ff9c88 57%, #ff867b 58%);
+}
+#raidPortrait {
+    pointer-events: none;
+    aspect-ratio: 1;
+}
+#modeDialog :is(svg, canvas) {
     width: 55px;
     height: 55px;
     filter: drop-shadow(0 2px #541e433d);
@@ -311,9 +318,13 @@ dialog button:active:not(:disabled),
     #soundDialog .primary {
         height: 42px;
     }
-    #modeDialog :is(#modeSolo, #modeOnline) {
-        min-height: 65px;
+    #modeDialog :is(#modeSolo, #modeOnline, #modeRaid) {
+        min-height: 58px;
         padding-block: 3px;
+    }
+    #modeDialog :is(svg, canvas) {
+        width: 46px;
+        height: 46px;
     }
     #onlineChoices {
         gap: 6px;
