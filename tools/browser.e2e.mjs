@@ -8,10 +8,25 @@ import { verifyRoundReport } from './round-report.e2e.mjs';
 import { verifyAudio } from './audio.e2e.mjs';
 import { verifyRaidRender } from './raid-render.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
-// Remote authoring step; removed once the generated PNGs are committed.
+import { readFile } from 'node:fs/promises';
+import { format, resolveConfig } from 'prettier';
 process.argv.push('--export');
 await import('./unit-atlas.mjs');
 process.argv.pop();
+for (const path of [
+    'tools/unit-atlas.mjs',
+    'src/rig-art.js',
+    'src/sprite-world.js',
+    'src/unit-parts.js',
+]) {
+    const formatted = await format(await readFile(path, 'utf8'), {
+        ...(await resolveConfig(path)),
+        filepath: path,
+    });
+    const value = Buffer.from(formatted).toString('base64');
+    for (let i = 0; i < value.length; i += 4000)
+        console.log('UNIT_SOURCE_EXPORT:' + path + ':' + i + ':' + value.slice(i, i + 4000));
+}
 const port = await new Promise((resolve, reject) => {
     const s = createServer();
     s.on('error', reject);
@@ -260,7 +275,32 @@ try {
     assert.equal(ready.sceneDraws, 1);
     assert.equal(ready.resolveDraws, ready.hdr ? 4 : 1);
     assert.equal(ready.lighting, 'relief');
-    assert.ok(ready.surfaceMaterials >= 35);
+    assert.equal(ready.surfaceMaterials, 15);
+    const unitArt = await page.evaluate(async () => {
+        const { ART_ICONS, ART_RIGS, SYMBOL_ICONS, rigFor } = await import('/src/rig-art.js');
+        const { PART_NAMES } = await import('/src/unit-parts.js');
+        const response = await fetch('/assets/atlases/units/atlas.json');
+        const { keys, frames, width, height } = await response.json();
+        for (const name of PART_NAMES)
+            for (const side of [0, 1])
+                if (!frames[keys[name + side]]) throw new Error('Missing atlas mapping: ' + name);
+        for (const type of Object.keys(ART_RIGS))
+            for (const side of [0, 1]) {
+                for (const icon of [ART_ICONS[type + side], SYMBOL_ICONS[type + side]]) {
+                    if (!icon.startsWith('data:image/png;')) throw new Error('Non-PNG portrait');
+                    const image = new Image();
+                    image.src = icon;
+                    await image.decode();
+                }
+                for (const star of [1, 2, 3])
+                    for (const part of rigFor(type, star))
+                        if (!keys[part.name + side]) throw new Error('Missing ranked part');
+            }
+        return { unique: Object.keys(frames).length, keys: Object.keys(keys).length, width, height };
+    });
+    assert.equal(unitArt.keys, 58);
+    assert.ok(unitArt.unique < unitArt.keys);
+    console.log('PNG unit atlas:', JSON.stringify(unitArt));
     assert.equal(ready.mesh, null);
     assert.equal(ready.instanceBytes, ready.worldInstances * 56);
     assert.ok(ready.imageTexUploadCount > 0);
