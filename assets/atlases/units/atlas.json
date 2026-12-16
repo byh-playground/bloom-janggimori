@@ -1,0 +1,558 @@
+{
+  "width": 512,
+  "height": 358,
+  "frames": {
+    "spear0": {
+      "frame": [
+        2,
+        2,
+        28,
+        93
+      ],
+      "pivot": [
+        14,
+        60
+      ]
+    },
+    "scepter0": {
+      "frame": [
+        34,
+        2,
+        36,
+        84
+      ],
+      "pivot": [
+        18,
+        54
+      ]
+    },
+    "elephantHead0": {
+      "frame": [
+        74,
+        2,
+        69,
+        67
+      ],
+      "pivot": [
+        32,
+        39
+      ]
+    },
+    "elephantBody0": {
+      "frame": [
+        147,
+        2,
+        88,
+        66
+      ],
+      "pivot": [
+        44,
+        34
+      ]
+    },
+    "elephantBody1": {
+      "frame": [
+        239,
+        2,
+        88,
+        66
+      ],
+      "pivot": [
+        44,
+        34
+      ]
+    },
+    "horseHead0": {
+      "frame": [
+        331,
+        2,
+        60,
+        65
+      ],
+      "pivot": [
+        23,
+        36
+      ]
+    },
+    "head0": {
+      "frame": [
+        395,
+        2,
+        72,
+        64
+      ],
+      "pivot": [
+        35,
+        46
+      ]
+    },
+    "sword0": {
+      "frame": [
+        471,
+        2,
+        24,
+        61
+      ],
+      "pivot": [
+        12,
+        39
+      ]
+    },
+    "shield0": {
+      "frame": [
+        2,
+        99,
+        48,
+        60
+      ],
+      "pivot": [
+        24,
+        31
+      ]
+    },
+    "shield1": {
+      "frame": [
+        54,
+        99,
+        48,
+        60
+      ],
+      "pivot": [
+        24,
+        31
+      ]
+    },
+    "chariot0": {
+      "frame": [
+        106,
+        99,
+        83,
+        58
+      ],
+      "pivot": [
+        41,
+        37
+      ]
+    },
+    "chariot1": {
+      "frame": [
+        193,
+        99,
+        83,
+        58
+      ],
+      "pivot": [
+        41,
+        37
+      ]
+    },
+    "horseBody0": {
+      "frame": [
+        280,
+        99,
+        78,
+        54
+      ],
+      "pivot": [
+        39,
+        28
+      ]
+    },
+    "horseBody1": {
+      "frame": [
+        362,
+        99,
+        78,
+        54
+      ],
+      "pivot": [
+        39,
+        28
+      ]
+    },
+    "cape0": {
+      "frame": [
+        2,
+        163,
+        72,
+        52
+      ],
+      "pivot": [
+        36,
+        9
+      ]
+    },
+    "elephantEar0": {
+      "frame": [
+        78,
+        163,
+        48,
+        52
+      ],
+      "pivot": [
+        31,
+        29
+      ]
+    },
+    "flag0": {
+      "frame": [
+        130,
+        163,
+        40,
+        49
+      ],
+      "pivot": [
+        9,
+        45
+      ]
+    },
+    "flag1": {
+      "frame": [
+        174,
+        163,
+        40,
+        49
+      ],
+      "pivot": [
+        9,
+        45
+      ]
+    },
+    "wingedCirclet0": {
+      "frame": [
+        218,
+        163,
+        110,
+        49
+      ],
+      "pivot": [
+        55,
+        59
+      ]
+    },
+    "wingedCirclet1": {
+      "frame": [
+        332,
+        163,
+        110,
+        49
+      ],
+      "pivot": [
+        55,
+        59
+      ]
+    },
+    "helmet0": {
+      "frame": [
+        2,
+        219,
+        74,
+        47
+      ],
+      "pivot": [
+        36,
+        59
+      ]
+    },
+    "helmet1": {
+      "frame": [
+        80,
+        219,
+        74,
+        47
+      ],
+      "pivot": [
+        36,
+        59
+      ]
+    },
+    "elephantTrunk0": {
+      "frame": [
+        158,
+        219,
+        54,
+        45
+      ],
+      "pivot": [
+        14,
+        15
+      ]
+    },
+    "barrel0": {
+      "frame": [
+        216,
+        219,
+        88,
+        44
+      ],
+      "pivot": [
+        40,
+        22
+      ]
+    },
+    "wheel0": {
+      "frame": [
+        308,
+        219,
+        44,
+        44
+      ],
+      "pivot": [
+        22,
+        22
+      ]
+    },
+    "cannonBase0": {
+      "frame": [
+        356,
+        219,
+        78,
+        43
+      ],
+      "pivot": [
+        39,
+        26
+      ]
+    },
+    "crown0": {
+      "frame": [
+        2,
+        270,
+        74,
+        43
+      ],
+      "pivot": [
+        37,
+        52
+      ]
+    },
+    "crown1": {
+      "frame": [
+        80,
+        270,
+        74,
+        43
+      ],
+      "pivot": [
+        37,
+        52
+      ]
+    },
+    "circlet0": {
+      "frame": [
+        158,
+        270,
+        73,
+        42
+      ],
+      "pivot": [
+        36,
+        53
+      ]
+    },
+    "circlet1": {
+      "frame": [
+        235,
+        270,
+        73,
+        42
+      ],
+      "pivot": [
+        36,
+        53
+      ]
+    },
+    "elephantLeg0": {
+      "frame": [
+        312,
+        270,
+        33,
+        42
+      ],
+      "pivot": [
+        17,
+        12
+      ]
+    },
+    "torso0": {
+      "frame": [
+        349,
+        270,
+        54,
+        42
+      ],
+      "pivot": [
+        27,
+        8
+      ]
+    },
+    "torso1": {
+      "frame": [
+        407,
+        270,
+        54,
+        42
+      ],
+      "pivot": [
+        27,
+        8
+      ]
+    },
+    "arm0": {
+      "frame": [
+        465,
+        270,
+        27,
+        39
+      ],
+      "pivot": [
+        13,
+        10
+      ]
+    },
+    "arm1": {
+      "frame": [
+        2,
+        317,
+        27,
+        39
+      ],
+      "pivot": [
+        13,
+        10
+      ]
+    },
+    "horseLeg0": {
+      "frame": [
+        33,
+        317,
+        28,
+        39
+      ],
+      "pivot": [
+        14,
+        11
+      ]
+    },
+    "elephantTail0": {
+      "frame": [
+        65,
+        317,
+        28,
+        33
+      ],
+      "pivot": [
+        24,
+        7
+      ]
+    },
+    "horseTail0": {
+      "frame": [
+        97,
+        317,
+        43,
+        33
+      ],
+      "pivot": [
+        38,
+        16
+      ]
+    },
+    "boot0": {
+      "frame": [
+        144,
+        317,
+        29,
+        30
+      ],
+      "pivot": [
+        15,
+        10
+      ]
+    },
+    "plume0": {
+      "frame": [
+        177,
+        317,
+        51,
+        30
+      ],
+      "pivot": [
+        5,
+        18
+      ]
+    },
+    "plume1": {
+      "frame": [
+        232,
+        317,
+        51,
+        30
+      ],
+      "pivot": [
+        5,
+        18
+      ]
+    }
+  },
+  "keys": {
+    "head0": "head0",
+    "head1": "head0",
+    "helmet0": "helmet0",
+    "helmet1": "helmet1",
+    "circlet0": "circlet0",
+    "circlet1": "circlet1",
+    "wingedCirclet0": "wingedCirclet0",
+    "wingedCirclet1": "wingedCirclet1",
+    "plume0": "plume0",
+    "plume1": "plume1",
+    "torso0": "torso0",
+    "torso1": "torso1",
+    "arm0": "arm0",
+    "arm1": "arm1",
+    "boot0": "boot0",
+    "boot1": "boot0",
+    "spear0": "spear0",
+    "spear1": "spear0",
+    "sword0": "sword0",
+    "sword1": "sword0",
+    "shield0": "shield0",
+    "shield1": "shield1",
+    "crown0": "crown0",
+    "crown1": "crown1",
+    "cape0": "cape0",
+    "cape1": "cape0",
+    "scepter0": "scepter0",
+    "scepter1": "scepter0",
+    "horseBody0": "horseBody0",
+    "horseBody1": "horseBody1",
+    "horseHead0": "horseHead0",
+    "horseHead1": "horseHead0",
+    "horseLeg0": "horseLeg0",
+    "horseLeg1": "horseLeg0",
+    "horseTail0": "horseTail0",
+    "horseTail1": "horseTail0",
+    "elephantBody0": "elephantBody0",
+    "elephantBody1": "elephantBody1",
+    "elephantHead0": "elephantHead0",
+    "elephantHead1": "elephantHead0",
+    "elephantEar0": "elephantEar0",
+    "elephantEar1": "elephantEar0",
+    "elephantTrunk0": "elephantTrunk0",
+    "elephantTrunk1": "elephantTrunk0",
+    "elephantLeg0": "elephantLeg0",
+    "elephantLeg1": "elephantLeg0",
+    "elephantTail0": "elephantTail0",
+    "elephantTail1": "elephantTail0",
+    "cannonBase0": "cannonBase0",
+    "cannonBase1": "cannonBase0",
+    "barrel0": "barrel0",
+    "barrel1": "barrel0",
+    "wheel0": "wheel0",
+    "wheel1": "wheel0",
+    "chariot0": "chariot0",
+    "chariot1": "chariot1",
+    "flag0": "flag0",
+    "flag1": "flag1"
+  }
+}

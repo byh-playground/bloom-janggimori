@@ -8,25 +8,6 @@ import { verifyRoundReport } from './round-report.e2e.mjs';
 import { verifyAudio } from './audio.e2e.mjs';
 import { verifyRaidRender } from './raid-render.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { format, resolveConfig } from 'prettier';
-process.argv.push('--export');
-await import('./unit-atlas.mjs');
-process.argv.pop();
-for (const path of [
-    'tools/unit-atlas.mjs',
-    'src/rig-art.js',
-    'src/sprite-world.js',
-    'src/unit-parts.js',
-]) {
-    const formatted = await format(await readFile(path, 'utf8'), {
-        ...(await resolveConfig(path)),
-        filepath: path,
-    });
-    const value = Buffer.from(formatted).toString('base64');
-    for (let i = 0; i < value.length; i += 4000)
-        console.log('UNIT_SOURCE_EXPORT:' + path + ':' + i + ':' + value.slice(i, i + 4000));
-}
 const port = await new Promise((resolve, reject) => {
     const s = createServer();
     s.on('error', reject);
@@ -296,7 +277,12 @@ try {
                     for (const part of rigFor(type, star))
                         if (!keys[part.name + side]) throw new Error('Missing ranked part');
             }
-        return { unique: Object.keys(frames).length, keys: Object.keys(keys).length, width, height };
+        return {
+            unique: Object.keys(frames).length,
+            keys: Object.keys(keys).length,
+            width,
+            height,
+        };
     });
     assert.equal(unitArt.keys, 58);
     assert.ok(unitArt.unique < unitArt.keys);
