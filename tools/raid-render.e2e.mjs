@@ -60,7 +60,9 @@ export async function verifyRaidRender(page) {
                 gl.getError() !== 0 ||
                 !samples.some(([r, g, b, a]) => a === 255 && r + g + b > 120)
             )
-                throw Error(type + ' ' + phase + ' invalid rendered frame ' + JSON.stringify(samples));
+                throw Error(
+                    type + ' ' + phase + ' invalid rendered frame ' + JSON.stringify(samples),
+                );
             return { phase, tick: g.state.tick, frame: stats.frame, samples };
         }
         for (const [type, def] of Object.entries(BOSS_TYPES)) {
