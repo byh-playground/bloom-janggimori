@@ -546,46 +546,7 @@ canvas {
     font-size: 11px;
     border-radius: 5px;
     padding: 3px 8px;
-    background: #13231fda;
-}
-.overlay[data-outcome='win'] {
-    --finish: #ffdb89;
-    --finish-glow: #b585303b;
-}
-.overlay[data-outcome='loss'] {
-    --finish: #ff9982;
-    --finish-glow: #bf513634;
-}
-.result {
-    text-align: center;
-    background:
-        radial-gradient(ellipse at top, var(--finish-glow, transparent), transparent 72%), #172f2a;
-    border: 1px solid var(--finish, #6d8270);
-    border-radius: 15px;
-    padding: 24px 25px;
-    max-width: 320px;
-    box-shadow: 0 12px 40px #0005;
-}
-.result h2 {
-    font-size: 30px;
-    margin: 0 0 8px;
-    color: var(--finish, var(--gold));
-}
-#resultCause {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    font-size: 12px;
-    color: var(--finish, var(--ink));
-}
-#resultCause::before,
-#resultCause::after {
-    content: '';
-    width: 28px;
-    height: 1px;
-    background: currentColor;
-    opacity: 0.55;
+    background: #49354ae8;
 }
 @media (prefers-reduced-motion: no-preference) {
     .overlay.show:not(.finish-focus) {
@@ -617,22 +578,6 @@ canvas {
     .overlay {
         padding: 6px;
     }
-    .result {
-        padding: 10px 18px;
-    }
-    .result p {
-        margin: 4px 0;
-    }
-}
-.result p {
-    font-size: 13px;
-    word-break: keep-all;
-    color: var(--muted);
-    line-height: 1.6;
-}
-.result button {
-    width: 100%;
-    margin-top: 10px;
 }
 .help {
     position: fixed;
@@ -1748,105 +1693,17 @@ body[data-skin='cute'] .team:not(.right) .hpbar > i {
     display: grid;
     place-items: center;
     padding: 18px;
-    background: #152627;
-    color: var(--ink);
+    background: linear-gradient(#85d9ff, #e2fbff 62%, #94dc98);
+    color: var(--cocoa);
+    font-weight: 900;
     text-align: center;
 }
 .render-status[hidden] {
     display: none;
 }
 
-/* Main menu: actual isolated gameplay above the primary controls. */
 [hidden] {
     display: none !important;
-}
-.main-menu {
-    display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
-    height: 100dvh;
-    max-width: 1100px;
-    margin: 0 auto;
-    background: #101c19;
-}
-.menu-stage {
-    position: relative;
-    min-height: 0;
-    overflow: hidden;
-    background: radial-gradient(ellipse at center, #45634d, #172a23 72%);
-}
-.showcase-host,
-.showcase-host iframe {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border: 0;
-    pointer-events: none;
-}
-.menu-stage::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(180deg, #10221fe6 0%, #10221f00 42%, #101c1980 100%);
-}
-.menu-brand {
-    position: absolute;
-    z-index: 1;
-    top: max(20px, env(safe-area-inset-top));
-    left: 0;
-    right: 0;
-    text-align: center;
-    pointer-events: none;
-    text-shadow: 0 3px 12px #09110e;
-}
-.menu-brand h1 {
-    color: #f8dfa3;
-    font-size: clamp(38px, 9vw, 78px);
-    letter-spacing: -0.09em;
-    line-height: 1.05;
-    margin: 6px 0;
-}
-.menu-brand p {
-    color: #e1e9d8;
-    margin: 8px 0 0;
-    font-weight: 650;
-}
-.menu-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    width: min(100%, 460px);
-    justify-self: center;
-    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
-}
-.menu-actions button {
-    height: 46px;
-    font-size: 15px;
-}
-.menu-actions .primary {
-    height: 56px;
-    font-size: 20px;
-}
-.menu-footer {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-.menu-actions .menu-settings {
-    min-height: 44px;
-    height: 44px;
-    padding: 0 12px;
-    background: transparent;
-    border-color: transparent;
-    color: var(--muted);
-    font-size: 12px;
-}
-.menu-version {
-    color: var(--muted);
-    font-size: 11px;
-    text-align: right;
 }
 body.showcase-mode .wrap {
     height: 100dvh;
@@ -1896,46 +1753,6 @@ body.showcase-mode .wrap {
     font-size: 10px;
     color: var(--gold);
 }
-@media (orientation: landscape) and (max-height: 520px) {
-    .menu-brand {
-        top: 6px;
-    }
-    .menu-brand h1 {
-        font-size: 38px;
-    }
-    .menu-actions {
-        grid-template-columns: 1fr 1fr;
-        padding: 6px 12px;
-    }
-    .menu-actions .primary,
-    .menu-actions button {
-        height: 40px;
-    }
-}
-
-/* Install remains secondary to starting the game. */
-.menu-actions .pwa-install {
-    min-height: 36px;
-    height: 36px;
-    background: transparent;
-    color: var(--muted);
-    border-color: #52685c;
-}
-.pwa-notice {
-    margin: 0;
-    padding: 3px 8px;
-    color: var(--muted);
-    font-size: 11px;
-    line-height: 1.45;
-    text-align: center;
-}
-@media (orientation: landscape) and (max-height: 520px) {
-    .menu-actions .pwa-install,
-    .pwa-notice {
-        grid-column: 1 / -1;
-    }
-}
-
 /* Duel lobby uses the same native dialog focus and viewport contract as the rules guide. */
 .duel-dialog {
     width: min(390px, calc(100% - 28px));

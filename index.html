@@ -6,7 +6,7 @@
         <title>장기모리 · 실시간 오토배틀러</title>
         <!-- bloom-pwa:start -->
         <link rel="manifest" href="manifest.webmanifest" />
-        <meta name="theme-color" content="#123e2d" />
+        <meta name="theme-color" content="#79d3ff" />
         <meta
             name="description"
             content="한 수의 배치, 열 초의 전투. 장기 기물을 모아 상대 장군을 쓰러뜨리는 실시간 전략 오토배틀러."
@@ -35,6 +35,11 @@
         <link rel="stylesheet" href="src/round-report.css" />
         <link rel="stylesheet" href="src/rank-feedback.css" />
         <link rel="stylesheet" href="src/shop-tip.css" />
+        <link rel="stylesheet" href="src/theme.css" />
+        <link rel="stylesheet" href="src/home.css" />
+        <link rel="stylesheet" href="src/arena-theme.css" />
+        <link rel="stylesheet" href="src/traits.css" />
+        <link rel="stylesheet" href="src/result.css" />
     </head>
     <body>
         <section id="mainMenu" class="main-menu" aria-label="메인 화면">
@@ -88,7 +93,7 @@
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.24.0</span></strong>
+                        <strong>장기모리 <span id="version">v0.24.1</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
                         <button class="small" id="reportMenu" hidden>이전 전투 기록</button>
                         <button class="small" id="helpBtn">기물·규칙</button>
@@ -136,7 +141,7 @@
                                 <div class="eyebrow" id="resultCause"></div>
                                 <h2 id="resultTitle">승리</h2>
                                 <div id="resultDefense" hidden></div>
-                                <p id="resultText"></p>
+                                <div id="resultText"></div>
                                 <button type="button" id="endReport" hidden>
                                     마지막 전투 기록
                                 </button>
@@ -245,8 +250,7 @@
             <div class="duel-card">
                 <h2 id="augmentTitle">전술 증강</h2>
                 <p>
-                    선택한 증강은 경기 내내 유지됩니다.<br />병종 증강은 2성에 해금되고 3성에
-                    강화됩니다.
+                    이번 경기에 쓸 증강 하나를 골라요.<br />병종 증강은 2성에 열리고 3성에 강해져요.
                 </p>
                 <button id="augmentRecap" type="button" hidden></button>
                 <div id="augmentChoices" class="augment-choices"></div>
@@ -265,9 +269,58 @@
         </dialog>
         <dialog class="help duel-dialog" id="modeDialog" aria-labelledby="modeTitle">
             <div class="duel-card">
-                <h2 id="modeTitle">대전 방식 선택</h2>
-                <button id="modeSolo" class="primary" type="button">AI 대전</button>
-                <button id="modeOnline" type="button">1대1 온라인 대전</button>
+                <h2 id="modeTitle">어떻게 즐길까요?</h2>
+                <button id="modeSolo" class="primary" type="button">
+                    <svg
+                        viewBox="0 0 60 60"
+                        aria-hidden="true"
+                        fill="#fffef2"
+                        stroke="#402b40"
+                        stroke-width="2.6"
+                        stroke-linejoin="round"
+                    >
+                        <path d="M30 9v12" />
+                        <circle cx="30" cy="8" r="5.5" fill="#ff7178" />
+                        <rect x="3" y="28" width="54" height="15" rx="5" fill="#51baff" />
+                        <rect x="9" y="17" width="42" height="36" rx="12" />
+                        <rect x="14" y="24" width="32" height="20" rx="8" fill="#314261" />
+                        <path
+                            d="M23 32v4m14-4v4"
+                            stroke="#8fedff"
+                            stroke-width="4"
+                            stroke-linecap="round"
+                        />
+                        <path d="M27 37q3 4 6 0" fill="none" stroke="white" stroke-width="2" /></svg
+                    ><span>AI 대전<small>혼자서 차근차근</small></span>
+                </button>
+                <button id="modeOnline" type="button">
+                    <svg
+                        viewBox="0 0 60 60"
+                        aria-hidden="true"
+                        stroke="#402b40"
+                        stroke-width="2.5"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <g transform="rotate(35 30 30)">
+                            <path d="M26 41h8v15h-8z" fill="#a3724b" />
+                            <path d="M24 39V9L30 1l6 8v30z" fill="#fff6df" />
+                            <path d="M31 11v22" stroke="#ff9290" />
+                            <rect x="17" y="36" width="26" height="8" rx="3" fill="#ff7279" />
+                        </g>
+                        <g transform="rotate(-35 30 30)">
+                            <path d="M26 41h8v15h-8z" fill="#a3724b" />
+                            <path d="M24 39V9L30 1l6 8v30z" fill="#fffef9" />
+                            <path d="M31 11v22" stroke="#83caff" />
+                            <rect x="17" y="36" width="26" height="8" rx="3" fill="#57bfff" />
+                        </g>
+                        <path
+                            d="M30 4l2 6 5 2-5 2-2 6-2-6-5-2 5-2z"
+                            fill="#ffde63"
+                            stroke-width="1.6"
+                        /></svg
+                    ><span>1대1 온라인 대전<small>자동 매칭 또는 친구와 대전</small></span>
+                </button>
                 <button id="modeClose" type="button">닫기</button>
             </div>
         </dialog>

@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { titleMark } from '../src/title-mark.js';
 import { buildPwa } from '../vendor/pwa-build.mjs';
 
 const source = await readFile('assets/app-icon.avif');
@@ -9,7 +10,7 @@ const image = 'data:image/avif;base64,' + source.toString('base64');
 const temporary = await mkdtemp(join(tmpdir(), 'janggimori-pwa-'));
 const icon = join(temporary, 'icon.svg');
 const share = join(temporary, 'share.svg');
-const themeColor = '#123e2d';
+const themeColor = '#79d3ff';
 
 try {
     await writeFile(
@@ -18,7 +19,19 @@ try {
     );
     await writeFile(
         share,
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="${themeColor}"/><image x="570" y="0" width="630" height="630" href="${image}"/><path d="M0 96H570M0 534H570" stroke="#d5a64f" stroke-width="4"/><text x="44" y="265" fill="#f8d78b" font-family="sans-serif" font-size="55" font-weight="800">JANGGIMORI</text><text x="48" y="337" fill="#fff1d0" font-family="sans-serif" font-size="40" font-weight="700">장기모리</text><text x="48" y="405" fill="#b6d2bf" font-family="sans-serif" font-size="22">BLOOM · AUTO BATTLER</text></svg>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+        <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="${themeColor}"/><stop offset="1" stop-color="#fffadb"/></linearGradient></defs>
+        <rect width="1200" height="630" fill="url(#sky)"/>
+        <circle cx="110" cy="105" r="64" fill="#fff49c"/>
+        <path fill="#99e9bc" d="M0 474Q140 300 320 440Q550 290 725 420Q935 325 1200 460V630H0Z"/>
+        <path fill="#90da63" d="M0 560Q205 420 570 546Q876 390 1200 526V630H0Z"/>
+        <g transform="translate(40 180)">
+        ${titleMark().replace('<svg ', '<svg width="634" height="262" ')}
+        <text x="317" y="223" fill="white" font-family="sans-serif" text-anchor="middle" font-size="23" font-weight="900">BLOOM · AUTO BATTLER</text></g>
+        <rect x="699" y="65" width="478" height="500" rx="98" fill="#fff6d2" stroke="#563c43" stroke-width="10"/>
+        <clipPath id="badge"><rect x="715" y="81" width="446" height="468" rx="85"/></clipPath>
+        <image x="704" y="81" width="468" height="468" clip-path="url(#badge)" href="${image}"/>
+        </svg>`,
     );
     const result = await buildPwa({
         chromium,

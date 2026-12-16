@@ -90,9 +90,9 @@ export function paintBoardBase(ctx, cute, shop) {
     const proj = boardPoint;
     const { poly, line, ellipse } = painter(ctx);
     let bg = ctx.createRadialGradient(360, 245, 50, 360, 290, 530);
-    bg.addColorStop(0, cute ? '#46614d' : '#304b46');
-    bg.addColorStop(0.64, cute ? '#293e32' : '#203633');
-    bg.addColorStop(1, '#15251f');
+    bg.addColorStop(0, cute ? '#75cba4' : '#304b46');
+    bg.addColorStop(0.64, cute ? '#45a68b' : '#203633');
+    bg.addColorStop(1, '#398b77');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, CW, BOARD_HEIGHT);
     for (let i = 0; i < 26; i++) {
@@ -105,9 +105,9 @@ export function paintBoardBase(ctx, cute, shop) {
     ctx.translate(385, 350);
     ctx.scale(1, 0.82);
     const shadow = ctx.createRadialGradient(0, 0, 95, 0, 0, 420);
-    shadow.addColorStop(0, '#0c151399');
-    shadow.addColorStop(0.78, '#0c151366');
-    shadow.addColorStop(1, '#0c151300');
+    shadow.addColorStop(0, '#45775b40');
+    shadow.addColorStop(0.78, '#25868618');
+    shadow.addColorStop(1, '#20444400');
     ctx.fillStyle = shadow;
     ctx.fillRect(-420, -420, 840, 840);
     ctx.restore();
@@ -138,9 +138,9 @@ export function paintBoardBase(ctx, cute, shop) {
         '#916341',
     );
     let wood = ctx.createLinearGradient(0, 50, 0, 610);
-    wood.addColorStop(0, cute ? '#c39861' : '#b38b59');
-    wood.addColorStop(0.5, cute ? '#e0b77f' : '#d2aa76');
-    wood.addColorStop(1, cute ? '#c89a63' : '#bf9059');
+    wood.addColorStop(0, cute ? '#d4a266' : '#b38b59');
+    wood.addColorStop(0.5, cute ? '#efc989' : '#d2aa76');
+    wood.addColorStop(1, cute ? '#dfa762' : '#bf9059');
     poly(board, wood, '#a2804e', 2);
     // Layered timber grain and edge bevel, all authored into the albedo once.
     ctx.save();
@@ -162,7 +162,7 @@ export function paintBoardBase(ctx, cute, shop) {
             x + length,
             y + Math.sin(i * 0.71) * 3,
         );
-        ctx.strokeStyle = i % 5 === 0 ? '#81501d20' : '#fff2bf17';
+        ctx.strokeStyle = i % 5 === 0 ? '#96604413' : '#fff2bf17';
         ctx.lineWidth = i % 5 === 0 ? 1.1 : 0.65;
         ctx.stroke();
     }
@@ -175,7 +175,7 @@ export function paintBoardBase(ctx, cute, shop) {
         for (let i = 0; i < 4; i++) {
             ctx.beginPath();
             ctx.ellipse(x, y, rx + i * 9, ry + i * 2.8, -0.035, 0, Math.PI * 2);
-            ctx.strokeStyle = i % 2 ? '#fff0c51f' : '#89592420';
+            ctx.strokeStyle = i % 2 ? '#fff0c51f' : '#ab713c11';
             ctx.lineWidth = 0.9;
             ctx.stroke();
         }

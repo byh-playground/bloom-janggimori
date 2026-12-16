@@ -1,3 +1,4 @@
+import { initHome, showCast } from './home.js';
 import { $ } from './view-state.js';
 import { tutorialCompleted } from './tutorial.js';
 import { initPwa } from './pwa-ui.js';
@@ -19,7 +20,12 @@ if (playing) {
     document.body.classList.toggle('showcase-mode', showcase);
     await import('./runtime.js');
     screen.inert = showcase;
+    if (showcase && window.frameElement) {
+        const { artSVG } = await import('./rig-art.js');
+        window.frameElement.dispatchEvent(new CustomEvent('castready', { detail: artSVG }));
+    }
 } else {
+    initHome();
     $('menuVersion').textContent = $('version').textContent.trim();
     $('menuStart').onclick = () => $('modeDialog').showModal();
     $('modeSolo').onclick = () => location.assign(tutorialCompleted() ? '?play=1' : '?tutorial=1');
@@ -42,6 +48,7 @@ if (playing) {
     const mountShowcase = () => {
         if ($('showcaseHost').firstChild) return;
         const frame = document.createElement('iframe');
+        frame.addEventListener('castready', (event) => showCast(event.detail), { once: true });
         frame.src = '?showcase=1';
         frame.title = '실제 전투 자동 시연';
         frame.tabIndex = -1;

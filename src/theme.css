@@ -1,0 +1,340 @@
+:root {
+    color-scheme: light;
+    --cocoa: #402b40;
+    --plum: var(--cocoa);
+    --edge: #563c43;
+    --cream: #fff3db;
+    --muted-ink: #705369;
+    --honey: linear-gradient(#ffdf7a, #ffbd32 58%, #ffa51c 59%);
+    --soda: linear-gradient(#a7f6ff, #55c8f8 56%, #4bb2ec 57%);
+    --sheet: inset 0 4px #fffdf6, inset 0 -6px #efc592, 0 5px #6b4652, 0 13px 24px #4222404a;
+    --press: inset 0 3px #ffffffb5, inset 0 -4px #873d552b, 0 3px #714450;
+}
+body {
+    background: linear-gradient(#70d0ff, #cdf7ff 50%, #90df80);
+    font-family: 'Malgun Gothic', system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
+button:hover:not(:disabled) {
+    filter: brightness(1.04);
+}
+button:focus-visible {
+    outline: 3px solid #1e75bd;
+    outline-offset: 2px;
+}
+dialog.help,
+dialog#roundReport,
+#gameMenu .game-menu-pop {
+    --ink: #402b40;
+    --muted: var(--muted-ink);
+    --line: #b08978;
+    --gold: #a95504;
+    color: var(--ink);
+    background: var(--cream);
+    box-shadow: var(--sheet);
+    border: 2.5px solid var(--edge);
+    border-radius: 22px;
+    letter-spacing: -0.025em;
+    word-break: keep-all;
+}
+dialog.help {
+    width: min(400px, calc(100vw - 24px));
+    max-width: none;
+    max-height: min(
+        94dvh,
+        calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom))
+    );
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #d59262 transparent;
+}
+dialog.help::backdrop,
+dialog#roundReport::backdrop {
+    background: #2c244a96;
+    backdrop-filter: blur(3px);
+}
+.help .duel-card {
+    padding: 14px 14px 20px;
+    gap: 11px;
+}
+.help h2 {
+    color: #402b40;
+    text-align: center;
+    font-size: 21px;
+    line-height: 1.3;
+    letter-spacing: -0.04em;
+    font-weight: 1000;
+    text-shadow: 0 2px #fff;
+}
+.help .duel-card h2 {
+    margin: 0;
+}
+.help p,
+.help .duel-caption {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--muted-ink);
+    font-weight: 650;
+}
+dialog button,
+#gameMenu .game-menu-pop button {
+    min-height: 42px;
+    font-weight: 900;
+    color: #402b40;
+    background: linear-gradient(#fff, #fff7f2);
+    border: 2px solid #54364b;
+    border-radius: 14px;
+    box-shadow: var(--press);
+    padding: 6px 10px;
+}
+dialog button.primary,
+#onlineJoin {
+    color: #402b40;
+    background: var(--honey);
+    font-size: 17px;
+    border: 2px solid #54364b;
+    box-shadow: var(--press);
+}
+dialog button:active:not(:disabled),
+#gameMenu .game-menu-pop button:active {
+    transform: translateY(2px);
+    box-shadow: inset 0 2px 4px #72354544;
+}
+#gameMenu .game-menu-pop {
+    padding: 12px 11px 18px;
+    width: 186px;
+    gap: 9px;
+    max-height: calc(100dvh - 90px);
+    overflow: auto;
+    z-index: 8;
+}
+#gameMenu .game-menu-pop strong {
+    font-size: 14px;
+    text-align: center;
+}
+#gameMenu .game-menu-pop #version {
+    font-size: 10px;
+    color: #886658;
+}
+#gameMenu .game-menu-pop button {
+    font-size: 14px;
+    min-height: 39px;
+}
+#gameMenu .game-menu-pop #skinBtn {
+    background: var(--soda);
+}
+#gameMenu .game-menu-pop #resetBtn {
+    background: #ffd2bb;
+}
+#modeDialog .duel-card {
+    gap: 15px;
+    padding: 22px 18px 20px;
+}
+#modeDialog :is(#modeSolo, #modeOnline) {
+    display: grid;
+    grid-template-columns: 55px minmax(0, 1fr) 15px;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    height: auto;
+    min-height: 82px;
+    font-size: clamp(15px, 4.35vw, 19px);
+    letter-spacing: -0.045em;
+    line-height: 1.3;
+    border-radius: 19px;
+}
+#modeOnline,
+#onlineHost {
+    background: var(--soda);
+}
+#modeDialog :is(#modeSolo, #modeOnline)::after {
+    content: '';
+    width: 9px;
+    height: 9px;
+    transform: rotate(-45deg);
+    border-right: 3px solid;
+    border-bottom: 3px solid;
+}
+#modeDialog small {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    margin-top: 3px;
+}
+#modeDialog svg {
+    width: 55px;
+    height: 55px;
+    filter: drop-shadow(0 2px #541e433d);
+}
+#modeClose,
+#onlineCancel,
+#connectionExit {
+    background: #efe3ff;
+}
+#onlineLobby .duel-card,
+#connectionDialog .duel-card {
+    gap: 12px;
+    text-align: center;
+}
+#onlineChoices {
+    gap: 10px;
+}
+#onlineHost,
+#onlineFind {
+    min-height: 50px;
+    font-size: 16px;
+}
+#onlineLobbyStatus,
+#connectionMessage {
+    color: #634360;
+    text-align: center;
+}
+#queuePresence {
+    font-size: 12px;
+    margin: 0 auto 4px;
+}
+#onlineInvite .duel-code {
+    color: #86451c;
+    background: #ffe59d;
+    border: 2px dashed #c37b3d;
+    border-radius: 14px;
+    padding: 10px 0;
+}
+.duel-card :is(input[type='text'], input:not([type]), textarea) {
+    font-size: 16px;
+    color: #402b40;
+    background: #fffefa;
+    border: 2px solid #96675b;
+    border-radius: 12px;
+    box-shadow: inset 0 3px #efd9ba;
+}
+#onlineCode {
+    text-align: center;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+}
+#onlineCode::placeholder {
+    letter-spacing: 0;
+    font-weight: 600;
+    color: #846861;
+}
+#onlineJoin {
+    min-width: 74px;
+}
+#soundDialog legend {
+    font-size: 12px;
+    font-weight: 800;
+    color: #825352;
+}
+#soundDialog fieldset {
+    background: #fffdfa;
+    border: 1.5px solid #e0b989;
+    border-radius: 15px;
+    padding: 2px 10px;
+}
+#soundDialog .sound-control,
+#soundDialog .sound-mute {
+    font-size: 13px;
+    font-weight: 800;
+}
+#soundDialog output {
+    color: #805064;
+}
+#soundDialog input {
+    cursor: pointer;
+    accent-color: #387ad3;
+}
+#soundDialog input[type='range'] {
+    height: 46px;
+    appearance: none;
+}
+#soundDialog input[type='range']::-webkit-slider-runnable-track {
+    background: #83d8ff;
+    height: 11px;
+    border-radius: 9px;
+    border: 2px solid #54364b;
+    box-shadow: inset 0 2px #2a83d144;
+}
+#soundDialog input[type='range']::-webkit-slider-thumb {
+    appearance: none;
+    width: 23px;
+    height: 23px;
+    border: 2px solid #54364b;
+    background: var(--honey);
+    margin-top: -8px;
+    border-radius: 50%;
+    box-shadow:
+        inset 0 2px white,
+        0 2px #714450;
+}
+#soundDialog input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--cocoa);
+    border-radius: 7px;
+    background: #fff;
+    appearance: none;
+    cursor: pointer;
+}
+#soundDialog input[type='checkbox']:checked {
+    background: var(--soda);
+}
+#soundDialog input[type='checkbox']:checked::after {
+    content: '';
+    display: block;
+    width: 6px;
+    height: 11px;
+    transform: rotate(45deg);
+    border: solid var(--cocoa);
+    border-width: 0 3px 3px 0;
+    margin: 0 auto;
+}
+#soundDialog .sound-mute {
+    border-top: 1px dashed #d5b39e;
+}
+#soundDialog input:focus-visible {
+    outline: 2px solid #387ad3;
+}
+@media (max-height: 460px) {
+    .help .duel-card,
+    #modeDialog .duel-card,
+    #onlineLobby .duel-card {
+        padding: 9px 12px 13px;
+        gap: 7px;
+    }
+    .help h2 {
+        font-size: 18px;
+    }
+    #soundDialog fieldset {
+        padding-block: 0;
+    }
+    #soundDialog .primary {
+        height: 42px;
+    }
+    #modeDialog :is(#modeSolo, #modeOnline) {
+        min-height: 65px;
+        padding-block: 3px;
+    }
+    #onlineChoices {
+        gap: 6px;
+    }
+    #onlineFind,
+    #onlineHost {
+        min-height: 40px;
+        height: 40px;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    dialog[open],
+    #gameMenu[open] .game-menu-pop {
+        animation: sheet-in 155ms ease-out;
+    }
+    @keyframes sheet-in {
+        from {
+            opacity: 0.4;
+        }
+        to {
+            opacity: 1;
+        }
+    }
+}

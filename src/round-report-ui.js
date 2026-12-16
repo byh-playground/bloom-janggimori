@@ -1,3 +1,4 @@
+import { artSVG } from './rig-art.js';
 import { S, localSide, TYPES, H, W, raidSpec } from './game.js';
 import { AUGMENTS, ELEMENTS } from './progression.js';
 import { $, viewState } from './view-state.js';
@@ -184,7 +185,47 @@ function defenseDetails(report, side) {
     </div>`;
 }
 
+function mountResult() {
+    const card = $('endOverlay').querySelector('.result');
+    const king = artSVG('k', 0);
+    const shine = (x, y, scale) =>
+        `<path transform="translate(${x} ${y}) scale(${scale})" d="M0-9 Q1-1 7 0 Q1 1 0 9 Q-1 1-7 0 Q-1-1 0-9" fill="#fff79c" stroke="#844122" stroke-width="1.5"/>`;
+    const star = (x, angle) =>
+        `<g transform="translate(${x} 39) rotate(${angle}) scale(.78)"><path d="M-4-13Q0-22 4-13L7-7 16-6Q21-5 17 0L10 6 12 15Q12 19 8 17L0 13-8 17Q-13 19-12 14L-10 6-17 0Q-21-5-15-6L-7-7Z" fill="#ffbf22" stroke="#542c41" stroke-width="3" stroke-linejoin="round"/><path d="M-13-3L-5-4 0-13 3-8" fill="none" stroke="#fffeb8" stroke-width="3" stroke-linecap="round"/></g>`;
+    const medal = document.createElement('div');
+    medal.className = 'result-medal';
+    medal.setAttribute('aria-hidden', 'true');
+    medal.innerHTML = `<svg class="result-crest" viewBox="0 0 280 137" fill="none">
+    <g stroke="#563449" stroke-width="3" stroke-linejoin="round">
+    <path d="M105 80Q75 79 50 53Q49 73 62 80L53 79Q56 94 72 99L63 99Q77 114 107 112ZM175 80Q205 79 230 53Q231 73 218 80L227 79Q224 94 208 99L217 99Q203 114 173 112Z" fill="#fffef4"/>
+    <circle cx="140" cy="76" r="55" fill="var(--result-gold)"/>
+    <circle cx="140" cy="76" r="46" fill="var(--result-sky)"/>
+    </g>
+    <path d="M94 66A48 48 0 0 1 174 42" stroke="white" stroke-width="4" stroke-linecap="round" opacity=".75"/>
+    <g class="result-stars">${star(75, -22)}${star(205, 22)}${shine(33, 76, 0.8)}${shine(247, 68, 1.2)}${shine(183, 17, 0.73)}${shine(109, 20, 0.9)}${shine(224, 109, 0.63)}</g>
+    <g class="result-drops" fill="#8bdcff" stroke="#503247" stroke-width="2.5"><path d="M68 27Q47 48 65 50Q82 51 68 27Z"/><path d="M214 36Q203 52 213 53Q225 53 214 36Z"/></g>
+  </svg><div class="result-general">${king}</div>`;
+    card.prepend(medal);
+    const sash = document.createElement('div');
+    sash.className = 'result-ribbon';
+    sash.innerHTML =
+        '<svg aria-hidden="true" viewBox="0 0 270 62" preserveAspectRatio="none" fill="none" stroke="#492d41" stroke-width="3" stroke-linejoin="round"><path d="M3 18H56V60L3 56 16 37ZM267 18H214V60L267 56 254 37Z" fill="var(--result-shade)"/><path d="M38 48L56 60V46M232 48L214 60V46" fill="#8e4f4a"/><path d="M38 10Q135-4 232 10V48Q135 57 38 48Z" fill="var(--result-gold)"/><path d="M43 14Q135 2 227 14" stroke="#fffad5" stroke-linecap="round"/><path d="M41 43Q135 52 229 43" stroke="var(--result-shade)" stroke-width="5"/></svg>';
+    sash.append($('resultTitle'));
+    medal.after(sash);
+}
+
 export function renderDefeat(report, side) {
+    if (!$('resultTitle').closest('.result-ribbon')) mountResult();
+    const statsPanel = $('resultText');
+    const { kills, lost } = S.stats[side];
+    statsPanel.innerHTML = [
+        ['라운드', S.round],
+        ['적 처치', kills],
+        ['아군 손실', lost],
+    ]
+        .map(([k, v]) => '<div><small>' + k + '</small><strong>' + v + '</strong></div>')
+        .join('');
+
     const panel = $('resultDefense');
     panel.hidden = report.sides[side].won !== false;
     if (panel.hidden) return;
@@ -260,7 +301,7 @@ function showReport(focus = null) {
         .join('')}</div>
     <div class="report-subline"><b id="reportTotal" aria-live="polite"></b><span>기물 선택 시 상세</span></div>
     <div id="reportRows"></div>
-    <p class="report-note">시작 위치는 내 왼쪽 아래가 A1입니다. 피해는 보호막과 초과 피해를 뺀 HP 감소량입니다. 보호 시도는 아군이 공격받아 반격을 시작할 때 셉니다. 반격은 적과 접촉해야 적중하며 빈칸을 노린 공격에도 발동합니다. 준 회복과 받은 회복은 아군 간 회복만 셉니다. MVP는 가한 피해, 회복, 처치 순으로 정합니다.</p>`;
+    <details class="report-note"><summary>전투 기록 읽는 법</summary>시작 위치는 내 왼쪽 아래가 A1입니다. 피해는 보호막과 초과 피해를 뺀 HP 감소량입니다. 보호 시도는 아군이 공격받아 반격을 시작할 때 셉니다. 반격은 적과 접촉해야 적중하며 빈칸을 노린 공격에도 발동합니다. 준 회복과 받은 회복은 아군 간 회복만 셉니다. MVP는 가한 피해, 회복, 처치 순으로 정합니다.</details>`;
     renderRanking(focus?.metric ?? 'dealt');
     $('returnReport').textContent = $('augmentDialog').open
         ? '증강 선택으로'

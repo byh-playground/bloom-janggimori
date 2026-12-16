@@ -878,7 +878,7 @@ function drawForecastKey(candidate) {
     ];
     const width = parts.reduce((sum, [, , span = 93]) => sum + span, 0);
     let x = (CW - width) / 2;
-    rr(x, CH - 32, width, 29, 7, '#183530fa', '#d1c196');
+    rr(x, CH - 32, width, 29, 7, '#49354afa', '#ffdfa3');
     for (const [label, color, span = 93] of parts) {
         text(label, x + span / 2, CH - 17.5, 20, color, 800);
         x += span;
@@ -888,7 +888,7 @@ function drawForecastLabel(label) {
     const width = CW - 2 * (cameraInset + 8);
     const size = Math.min(20, (20 * (width - 20)) / Math.max(1, measureLabel(label, 20, 800)));
     const w = Math.min(width, measureLabel(label, size, 800) + 24);
-    rr((CW - w) / 2, CH - 32, w, 29, 7, '#183530fa', '#d1c196');
+    rr((CW - w) / 2, CH - 32, w, 29, 7, '#49354afa', '#ffdfa3');
     text(label, CW / 2, CH - 17.5, size, '#fff3ce', 800);
 }
 let previewCache = { key: null, value: null };
