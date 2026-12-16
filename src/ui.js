@@ -1,3 +1,5 @@
+import { showRaidPortrait } from './boss-art.js';
+import { BOSS_COUNT } from './raid.js';
 import { initInspect, renderInspect } from './inspect.js';
 import { initArenaTheme } from './arena-theme.js';
 import { showShopTip, hideShopTip } from './shop-tip.js';
@@ -11,12 +13,12 @@ import {
     W,
     H,
     roundDurationMs,
+    raidSpec,
     RAID_REWARD_GOLD,
     BENCH,
     TYPES,
     stat,
     unitStat,
-    raidSpec,
     bossFor,
     selection,
     placementId,
@@ -122,8 +124,14 @@ import { resetGoldFeedback, renderGoldFeedback } from './gold-feedback.js';
 import { audioStats } from './sound.js';
 const gaugeRule = `공격·반격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`;
 let resetClock;
-function resetGame(seed = Date.now() >>> 0, online = false, round = 1) {
-    reset(seed, { online, round });
+function resetGame(seed = Date.now() >>> 0, online = false, round = 1, bossMode = false) {
+    reset(seed, { online, round, bossMode });
+    $('guideGoal').textContent = S.bossMode
+        ? '장군을 지키며 보스 ' + BOSS_COUNT + '종 처치'
+        : '상대 장군 처치';
+    $('guideTime').textContent = S.bossMode
+        ? '보스마다 30초 · 시간 초과 시 도전 종료'
+        : '대전 최대 10초 · 보스전 최대 30초';
     resetGoldFeedback();
     viewState.speed = 1;
     viewState.offsetMs = 0;
@@ -286,9 +294,9 @@ const movementSummary = {
     e: '직선 1 → 대각 2',
     c: '기물 1기 넘기',
     r: '직선 이동',
-    bt: '주변 8칸',
-    bb: '돌진·휩쓸기',
-    bg: '도약·휩쓸기',
+    slam: '주변 8칸',
+    charge: '돌진·휩쓸기',
+    pounce: '도약·휩쓸기',
 };
 function projectedUnit(u) {
     if (S.phase !== 'shop' || !u) return u;
@@ -342,7 +350,7 @@ HP ${u.hp}/${unitStat(u, 'hp')}`
     chip.setAttribute('aria-label', chip.title);
     const movement = $('selectedMove');
     movement.hidden = !u || S.phase !== 'shop';
-    const description = movement.hidden ? '' : movementSummary[u.t];
+    const description = movement.hidden ? '' : movementSummary[TYPES[u.t].pattern ?? u.t];
     if (movement.textContent !== description) movement.textContent = description;
     movement.title = movement.hidden ? '' : TYPES[u.t].movement;
 }
@@ -449,6 +457,14 @@ function renderUI() {
         $('endOverlay').dataset.outcome = won ? 'win' : lost ? 'loss' : 'draw';
         $('resultCause').textContent = won ? '적 장군 처치' : lost ? '아군 장군 전사' : '대전 종료';
         $('resultTitle').textContent = won ? '승리!' : lost ? '패배' : '무승부';
+        if (S.bossMode) {
+            $('resultCause').textContent = won
+                ? BOSS_COUNT + '종 모두 처치'
+                : king(localSide).dead
+                  ? '아군 장군 전사'
+                  : '제한 시간 초과';
+            $('resultTitle').textContent = won ? '정복 성공!' : '도전 종료';
+        }
         renderDefeat(S.lastRound, localSide);
     }
     const phaseShop = S.phase === 'shop';
@@ -457,12 +473,17 @@ function renderUI() {
     $('battleGold').textContent = `${S.gold[localSide]}G`;
     $('battleGold').hidden = phaseShop;
     $('income').textContent = `+${income(localSide)}G`;
-    const raid = raidSpec(S.round);
+    const raid = S.raid && raidSpec(S.round, S.bossMode, S.matchSeed);
     const arena = S.raid?.[localSide];
-    const durationMs = roundDurationMs(S.round);
-    $('roundLabel').dataset.round = S.round;
+    const durationMs = roundDurationMs(S.round, S.bossMode);
+    $('roundLabel').dataset.round = S.bossMode
+        ? '레이드 ' + S.round + '/' + BOSS_COUNT
+        : S.round + '라운드';
+    showRaidPortrait(S.bossMode ? raid.type : '');
     $('gold').dataset.gold = S.gold[localSide];
-    $('roundLabel').textContent = `${S.round}라운드${raid ? ' · 보스전' : ''}`;
+    $('roundLabel').textContent = S.bossMode
+        ? $('roundLabel').dataset.round
+        : `${S.round}라운드${raid ? ' · 보스전' : ''}`;
     $('clock').textContent =
         S.phase === 'battle'
             ? arena?.done
@@ -686,9 +707,13 @@ function renderUI() {
     $('onlineReady').hidden = !S.online || !phaseShop;
     $('onlineReady').textContent =
         `나 • ${S.ready[localSide] ? '준비 완료' : '배치 중'}\u3000상대 • ${S.ready[1 - localSide] ? '준비 완료' : '배치 중'}`;
-    $('again').textContent = S.online ? viewState.online.againLabel : '다시 시작';
+    $('again').textContent = S.online
+        ? viewState.online.againLabel
+        : S.bossMode
+          ? '다시 도전'
+          : '다시 시작';
     $('boardHint').textContent =
-        S.phase === 'battle' && arena?.done
+        S.phase === 'battle' && !S.bossMode && arena?.done
             ? `${arena.won ? '보스 처치' : '장군 전사 · 다음 라운드에 체력 1로 복귀'} · ${arena.rewardGold}G 획득 · 상대 전투가 끝나길 기다려요`
             : msg || '장군을 지켜요';
     document.body.classList.toggle('battle-mode', S.phase !== 'shop');
@@ -889,7 +914,8 @@ $('speed').onclick = () => {
     invalidate();
     renderUI();
 };
-$('again').onclick = () => (S.online ? viewState.online.again() : resetGame());
+$('again').onclick = () =>
+    S.online ? viewState.online.again() : resetGame(undefined, false, 1, S.bossMode);
 $('resetBtn').onclick = () => (S.online ? viewState.online.exit() : viewState.returnHome());
 document.addEventListener('pointerdown', (event) => {
     const menu = $('gameMenu');
@@ -1009,15 +1035,18 @@ export function initUI() {
     $('gaugeGuide').textContent =
         `공격이나 반격에는 게이지 ${ATTACK_COST}%, 이동에는 ${MOVE_COST}%를 써요. ${MOVE_COST}%에서 공격하면 ${MOVE_COST - ATTACK_COST}%가 남아요. 처음 출전하는 기물은 게이지가 0~${ATTACK_COST}% 찬 상태로 시작해요. 살아남은 기물은 남은 게이지를 유지해요. 이동을 마쳐야 공격을 피할 수 있어요.`;
 }
-export function startSession(resetTiming, { seed, side = 0, online = null } = {}) {
+export function startSession(
+    resetTiming,
+    { seed, side = 0, online = null, bossMode = false } = {},
+) {
     cancelDrag();
     resetClock = resetTiming;
     viewState.online = online;
     setLocalSide(side);
     initTutorial();
-    if (online || document.body.classList.contains('showcase-mode'))
+    if (bossMode || online || document.body.classList.contains('showcase-mode'))
         viewState.tutorialActive = false;
-    resetGame(seed, !!online);
+    resetGame(seed, !!online, 1, bossMode);
     setSkin(skinMode);
     renderUI();
     if (viewState.tutorialActive) openHelp(true);

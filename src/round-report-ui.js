@@ -92,7 +92,7 @@ function defenseSummary(report, side) {
     if (!team.kingDamage) return { stats };
     // Raid bosses are not participants in the opposing player's report.
     if (report.raid) {
-        const boss = TYPES[raidSpec(report.round).type].name;
+        const boss = TYPES[raidSpec(report.round, S.bossMode, S.matchSeed).type].name;
         return {
             stats,
             finisher: team.units.some((u) => u.t === 'k' && u.dead) ? boss : null,
@@ -228,7 +228,7 @@ export function renderDefeat(report, side) {
     const { kills, lost } = S.stats[side];
     statsPanel.innerHTML = [
         ['라운드', S.round],
-        ['적 처치', kills],
+        S.bossMode ? ['보스 처치', S.round - Number(!report.sides[side].won)] : ['적 처치', kills],
         ['아군 손실', lost],
     ]
         .map(([k, v]) => '<div><small>' + k + '</small><strong>' + v + '</strong></div>')

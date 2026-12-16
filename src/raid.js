@@ -1,4 +1,6 @@
 // Deterministic raid definitions and board-pattern selection. All times are ms.
+import { statelessRandom } from '../vendor/deterministic.js';
+
 export const RAID_ROUND_MS = 30_000;
 export const RAID_REWARD_GOLD = 5;
 export function raidRewardGold(maxHp, hp) {
@@ -16,7 +18,7 @@ const SWEEP = Object.freeze({
 export function raidAttack(type, pattern) {
     return type.melee && type.melee.pattern === pattern ? type.melee : type;
 }
-export const BOSS_TYPES = Object.freeze({
+const STANDARD = {
     bt: {
         name: '수호 거북',
         glyph: '龜',
@@ -68,8 +70,41 @@ export const BOSS_TYPES = Object.freeze({
         movement:
             '아군이 가까이 붙으면 주변 5칸을 반원 모양으로 휩쓸어요. 떨어져 있으면 멀리 있는 아군 옆으로 뛰어들어 착지한 칸과 상하좌우 4칸, 앞쪽 대각선 2칸을 공격해요.',
     },
+};
+const STANDARD_ORDER = Object.keys(STANDARD);
+const ROSTER = {
+    b01: { name: '복쥐', glyph: '鼠' },
+    b02: { name: '대력우', glyph: '牛' },
+    b03: { name: '아기 산군', glyph: '虎' },
+    b05: { name: '아기용', glyph: '龍' },
+    b06: { name: '백사', glyph: '蛇' },
+    b08: { name: '복슬양', glyph: '羊' },
+    b09: { name: '제천대성', glyph: '猴' },
+    b10: { name: '금계', glyph: '鷄' },
+    b11: { name: '불개', glyph: '犬' },
+    b14: { name: '백호', glyph: '白' },
+    b15: { name: '주작', glyph: '朱' },
+    b16: { name: '현무', glyph: '玄' },
+};
+const ROSTER_IDS = Object.keys(ROSTER);
+export const BOSS_COUNT = ROSTER_IDS.length;
+export const BOSS_TYPES = Object.freeze({
+    ...STANDARD,
+    ...Object.fromEntries(ROSTER_IDS.map((id) => [id, { ...STANDARD.bt, ...ROSTER[id] }])),
 });
-const ORDER = Object.keys(BOSS_TYPES);
+
+// Reconstruct the same permutation for the solo board and reports without
+// advancing the shop/combat random stream or serializing a second copy of the order.
+const RAID_SEED = 0x52414944; // RAID
+function rosterBoss(matchSeed, slot) {
+    const order = ROSTER_IDS.slice();
+    for (let i = order.length - 1; i > 0; i--) {
+        const j = statelessRandom(matchSeed ^ RAID_SEED, i) % (i + 1);
+        [order[i], order[j]] = [order[j], order[i]];
+        if (i === slot) break;
+    }
+    return order[slot];
+}
 const DIRS = [
     [1, 0],
     [-1, 0],
@@ -119,13 +154,16 @@ function meleeSweep(boss, inside, at) {
     }
     return best;
 }
-export const isRaidRound = (round) => round <= 3 || round % 3 === 0;
-export function raidSpec(round) {
-    if (!isRaidRound(round)) return null;
-    const index = (round <= 3 ? round : round / 3 + 2) - 1;
-    const type = ORDER[index % ORDER.length];
-    const tier = Math.floor(index / ORDER.length);
-    const def = BOSS_TYPES[type];
+export const isRaidRound = (round, bossMode = false) =>
+    bossMode ? round >= 1 && round <= BOSS_COUNT : round <= 3 || round % 3 === 0;
+export function raidSpec(round, bossMode = false, matchSeed = 1) {
+    if (!isRaidRound(round, bossMode)) return null;
+    const index = (bossMode || round <= 3 ? round : round / 3 + 2) - 1;
+    // Difficulty follows the original three-round curve, independent of the drawn boss.
+    const base = STANDARD_ORDER[index % STANDARD_ORDER.length];
+    const tier = Math.floor(index / STANDARD_ORDER.length);
+    const type = bossMode ? rosterBoss(matchSeed, index) : base;
+    const def = STANDARD[base];
     return {
         type,
         hp: Math.round(def.hp * (1 + 0.75 * tier)),

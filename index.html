@@ -110,7 +110,7 @@
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.24.5</span></strong>
+                        <strong>장기모리 <span id="version">v0.24.6</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
                         <button class="small" id="reportMenu" hidden>이전 전투 기록</button>
                         <button class="small" id="helpBtn">기물과 규칙</button>
@@ -336,6 +336,10 @@
                         /></svg
                     ><span>1대1 온라인 대전<small>자동 매칭 또는 친구와 대전</small></span>
                 </button>
+                <button id="modeRaid" type="button">
+                    <canvas id="raidPortrait" width="128" height="128" aria-hidden="true"></canvas>
+                    <span>보스 레이드<small>12연전 · 보스당 30초</small></span>
+                </button>
                 <button id="modeClose" type="button">닫기</button>
             </div>
         </dialog>
@@ -397,11 +401,11 @@
                 </div>
                 <div class="movement-cards" id="movementCards"></div>
                 <div class="guide-summary">
-                    <span><b>목표</b> 상대 장군 처치</span>
+                    <span><b>목표</b> <span id="guideGoal"></span></span>
                     <span><b>상점</b> 탭해서 구매 · 길게 눌러 정보 확인 · 끌어서 배치</span>
                     <span><b>성장</b> 종류와 등급이 같은 기물 3기를 모으면 합성돼요.</span>
                     <span><b>오행</b> <span id="guideSynergy"></span></span>
-                    <span><b>전투</b> 대전 최대 10초 · 보스전 최대 30초</span>
+                    <span><b>전투</b> <span id="guideTime"></span></span>
                 </div>
                 <button id="closeHelp" class="primary" autofocus>확인</button>
             </div>

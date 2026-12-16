@@ -66,10 +66,10 @@ export function switchArena(preview) {
     screen.inert = preview;
     configureArenaCamera(preview);
 }
-export function startLocal(preview) {
+export function startLocal(preview, bossMode = false) {
     switchArena(preview);
     if (preview) resetSoundPresentation();
-    startSession(() => loop.resetTiming());
+    startSession(() => loop.resetTiming(), { bossMode });
     if (preview) initShowcase(() => loop.resetTiming());
     drawBoard();
     loop.start();

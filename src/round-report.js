@@ -46,7 +46,7 @@ export function beginReport(state, board) {
         round: state.round,
         raid: !!state.raid,
         finish: null,
-        sides: [teamReport(), teamReport()],
+        sides: state.bossMode ? [teamReport()] : [teamReport(), teamReport()],
     };
     for (const u of board) if (u.raidFor == null) registerParticipant(state, u);
 }

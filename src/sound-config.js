@@ -1,3 +1,4 @@
+import { BOSS_TYPES } from './raid.js';
 // A안 원본 샘플의 게임별 믹싱 정책. AudioPlayer가 실제 노드와 재생 예산을 소유한다.
 export const MIX = {
     volume: 0.85,
@@ -73,7 +74,10 @@ export const PIECE_CUE = {
     r: 'chariot',
     k: 'general',
 };
-export const BOSS_CUE = { bt: 'turtle', bb: 'boar', bg: 'tiger' };
+const patternCue = { slam: 'turtle', charge: 'boar', pounce: 'tiger' };
+export const BOSS_CUE = Object.fromEntries(
+    Object.entries(BOSS_TYPES).map(([id, boss]) => [id, patternCue[boss.pattern]]),
+);
 export const MUSIC_LEVEL = { menu: 0.9, shop: 0.65, deploy: 0.8, battle: 1, end: 0.3 };
 export const DUCK = {
     merge2: 600,

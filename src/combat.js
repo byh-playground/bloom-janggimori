@@ -393,7 +393,7 @@ function attackTiming(u, now, def = TYPES[u.t]) {
     return { endMs, impactMs: endMs + (def.strikeMs ?? 0) };
 }
 function fitsRound(timing, now = S.timeMs, elapsed = S.elapsedMs) {
-    return elapsed + boundaryMs(timing.impactMs) - now <= roundDurationMs(S.round);
+    return elapsed + boundaryMs(timing.impactMs) - now <= roundDurationMs(S.round, S.bossMode);
 }
 function startStrike(u, x, y, timing, details) {
     const started = startAction(u, {
@@ -455,7 +455,7 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, exposed) {
                 };
         }
     }
-    if (!moves.length || elapsed >= roundDurationMs(S.round) - 180)
+    if (!moves.length || elapsed >= roundDurationMs(S.round, S.bossMode) - 180)
         return { kind: 'wait', reason: '이동 경로 없음' };
     // Only the first step must be legal now. Evaluate follow-up paths after landing.
     const future = relocating ? landingBoard(boss, x, y, b).b : b;
@@ -503,7 +503,7 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
     if (
         u.t === 'k' &&
         canMove(u, now) &&
-        elapsed < roundDurationMs(S.round) - 180 &&
+        elapsed < roundDurationMs(S.round, S.bossMode) - 180 &&
         threats(u, b) > 0
     ) {
         const q = chooseMove(u, b, mov);
@@ -543,7 +543,7 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
                 : '이동 경로 없음',
         };
     if (!canMove(u, now)) return waitForMove(u, q, now);
-    if (elapsed >= roundDurationMs(S.round) - 180)
+    if (elapsed >= roundDurationMs(S.round, S.bossMode) - 180)
         return { kind: 'wait', reason: '라운드 종료 대기' };
     return { kind: 'move', q, reason: '이동' };
 }
@@ -1126,7 +1126,7 @@ function advanceBoss(boss) {
     if (
         !battleActive(boss) ||
         !canStart(boss, now) ||
-        S.elapsedMs >= roundDurationMs(S.round) - 180
+        S.elapsedMs >= roundDurationMs(S.round, S.bossMode) - 180
     )
         return;
     const b = occFor(boss);
@@ -1246,7 +1246,7 @@ function step() {
     resolveFragments();
     if (S.phase !== 'battle') return;
     if (S.raid)
-        for (const side of [0, 1]) {
+        for (const side of S.raid.keys()) {
             const boss = bossFor(side);
             if (
                 boss?.act?.kind === 'attack' &&
@@ -1256,13 +1256,16 @@ function step() {
                 resolveBossStrike(boss);
         }
     arrive(active);
-    if (S.raid) for (const side of [0, 1]) advanceBoss(bossFor(side));
-    if (S.elapsedMs >= roundDurationMs(S.round) - EPS || S.raid?.every((arena) => arena.done)) {
+    if (S.raid) for (const side of S.raid.keys()) advanceBoss(bossFor(side));
+    if (
+        S.elapsedMs >= roundDurationMs(S.round, S.bossMode) - EPS ||
+        S.raid?.every((arena) => arena.done)
+    ) {
         endRound();
         return;
     }
     if (S.raid) {
-        for (const side of [0, 1]) {
+        for (const side of S.raid.keys()) {
             if (S.raid[side].done) continue;
             advanceArena(arenaUnits(side));
         }

@@ -22,6 +22,7 @@ import {
 } from './progression.js';
 import {
     BOSS_TYPES,
+    BOSS_COUNT,
     isRaidRound,
     raidSpec,
     RAID_ROUND_MS,
@@ -43,7 +44,8 @@ export const W = 9,
     BENCH = 9,
     MERGE_COUNT = 3,
     MAX_STAR = 3;
-export const roundDurationMs = (round) => (isRaidRound(round) ? RAID_ROUND_MS : ROUND_MS);
+export const roundDurationMs = (round, bossMode = false) =>
+    isRaidRound(round, bossMode) ? RAID_ROUND_MS : ROUND_MS;
 const palaceMovement = '궁성 안에서 선을 따라 한 칸씩 움직여요.';
 const TYPES = {
     ...BOSS_TYPES,
@@ -370,8 +372,10 @@ export function chooseAugment(side, id) {
 }
 function prepareAugments() {
     if (!AUGMENT_ROUNDS.includes(S.round)) return;
-    S.augmentOffers = S.augments.map((owned) => offerAugments(S.matchSeed, S.round, owned));
-    if (!S.online) chooseAugment(1, S.augmentOffers[1][0]);
+    S.augmentOffers = S.augments.map((owned, side) =>
+        S.bossMode && side === 1 ? [] : offerAugments(S.matchSeed, S.round, owned),
+    );
+    if (!S.online && !S.bossMode) chooseAugment(1, S.augmentOffers[1][0]);
 }
 function freezeRoundSynergies() {
     S.roundSynergies = [synergyCounts(0), synergyCounts(1)];
@@ -581,7 +585,7 @@ export function battleActive(u) {
     return S.phase === 'battle' && (!S.raid || !S.raid[raidSide(u)].done);
 }
 export function bossFor(side) {
-    return S.raid ? S.units.find((u) => u.id === S.raid[side].bossId) : null;
+    return S.raid?.[side] ? S.units.find((u) => u.id === S.raid[side].bossId) : null;
 }
 export function visibleEffects() {
     return S.raid ? S.fx.filter((e) => e.arena === localSide) : S.fx;
@@ -1124,7 +1128,7 @@ function aiBuyScore({ t }) {
         rng() * 0.2
     );
 }
-function reset(useSeed = 1, { online = false, round = 1 } = {}) {
+function reset(useSeed = 1, { online = false, round = 1, bossMode = false } = {}) {
     uid = 0;
     seed = useSeed >>> 0 || 1;
     S = {
@@ -1133,6 +1137,7 @@ function reset(useSeed = 1, { online = false, round = 1 } = {}) {
         currentRound: null,
         lastRound: null,
         online,
+        bossMode: bossMode && !online,
         ready: [false, false],
         pending: [null, null],
         deployElapsedMs: 0,
@@ -1143,7 +1148,7 @@ function reset(useSeed = 1, { online = false, round = 1 } = {}) {
         },
         get elapsedMs() {
             return Math.min(
-                roundDurationMs(this.round),
+                roundDurationMs(this.round, this.bossMode),
                 TIME.tickToMs(this.tick - this.roundStartTick),
             );
         },
@@ -1171,15 +1176,20 @@ function reset(useSeed = 1, { online = false, round = 1 } = {}) {
         ],
         tick: 0,
     };
-    S.shops = [rollShop(0), rollShop(1)];
-    S.units.push(unit('k', 0, 1, 4, 8), unit('k', 1, 1, 4, 1));
+    S.shops = [rollShop(0), S.bossMode ? [] : rollShop(1)];
+    S.units.push(unit('k', 0, 1, 4, 8));
+    if (!S.bossMode) S.units.push(unit('k', 1, 1, 4, 1));
     prepareRaid();
     placementId = selection = null;
     mergePending = null;
     msg = '';
     prepareAugments();
-    if (!S.online) aiShop();
-    say('상점에서 기물을 사서 내 진영에 놓아 보세요.');
+    if (!S.online && !S.bossMode) aiShop();
+    say(
+        S.bossMode
+            ? '장군을 지키며 30초 안에 보스를 처치하세요.'
+            : '상점에서 기물을 사서 내 진영에 놓아 보세요.',
+    );
     emitPresentation({ kind: 'reset' });
     dirty = true;
 }
@@ -1196,9 +1206,7 @@ function beginDeployment() {
     emitPresentation({ kind: 'phase', phase: S.phase });
     S.deployElapsedMs = 0;
     placementId = selection = null;
-    say(
-        isRaidRound(S.round) ? '새 기물이 보스전에 합류해요.' : '양쪽의 새 기물이 전장에 합류해요.',
-    );
+    say(S.raid ? '새 기물이 보스전에 합류해요.' : '양쪽의 새 기물이 전장에 합류해요.');
     return true;
 }
 function startBattle() {
@@ -1228,8 +1236,16 @@ function startBattle() {
     dirty = true;
 }
 function endRound() {
+    if (S.bossMode) {
+        const arena = S.raid[0];
+        if (!arena.done) finishRaid(0, false, '시간 초과');
+        if (!arena.won || S.round === BOSS_COUNT) {
+            finish(arena.won ? 0 : 1);
+            return;
+        }
+    }
     const wasRaid = !!S.raid;
-    const payouts = [income(0), income(1)];
+    const payouts = [income(0), S.bossMode ? 0 : income(1)];
     endReport(S, payouts);
     if (wasRaid) endRaid();
     clearSummons();
@@ -1250,14 +1266,14 @@ function endRound() {
     S.round++;
     S.rerollUsed = [false, false];
     S.augmentUses = [newRoundUses(), newRoundUses()];
-    for (let s = 0; s < 2; s++) {
+    for (let s = 0; s < (S.bossMode ? 1 : 2); s++) {
         creditGold(s, payouts[s], 'income');
         if (!S.lock[s]) S.shops[s] = rollShop(s);
         S.lock[s] = false;
     }
     prepareRaid();
     prepareAugments();
-    if (!S.online) aiShop();
+    if (!S.online && !S.bossMode) aiShop();
     focusBench(selection);
     say(
         wasRaid
@@ -1270,16 +1286,16 @@ function endRound() {
 // Create the actual neutral bosses when the shop opens, not at battle start.
 // Their cells are reserved in each independent arena throughout preparation.
 function prepareRaid() {
-    const spec = raidSpec(S.round);
+    const spec = raidSpec(S.round, S.bossMode, S.matchSeed);
     if (!spec) return;
-    S.raid = [0, 1].map(() => ({
+    S.raid = (S.bossMode ? [0] : [0, 1]).map(() => ({
         bossId: null,
         done: false,
         won: false,
         rewardGold: 0,
         before: [],
     }));
-    for (const side of [0, 1]) {
+    for (const side of S.raid.keys()) {
         const board = occ(arenaUnits(side));
         const choices = [];
         for (let y = 0; y < H; y++)
@@ -1303,7 +1319,7 @@ function prepareRaid() {
     }
 }
 function beginRaid() {
-    for (const side of [0, 1]) {
+    for (const side of S.raid.keys()) {
         // Snapshot AFTER buying, placement and synergy freeze. Never recreate the boss.
         S.raid[side].before = arenaUnits(side)
             .filter((u) => u.raidFor == null)
@@ -1344,7 +1360,7 @@ export function finishRaid(side, won, reason = won ? '보스 처치' : '장군 �
     invalidate();
 }
 function endRaid() {
-    for (const side of [0, 1]) {
+    for (const side of S.raid.keys()) {
         const arena = S.raid[side];
         if (!arena.done) finishRaid(side, false, '시간 초과');
         for (const before of arena.before) {
@@ -1626,6 +1642,7 @@ export function validMatchState(snapshot) {
         nextSeed < 0 ||
         nextSeed > 0xffffffff ||
         state?.online !== true ||
+        state.bossMode ||
         !['shop', 'deploy', 'battle', 'end'].includes(state.phase) ||
         !Number.isSafeInteger(state.round) ||
         state.round < 1 ||
@@ -1907,7 +1924,7 @@ export function restoreMatchState(snapshot) {
             enumerable: true,
             get() {
                 return Math.min(
-                    roundDurationMs(this.round),
+                    roundDurationMs(this.round, this.bossMode),
                     TIME.tickToMs(this.tick - this.roundStartTick),
                 );
             },
