@@ -1,3 +1,4 @@
+import { pending } from './strike.js';
 import { rangedStrike } from './raid-ranged.js';
 
 export const SOLO_PATTERNS = {
@@ -156,9 +157,9 @@ export function soloStrike(type, context) {
     const incoming = (p, afterMs = nowMs) =>
         targets.filter(
             ({ act }) =>
-                act?.kind === 'attack' &&
-                act.impactMs > afterMs &&
-                act.impactMs <= nowMs + STEP_MS * 3 &&
+                pending(act, 'direct') &&
+                act.hitMs > afterMs &&
+                act.hitMs <= nowMs + STEP_MS * 3 &&
                 act.toX === p.x &&
                 act.toY === p.y,
         ).length;
@@ -286,11 +287,11 @@ export function soloStrike(type, context) {
     const escapable = incoming(boss, nowMs + STEP_MS) > 0;
     const tooLate = targets.some(
         ({ act }) =>
-            act?.kind === 'attack' &&
+            pending(act, 'direct') &&
             act.toX === boss.x &&
             act.toY === boss.y &&
-            act.impactMs > nowMs &&
-            act.impactMs <= nowMs + STEP_MS,
+            act.hitMs > nowMs &&
+            act.hitMs <= nowMs + STEP_MS,
     );
     if (escapable && !tooLate && (!type.heavy || imminent >= 2)) {
         const dodge = best(

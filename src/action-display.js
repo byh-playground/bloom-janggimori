@@ -1,20 +1,22 @@
+import { motion } from './strike.js';
 import { RANGED } from './raid-ranged.js';
 import { S, clamp, raidSide, ATTACK_COST, MOVE_COST } from './game.js';
 import { actionLabel, boundaryMs, cdState } from './combat.js';
 
 // Use the same simulation boundary for the pose, trail and gauge.
-export function actionPhase(a, timeMs) {
+export function actionPhase(action, timeMs) {
+    const a = motion(action);
     const endMs = boundaryMs(a.endMs);
     // Stay at the strike point through the guard's impact without extending recovery.
-    if (a.kind === 'return' && a.contactMs !== undefined) {
-        if (timeMs <= a.contactMs) return 0;
-        return clamp((timeMs - a.contactMs) / Math.max(1, endMs - a.contactMs), 0, 1);
+    if (a.kind === 'return' && a.resumeMs !== undefined) {
+        if (timeMs <= a.resumeMs) return 0;
+        return clamp((timeMs - a.resumeMs) / Math.max(1, endMs - a.resumeMs), 0, 1);
     }
     // The lunge reaches its apex on the authoritative contact tick.
-    if (a.kind === 'counter' && a.contactMs !== undefined) {
-        if (timeMs <= a.contactMs)
-            return 0.5 * clamp((timeMs - a.startMs) / (a.contactMs - a.startMs), 0, 1);
-        return 0.5 + 0.5 * clamp((timeMs - a.contactMs) / (endMs - a.contactMs), 0, 1);
+    if (a.kind === 'counter' && a.hitMs > a.startMs) {
+        if (timeMs <= a.hitMs)
+            return 0.5 * clamp((timeMs - a.startMs) / (a.hitMs - a.startMs), 0, 1);
+        return 0.5 + 0.5 * clamp((timeMs - a.hitMs) / (endMs - a.hitMs), 0, 1);
     }
     return clamp((timeMs - a.startMs) / (endMs - a.startMs), 0, 1);
 }
@@ -30,7 +32,7 @@ export const actionEnded = (u) => S.phase === 'battle' && S.raid?.[raidSide(u)].
 
 export function actionDisplay(u, timeMs = S.timeMs) {
     if (actionEnded(u)) return { label: '전투 종료', ended: true, progress: 0, color: '#a6b9be' };
-    const a = u.act;
+    const a = motion(u.act);
     if (!a) {
         const cd = cdState(u, timeMs);
         return {
@@ -47,8 +49,8 @@ export function actionDisplay(u, timeMs = S.timeMs) {
         };
     }
     if (a.kind === 'windup' || a.kind === 'attack') {
-        const endMs = boundaryMs(a.impactMs);
-        const durationMs = endMs - a.windupStartMs;
+        const endMs = boundaryMs(a.cells ? a.impactMs : a.hitMs);
+        const durationMs = endMs - (a.cells ? a.windupStartMs : a.startMs);
         const remainingMs = Math.max(0, endMs - timeMs);
         return {
             label: a.shot
