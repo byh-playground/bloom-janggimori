@@ -37,6 +37,8 @@ export async function verifyRoundReport(page) {
     assert.deepEqual(result, [5, 1, 0, 100, 1, 1]);
     const card = page.locator('#augmentChoices [data-augment="locomotive"]');
     await card.locator('.augment-stock[data-state="active"]').waitFor();
+    assert.equal(await card.locator('.augment-tier.in-field b').innerText(), '2성');
+    assert.match(await card.locator('.augment-tier').last().innerText(), /50%/);
     await page
         .locator('#augmentChoices [data-augment="judgment"] .augment-stock[data-state="empty"]')
         .waitFor();
@@ -58,6 +60,24 @@ export async function verifyRoundReport(page) {
     await page.locator('#closeReport').click();
     await page.locator('#shop [data-i="0"]').click();
     await page.locator('#bench .slot.augmented').waitFor();
+    // The purchased earth rook is still on the bench. Locate the water rook
+    // through the synergy card without changing the next piece to be placed.
+    const placement = await page.evaluate(() => window.__game.selected);
+    await page.locator('#synergyBar').click();
+    const members = page.locator('#synergyDetail .trait-face');
+    assert.equal(await members.count(), 2);
+    assert.equal(
+        await page.locator('#synergyDetail [data-element="earth"] .trait-face').count(),
+        0,
+    );
+    await page.locator('#synergyDetail [data-element="water"]').click();
+    await page.locator('#synergyDialog').waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => window.__game.selected), placement);
+    await page.locator('#infoBtn').click();
+    assert.equal(await page.locator('#inspect .piece-stat').count(), 4);
+    assert.equal(await page.locator('#inspect .movement-diagram').count(), 1);
+    assert.equal(await page.locator('#inspect .augment-tier.in-field').count(), 0);
+    await page.locator('#closeDetail').click();
     console.log('Round report, MVP, augment choice and shop:', result);
     // The ninth copy chains two ranks; an unrelated offer stays ordinary.
     await page.evaluate(() => {

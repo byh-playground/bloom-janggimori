@@ -1,14 +1,5 @@
-import {
-    TYPES,
-    buyCost,
-    formatCooldown,
-    localSide,
-    shopMerges,
-    shopPiece,
-    synergyCounts,
-    unitAugments,
-} from './game.js';
-import { movementDiagram } from './movement-guide.js';
+import { buyCost, localSide, shopMerges, shopPiece, synergyCounts, unitAugments } from './game.js';
+import { pieceSummary } from './inspect.js';
 import { ELEMENTS, SYNERGY_THRESHOLDS, describeEffect, synergyValue } from './progression.js';
 
 function placementSummary(u, index) {
@@ -22,30 +13,16 @@ function placementSummary(u, index) {
     return `배치 시 ${trait.name} ${count}기 · ${effect}`;
 }
 
-export function showShopTip(index, rect) {
+export function showShopTip(index, rect, glyph) {
     hideShopTip();
     const u = shopPiece(localSide, index);
     if (!u) return;
-    const type = TYPES[u.t];
-    const trait = ELEMENTS[u.element];
     const bonuses = unitAugments(u).map((a) => a.name);
     const tip = document.createElement('aside');
     tip.id = 'shopTip';
     tip.setAttribute('role', 'tooltip');
-    tip.style.setProperty('--trait', trait.color);
-    tip.innerHTML = `
-        <div class="shop-tip-heading">
-            <strong><b>${trait.glyph} ${trait.name}</b> ${type.name}</strong>
-            <span>${type.role} · ${buyCost(u.s, u.t)}G</span>
-        </div>
-        <div class="shop-tip-body">
-            ${movementDiagram(u.t)}
-            <div>
-                <div class="shop-tip-stats">체력 <b>${type.hp}</b> · 공격력 <b>${type.atk}</b> · 게이지 100% 충전 <b>${formatCooldown(u.t)}</b></div>
-                <div class="shop-tip-range">이동·공격 범위</div>
-                ${type.movement}
-            </div>
-        </div>
+    const cost = buyCost(u.s, u.t);
+    tip.innerHTML = `${pieceSummary(u, glyph(u), cost)}
         <div class="shop-tip-effect">${placementSummary(u, index)}</div>
         ${bonuses.length ? `<div class="shop-tip-augment">2성부터 · ${bonuses.join(' · ')}</div>` : ''}`;
     document.body.append(tip);

@@ -41,6 +41,9 @@
         <link rel="stylesheet" href="src/traits.css" />
         <link rel="stylesheet" href="src/result.css" />
         <link rel="stylesheet" href="src/splash.css" />
+        <link rel="stylesheet" href="src/augment-display.css" />
+        <link rel="stylesheet" href="src/inspect.css" />
+        <link rel="stylesheet" href="src/synergy.css" />
     </head>
     <body>
         <section id="splash">
@@ -107,7 +110,7 @@
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.24.4</span></strong>
+                        <strong>장기모리 <span id="version">v0.24.5</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
                         <button class="small" id="reportMenu" hidden>이전 전투 기록</button>
                         <button class="small" id="helpBtn">기물과 규칙</button>
@@ -263,10 +266,7 @@
         <dialog class="help duel-dialog" id="augmentDialog" aria-labelledby="augmentTitle">
             <div class="duel-card">
                 <h2 id="augmentTitle">전술 증강</h2>
-                <p>
-                    이번 경기에 쓸 증강을 하나 골라 주세요.<br />해당 기물이 2성이 되면 증강 효과가
-                    생기고, 3성이 되면 더 강해져요.
-                </p>
+                <p>하나를 고르세요. 기물별 효과는 2성부터 적용돼요.</p>
                 <button id="augmentRecap" type="button" hidden></button>
                 <div id="augmentChoices" class="augment-choices"></div>
                 <button id="augmentExit" type="button">메인으로 나가기</button>

@@ -1,3 +1,4 @@
+import { initInspect, renderInspect } from './inspect.js';
 import { initArenaTheme } from './arena-theme.js';
 import { showShopTip, hideShopTip } from './shop-tip.js';
 import { finishFocus } from './finish-focus.js';
@@ -719,42 +720,20 @@ function renderUI() {
     $('quickSell').disabled = !sellable;
     $('quickSell').textContent = sellable ? `판매 ${price(picked)}G` : '판매';
     $('quickSell').hidden = !sellable;
-    const u = picked || king(localSide);
-    if (u) {
-        const gauge = actionDisplay(shown);
-        const gaugeInfo = gauge.ended
-            ? gauge.label
-            : (shown !== u ? '예상 시작 게이지 ' : '게이지 ') + gaugeLabel(cdState(shown).pct);
-        const abilityText = unitAugments(u)
-            .map((trait) => {
-                const tier = trait.tiers[u.star];
-                return (
-                    trait.name +
-                    ' · ' +
-                    (tier
-                        ? trait.condition + ' · ' + trait.describe(tier, u.star)
-                        : '2성부터 활성화')
-                );
-            })
-            .join('<br>');
-        let type = TYPES[u.t],
-            canSell =
-                shop && !mergePending && u.s === localSide && u.t !== 'k' && u.raidFor == null;
-        const info = `${glyph(u)}<div><strong>${u.summoned ? '지원군 · 이번 전투만 · ' : ''}${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} ${u.raidFor == null ? '★'.repeat(u.star) : '· 보스'} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')} · 공격 준비 ${type.melee ? '근접 ' + secondsLeft(type.melee.windupMs) + ' / 특수 ' : ''}${secondsLeft(type.windupMs)}<br>게이지 ${ATTACK_COST}% 충전 시간 ${formatCooldown(u.t)} · 충전 시간은 매번 최대 ${COOLDOWN_VARIATION_PCT}% 달라져요.${abilityText ? '<br>' + abilityText : ''}</div><div class="cooldowns"><span class="cd"><b style="color:${gauge.color}">${gaugeInfo}</b>${gauge.ended ? '' : ' · ' + gaugeRule}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)}G</button>` : ''}`;
-        if ($('inspect').innerHTML !== info) {
-            $('inspect').innerHTML = info;
-            if ($('sellBtn'))
-                $('sellBtn').onclick = () => {
-                    command('sell', { id: selection });
-                    renderUI();
-                };
-        }
+    if ($('detailPop').classList.contains('show')) {
+        const u = picked || king(localSide);
+        if (u && !mergePending && phaseShop) renderInspect(u, shown, glyph, sellable);
+        else toggleDetail(false);
     }
     renderGoldFeedback();
 }
 function toggleDetail(open) {
     $('detailPop').classList.toggle('show', open);
     $('infoBtn').setAttribute('aria-expanded', String(open));
+    if (open) {
+        $('inspect').scrollTop = 0;
+        renderUI();
+    }
 }
 $('infoBtn').onclick = () => toggleDetail(!$('detailPop').classList.contains('show'));
 $('closeDetail').onclick = () => toggleDetail(false);
@@ -815,7 +794,7 @@ function startDrag(e) {
         drag.mode = 'info';
         suppressClick = true;
         toggleDetail(false);
-        showShopTip(index, el.getBoundingClientRect());
+        showShopTip(index, el.getBoundingClientRect(), glyph);
     }, HOLD_MS);
 }
 function moveDrag(e) {
@@ -1012,8 +991,13 @@ window.__game = {
 };
 export function initUI() {
     initArenaTheme(artSVG);
+    initInspect((id) => {
+        if (id === selection && command('sell', { id })) toggleDetail(false);
+        renderUI();
+    });
     initProgressionUI({
         glyph,
+        closeDetail: () => toggleDetail(false),
         canInput,
         choose(id) {
             command('augment', { id });

@@ -31,6 +31,13 @@ export const ELEMENT_IDS = Object.freeze(Object.keys(ELEMENTS));
 export const JUDGMENT_DELAY_MS = 500;
 export const AUGMENT_ROUNDS = Object.freeze([1, 5, 9]);
 const RAM = Object.freeze({ direction: 'forward', push: 8, lift: 5 });
+// Define the comparison axes once per augment. Values always come from the
+// actual effect tiers, including multiplicative bonuses and summon counts.
+const damage = (percent) => `공격력의 ${percent}%`;
+const critical = (percent, tier) => [
+    percent ? percent + '%' : '없음',
+    percent ? tier.critMultiplier + '배' : '—',
+];
 export const AUGMENTS = Object.freeze({
     recruits: { name: '신병 엄호', effects: { spawnShieldPct: 25 } },
     fusion: { name: '합성 보급', effects: { mergeReroll: 1 } },
@@ -43,115 +50,106 @@ export const AUGMENTS = Object.freeze({
     assault: {
         unit: 'p',
         name: '돌격',
-        condition: '이동 직후 적을 공격할 수 있을 때',
+        condition: '이동 직후 공격할 수 있으면 게이지 충전',
         tiers: { 2: { moveAttackResetPct: 50 }, 3: { moveAttackResetPct: 100 } },
-        describe: (a) => a.moveAttackResetPct + '% 확률로 즉시 충전',
+        columns: ['즉시 충전 확률'],
+        values: (t) => [t.moveAttackResetPct + '%'],
     },
     guardian: {
         unit: 'g',
         name: '수호의 빛',
-        condition: '아군을 보호하며 반격할 때',
+        condition: '반격할 때 보호한 아군의 체력 회복',
         tiers: { 2: { guardHealPct: 10 }, 3: { guardHealPct: 20 } },
-        describe: (a) => '보호받은 아군이 최대 체력의 ' + a.guardHealPct + '%를 회복해요.',
+        columns: ['보호한 아군의 회복량'],
+        values: (t) => [`최대 체력의 ${t.guardHealPct}%`],
     },
     steppingStone: {
         unit: 'h',
         name: '징검다리',
-        condition: '아군 한 기를 발판 삼아 더 멀리 공격해요.',
+        condition: '아군을 발판 삼아 더 멀리 공격',
         tiers: {
             2: { steppingStone: true, viaCritPct: 0 },
             3: { steppingStone: true, viaCritPct: 50, critMultiplier: 2 },
         },
-        describe: (a) =>
-            a.viaCritPct
-                ? '아군을 거쳐 공격하면 ' +
-                  a.viaCritPct +
-                  '% 확률로 ' +
-                  a.critMultiplier +
-                  '배 피해'
-                : '아군을 거쳐 공격 가능 · 치명타 없음',
+        columns: ['발판 공격 치명타', '치명타 피해'],
+        values: (t) => critical(t.viaCritPct, t),
     },
     quake: {
         unit: 'e',
         name: '대지 강타',
-        condition: '공격이 빗나가도 착지할 때 주변 적에게 피해를 주고 공중에 띄워요.',
+        condition: '착지 시 주변 적에게 피해를 주고 띄움 · 빗나가도 발동',
         tiers: {
             2: { quakePct: 50, diagonal: false, shock: { push: 4, lift: 7 } },
             3: { quakePct: 100, diagonal: true, shock: { push: 6, lift: 9 } },
         },
-        describe: (a) =>
-            (a.diagonal ? '주변 8칸' : '십자 4칸') + ' · 공격력의 ' + a.quakePct + '% 피해',
+        columns: ['착지 범위', '피해'],
+        values: (t) => [t.diagonal ? '주변 8칸' : '상하좌우 4칸', damage(t.quakePct)],
     },
     piercing: {
         unit: 'c',
         name: '관통 포격',
-        condition: '포격이 명중하면',
+        condition: '포격이 명중하면 표적 뒤까지 관통',
         tiers: { 2: { pierceCount: 1, piercePct: 50 }, 3: { pierceCount: 2, piercePct: 50 } },
-        describe: (a) =>
-            '표적 뒤의 적 최대 ' + a.pierceCount + '기에게 공격력의 ' + a.piercePct + '% 피해',
+        columns: ['표적 뒤의 적', '관통 피해'],
+        values: (t) => [`최대 ${t.pierceCount}기`, damage(t.piercePct)],
     },
     breakthrough: {
         unit: 'r',
         name: '연속 돌파',
-        condition: '적을 처치하면 게이지가 가득 차요. 바로 다음 공격에만 치명타 확률이 적용돼요.',
+        condition: '적 처치 시 즉시 충전 · 바로 다음 공격만 치명타 가능',
         tiers: {
             2: { killReset: true, followCritPct: 50, critMultiplier: 2 },
             3: { killReset: true, followCritPct: 100, critMultiplier: 2 },
         },
-        describe: (a) => '치명타 확률 ' + a.followCritPct + '% (' + a.critMultiplier + '배 피해)',
+        columns: ['치명타 확률', '치명타 피해'],
+        values: (t) => critical(t.followCritPct, t),
     },
     locomotive: {
         unit: 'r',
         name: '폭주 기관차',
-        condition: '공격으로 적을 밀고 그 칸을 차지',
+        condition: '적을 밀고 그 자리로 이동 · 충돌 피해는 첫 표적을 제외하고 각 1회',
         tiers: { 2: { locomotive: RAM }, 3: { locomotive: RAM, chainPct: 50 } },
-        describe: (a) =>
-            a.chainPct
-                ? '연쇄 충돌한 적마다 공격력의 ' + a.chainPct + '% 피해 1회 · 첫 표적 제외'
-                : '보스도 밀어내고 띄우기',
+        columns: ['보스 밀치기', '연쇄 충돌 피해'],
+        values: (t) => [
+            t.locomotive ? '밀고 띄우기' : '없음',
+            t.chainPct ? damage(t.chainPct) : '없음',
+        ],
     },
     reinforcements: {
         unit: 'p',
         name: '최후의 지원군',
-        condition: '쓰러지면 주변 빈칸에 이번 전투에서만 싸울 졸을 불러요.',
+        condition: '쓰러지면 주변 빈칸에 졸 소환 · 이번 전투만',
         tiers: { 2: { reinforcementCount: 2 }, 3: { reinforcementCount: 2 } },
-        describe: (a, star) =>
-            star -
-            1 +
-            '성 졸 최대 ' +
-            a.reinforcementCount +
-            '기' +
-            (Number(star) === 3
-                ? ` · 각각 쓰러지면 1성 졸 최대 ${AUGMENTS.reinforcements.tiers[2].reinforcementCount}기씩 소환`
-                : ''),
+        columns: ['소환할 졸', '지원군 전사 시'],
+        values: (t, star) => {
+            const next = AUGMENTS.reinforcements.tiers[star - 1];
+            return [
+                `${star - 1}성 최대 ${t.reinforcementCount}기`,
+                next ? `각각 ${star - 2}성 최대 ${next.reinforcementCount}기` : '추가 소환 없음',
+            ];
+        },
     },
     judgment: {
         unit: 'g',
         name: '천상의 심판',
-        condition:
-            '반격하고 ' +
-            JUDGMENT_DELAY_MS / 1000 +
-            '초 뒤에 표시된 칸에 번개가 떨어져 적을 공중에 띄워요.',
+        condition: `반격 ${JUDGMENT_DELAY_MS / 1000}초 후 표시한 칸에 낙뢰 · 적을 공중에 띄움`,
         tiers: {
             2: { judgmentPct: 100, cross: false, shock: { push: 0, lift: 9 } },
             3: { judgmentPct: 150, cross: true, shock: { push: 0, lift: 9 } },
         },
-        describe: (a) =>
-            (a.cross ? '중앙과 상하좌우 총 5칸' : '중심 1칸') +
-            ' · 공격력의 ' +
-            a.judgmentPct +
-            '% 추가 피해',
+        columns: ['낙뢰 범위', '추가 피해'],
+        values: (t) => [t.cross ? '중앙 + 상하좌우' : '중앙 1칸', damage(t.judgmentPct)],
     },
     fragmentation: {
         unit: 'c',
         name: '분열탄',
-        condition: '빗나가도 포탄이 떨어진 칸 주위 8칸으로 파편이 튀어요. 처음 노린 적은 제외해요.',
+        condition: '빗나가도 착탄 지점 주위 8칸에 파편 발사 · 첫 표적 제외',
         tiers: {
             2: { fragmentCount: 2, fragmentPct: 50 },
             3: { fragmentCount: 5, fragmentPct: 50 },
         },
-        describe: (a) =>
-            '최대 ' + a.fragmentCount + '발 · 한 발당 공격력의 ' + a.fragmentPct + '% 피해',
+        columns: ['파편 수', '한 발당 피해'],
+        values: (t) => [`최대 ${t.fragmentCount}발`, damage(t.fragmentPct)],
     },
 });
 export const STAR_MULTIPLIERS = Object.freeze({ hp: 2.5, atk: 2 });

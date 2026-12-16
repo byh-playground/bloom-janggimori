@@ -3,76 +3,43 @@
     z-index: 50;
     pointer-events: none;
     user-select: none;
-    width: min(310px, calc(100vw - 20px));
-    padding: 10px;
-    border: 2px solid var(--plum);
+    width: min(320px, calc(100vw - 20px));
+    padding: 10px 10px 14px;
+    border: 2px solid var(--edge);
     border-radius: 17px;
-    background: #fff9e9;
-    box-shadow:
-        0 4px var(--edge),
-        inset 0 -4px #f0d1a8,
-        0 9px 24px #3020395c;
-    line-height: 1.45;
+    background: var(--cream);
+    box-shadow: var(--sheet);
+    display: grid;
+    gap: 7px;
+    line-height: 1.35;
     font-size: 12px;
     color: var(--plum);
     word-break: keep-all;
 }
-.shop-tip-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+.piece-cost {
+    margin-left: auto;
+    padding: 4px 9px;
     color: var(--plum);
-    font-weight: 700;
-    margin-bottom: 6px;
-}
-.shop-tip-heading strong {
-    color: var(--plum);
-    font-size: 16px;
-}
-.shop-tip-heading b {
-    color: var(--plum);
-    background: var(--trait);
-    border: 1px solid;
-    border-radius: 8px;
-    padding: 2px 5px;
-    font-size: 13px;
-    margin-right: 4px;
-}
-.shop-tip-body {
-    display: grid;
-    grid-template-columns: 76px 1fr;
-    align-items: center;
-    gap: 9px;
-}
-.shop-tip-stats {
-    font-size: 11px;
-}
-.shop-tip-stats b {
-    color: var(--plum);
-    font-size: 12px;
-}
-.shop-tip-range {
-    margin-top: 4px;
-    font-size: 11px;
-    color: #2664a1;
-    font-weight: 750;
+    font-size: 15px;
+    font-weight: 950;
+    border: 1.5px solid var(--edge);
+    border-radius: 12px;
+    background: var(--honey);
 }
 .shop-tip-effect {
-    margin-top: 8px;
-    padding-top: 6px;
-    border-top: 1px dashed #926d64;
-    font-weight: 700;
+    font-weight: 800;
     color: var(--plum);
 }
 .shop-tip-augment {
     color: #914c10;
     font-weight: 800;
 }
-@media (max-height: 360px) {
+@media (max-height: 380px) {
     #shopTip {
-        padding: 7px;
+        padding: 6px 8px 10px;
+        gap: 4px;
     }
-    .shop-tip-body {
-        grid-template-columns: 68px 1fr;
+    #shopTip .piece-range .movement-diagram {
+        width: 50px;
     }
 }

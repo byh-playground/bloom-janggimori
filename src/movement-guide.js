@@ -76,7 +76,8 @@ function diagram(example) {
 }
 
 export function movementDiagram(type) {
-    return diagram(EXAMPLES.find((example) => example.type === type));
+    const example = EXAMPLES.find((entry) => entry.type === type || entry.shared === type);
+    return diagram({ ...example, type });
 }
 
 function card(example, glyph) {
