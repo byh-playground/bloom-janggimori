@@ -6,6 +6,7 @@ import { verifyOnlineDuel } from './online.e2e.mjs';
 import { verifyArenaLayouts } from './arena-layout.e2e.mjs';
 import { verifyRoundReport } from './round-report.e2e.mjs';
 import { verifyAudio } from './audio.e2e.mjs';
+import { verifyRaidRender } from './raid-render.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 const port = await new Promise((resolve, reject) => {
     const s = createServer();
@@ -203,6 +204,7 @@ try {
     assert.notDeepEqual(mobile.origin, mobile.landing);
     assert.ok(mobile.forecast?.length);
     assert.deepEqual(mobile.hits, mobile.forecast);
+    await verifyRaidRender(page);
     await page.goBack();
     await page.locator('#menuStart').click();
     await page.locator('#modeSolo').click();
