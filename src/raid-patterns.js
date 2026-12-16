@@ -197,15 +197,26 @@ export function soloStrike(type, context) {
         return [[target.x, target.y]];
     };
 
-    function melee(tactic, origin = boss, excluded = null) {
+    function melee(tactic, origin = boss, excluded = null, previousHit = null) {
         const leap = tactic === 'leap' || tactic === 'doubleLeap';
-        const range = tactic === 'slam' ? 1 : tactic === 'flank' || tactic === 'leap' ? 3 : 2;
-        const pattern = leap ? 'pounce' : tactic === 'slam' ? 'slam' : 'melee';
+        let range = 2;
+        if (tactic === 'slam') range = 1;
+        if (tactic === 'flank' || tactic === 'leap') range = 3;
+        let pattern = 'melee';
+        if (leap) pattern = 'pounce';
+        if (tactic === 'slam') pattern = 'slam';
         const options = [];
         for (const p of [...moves(origin, range, leap), origin]) {
             if (excluded && same(p, excluded)) continue;
             for (const target of targets) {
                 if (distance(p, target) !== 1 || (leap && same(p, origin))) continue;
+                if (previousHit && same(target, previousHit)) continue;
+                if (tactic === 'flank') {
+                    const dot =
+                        (boss.x - target.x) * (p.x - target.x) +
+                        (boss.y - target.y) * (p.y - target.y);
+                    if (same(p, origin) || dot > 0) continue;
+                }
                 const cells = local(p, target, tactic);
                 if (!hits(cells)) continue;
                 options.push({ p, target, cells });
@@ -241,7 +252,7 @@ export function soloStrike(type, context) {
         for (const p of moves(boss, 2)) {
             const current = nearest(boss);
             const next = nearest(p);
-            if (retreat ? next <= current : next < current) continue;
+            if (retreat ? next <= current : next !== current) continue;
             for (const target of targets) {
                 const d = distance(p, target);
                 if (d < 2 || d > SHOT_RANGE) continue;
@@ -252,7 +263,9 @@ export function soloStrike(type, context) {
             options,
             ({ p, d }) => nearest(p) * 3 - Math.abs(d - 3) - safety(p) - distance(boss, p),
         );
-        return chosen && strike(chosen.p, [[chosen.target.x, chosen.target.y]], 'shot', chosen.target);
+        return (
+            chosen && strike(chosen.p, [[chosen.target.x, chosen.target.y]], 'shot', chosen.target)
+        );
     }
 
     // Dodge only an already announced attack that can actually be escaped.
@@ -285,20 +298,20 @@ export function soloStrike(type, context) {
 
     for (const tactic of type.tactics) {
         let plan = null;
-        if (tactic === 'rush' || tactic === 'roll') plan = rush(tactic === 'rush' ? 4 : 3);
-        else if (tactic === 'retreatShot' || tactic === 'strafeShot')
+        if (tactic === 'rush' || tactic === 'roll') {
+            plan = rush(tactic === 'rush' ? 4 : 3);
+        } else if (tactic === 'retreatShot' || tactic === 'strafeShot') {
             plan = shot(tactic === 'retreatShot');
-        else if (tactic === 'doubleLeap') {
+        } else if (tactic === 'doubleLeap') {
             plan = melee(tactic);
             if (plan) {
-                const next = melee(tactic, plan, boss);
-                if (
-                    next &&
-                    (next.cells[0][0] !== plan.cells[0][0] || next.cells[0][1] !== plan.cells[0][1])
-                )
-                    return commit([plan, { ...next, delayMs: 500 }]);
+                const [x, y] = plan.cells[0];
+                const next = melee(tactic, plan, boss, { x, y });
+                if (next) return commit([plan, { ...next, delayMs: 500 }]);
             }
-        } else if (tactic !== 'evade' && tactic !== 'space') plan = melee(tactic);
+        } else if (tactic !== 'evade' && tactic !== 'space') {
+            plan = melee(tactic);
+        }
         if (plan) return commit([plan]);
     }
 

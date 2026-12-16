@@ -181,7 +181,10 @@ try {
         for (let i = 0; i < 300 && s.phase === 'battle'; i++) {
             g.step();
             if (!forecast && boss.act?.cells)
-                forecast = [boss.act, ...(boss.act.upcoming ?? [])].map((w) => [w.impactMs, w.cells]);
+                forecast = [boss.act, ...(boss.act.upcoming ?? [])].map((w) => [
+                    w.impactMs,
+                    w.cells,
+                ]);
             for (const fx of s.fx) {
                 if (fx.kind === 'raidImpact' && fx.timeMs === s.timeMs)
                     hits.push([fx.timeMs, fx.cells]);
