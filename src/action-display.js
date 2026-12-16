@@ -39,11 +39,13 @@ export function actionDisplay(u, timeMs = S.timeMs) {
         const remainingMs = Math.max(0, endMs - timeMs);
         return {
             label:
-                a.pattern === 'sweep'
-                    ? '반원 휩쓸기'
-                    : a.kind === 'windup'
-                      ? '공격 준비'
-                      : '공격 중',
+                a.upcoming && (a.upcoming.length || a.waveIndex)
+                    ? a.waveIndex + 1 + '/' + (a.waveIndex + a.upcoming.length + 1) + '타'
+                    : a.pattern === 'sweep'
+                      ? '반원 휩쓸기'
+                      : a.kind === 'windup'
+                        ? '공격 준비'
+                        : '공격 중',
             cast: true,
             progress: clamp(1 - remainingMs / durationMs, 0, 1),
             remainingMs,

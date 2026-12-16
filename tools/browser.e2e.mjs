@@ -141,16 +141,41 @@ try {
         const g = window.__game;
         const s = g.state;
         const boss = s.units.find((u) => u.raidFor === 0);
-        const mode = [s.bossMode, s.raid.length, !!g.king(1), g.types[boss.t].pattern];
+        const mode = [s.bossMode, s.raid.length, !!g.king(1), !!g.types[boss.t].summary];
         g.startBattle();
         for (let i = 0; i < 300 && s.phase === 'battle'; i++) g.step();
         g.renderUI();
         return { mode, phase: s.phase, winner: s.winner };
     });
-    assert.deepEqual(run, { mode: [true, 1, false, 'slam'], phase: 'end', winner: 1 });
+    assert.deepEqual(run, { mode: [true, 1, false, true], phase: 'end', winner: 1 });
     await page.locator('#again').click();
     await page.locator('#augmentDialog').waitFor({ state: 'visible' });
     assert.equal(await page.evaluate(() => window.__game.state.bossMode), true);
+    // Follow the advertised order of one full rotating attack in a solo run.
+    const sequence = await page.evaluate(() => {
+        const g = window.__game;
+        g.reset(2201, false, 2, true);
+        const s = g.state;
+        const boss = s.units.find((u) => u.raidFor === 0);
+        g.startBattle();
+        const hits = [];
+        let forecast;
+        for (let i = 0; i < 300 && s.phase === 'battle'; i++) {
+            g.step();
+            if (!forecast && boss.act?.upcoming) {
+                forecast = [boss.act, ...boss.act.upcoming].map((w) => [w.impactMs, w.cells]);
+            }
+            for (const fx of s.fx) {
+                if (fx.kind === 'raidImpact' && fx.timeMs === s.timeMs)
+                    hits.push([fx.timeMs, fx.cells]);
+            }
+            if (forecast && hits.length === forecast.length) break;
+        }
+        return { type: boss.t, forecast, hits };
+    });
+    assert.equal(sequence.type, 'b09');
+    assert.equal(sequence.forecast.length, 8);
+    assert.deepEqual(sequence.hits, sequence.forecast);
     await page.goBack();
     await page.locator('#menuStart').click();
     await page.locator('#modeSolo').click();

@@ -1,7 +1,8 @@
 import { actionPhase } from './action-display.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import { CW, CH, viewProj as proj, unitViewScale, viewTeam } from './board-art.js';
-import { BOSS_TYPES } from './raid.js';
+import { drawLabel } from './board-labels.js';
+import { BOSS_TYPES, RAID_URGENT_MS } from './raid.js';
 import { W, H, get } from './game.js';
 
 // Pure presentation sampling. Attack/HP/cooldown/positions remain the model's responsibility.
@@ -187,6 +188,54 @@ function sweepArc(world, a, color, radius, width, opacity, head = null) {
         prev = point;
     }
 }
+// Actions carry waves in impact order. A repeated square shows only its nearest
+// pending hit, then reveals the next one as soon as the model consumes that wave.
+const marked = new Uint8Array(W * H);
+function drawWaveCells(world, action, timeMs) {
+    marked.fill(0);
+    for (let i = 0; i <= action.upcoming.length; i++) {
+        const wave = i ? action.upcoming[i - 1] : action;
+        const remaining = Math.max(0, wave.impactMs - timeMs);
+        const urgent = remaining <= RAID_URGENT_MS;
+        const pulse = (1 + Math.cos((remaining * 2 * Math.PI) / 400)) / 2;
+        const alpha = urgent ? 0.92 : 0.57 + 0.3 / (1 + i);
+        const emission = urgent ? 0.05 + 0.18 * pulse : 0;
+        let numbered = false;
+        for (const [x, y] of wave.cells) {
+            const index = y * W + x;
+            if (marked[index]) continue;
+            marked[index] = 1;
+            const p = proj(x, y);
+            const sc = unitViewScale(y);
+            const size = (i ? 46 : 51) * sc;
+            shape(
+                world,
+                urgent ? 'raid-urgent' : 'raid-later',
+                p.x,
+                p.y,
+                size,
+                size,
+                0,
+                alpha,
+                emission,
+            );
+            if (!numbered && (action.waveIndex || action.upcoming.length)) {
+                // Place adjacent ordinals on the outside edge, clear of the boss timer.
+                const besideBoss = y === action.fromY && Math.abs(x - action.fromX) <= 1;
+                const right = besideBoss && x > action.fromX;
+                drawLabel(
+                    action.waveIndex + i + 1,
+                    p.x + size * (right ? 0.24 : -0.24),
+                    p.y + size * (besideBoss ? 0.23 : -0.23),
+                    17 * sc,
+                    '#fffbe8',
+                    { weight: 900, stroke: urgent ? '#7b092c' : '#873304', strokeWidth: 5 },
+                );
+                numbered = true;
+            }
+        }
+    }
+}
 export function drawRaidWarning(world, boss, timeMs) {
     const a = boss.act;
     const pattern = a.pattern;
@@ -196,22 +245,25 @@ export function drawRaidWarning(world, boss, timeMs) {
     const urgent = striking ? 1 : phase;
     const throb = 0.5 + 0.5 * Math.cos(((timeMs - a.impactMs) * Math.PI * 2) / 400);
     const size = striking ? 1 - 0.42 * phase ** 3 : 1;
-    for (const [x, y] of a.cells) {
-        const p = proj(x, y);
-        const sc = unitViewScale(y);
-        // Exact logical danger cells; never imply damage outside them.
-        shape(
-            world,
-            'raid-cell',
-            p.x,
-            p.y,
-            53 * sc * size,
-            51 * sc * size,
-            0,
-            0.63 + urgent * (0.12 + 0.25 * throb),
-            urgent * 0.25 * throb,
-        );
-    }
+    if (a.upcoming) drawWaveCells(world, a, timeMs);
+    else
+        for (const [x, y] of a.cells) {
+            const p = proj(x, y);
+            const sc = unitViewScale(y);
+            // Exact logical danger cells; never imply damage outside them.
+            shape(
+                world,
+                'raid-cell',
+                p.x,
+                p.y,
+                53 * sc * size,
+                51 * sc * size,
+                0,
+                0.63 + urgent * (0.12 + 0.25 * throb),
+                urgent * 0.25 * throb,
+            );
+        }
+    if (a.waveIndex > 0 && pattern === 'slam') return;
     const origin = proj(a.fromX, a.fromY);
     const landing = proj(a.toX, a.toY);
     if (pattern === 'sweep') {
@@ -254,6 +306,7 @@ export function drawRaidWarning(world, boss, timeMs) {
 function drawRaidMotion(world, u, pos, timeMs) {
     const a = u.act;
     const pattern = a.pattern;
+    if (a.waveIndex > 0 && pattern === 'slam') return;
     const st = styleFor(u.t);
     const t = actionPhase(a, timeMs);
     const pulse = Math.sin(t * Math.PI);
@@ -730,7 +783,7 @@ export function collectImpactLights(world, events, timeMs) {
         }
         if (e.kind === 'raidImpact') {
             const st = styleFor(e.sourceType);
-            const p = proj(e.x, e.y);
+            const p = e.waves ? proj(...e.cells[Math.floor(e.cells.length / 2)]) : proj(e.x, e.y);
             const fall = (1 - sat((timeMs - e.timeMs) / 380)) ** 2;
             world.pointLight(p.x, p.y - 12, 40, 142, RGB[st.color], 2.1 * fall);
             continue;
@@ -861,6 +914,7 @@ function drawRaidImpact(world, e, age, layer) {
     const st = styleFor(e.sourceType);
     const p = proj(e.x, e.y);
     const from = proj(e.fromX, e.fromY);
+    const stationaryWave = e.waves && pattern === 'slam';
     const f = sat(age / 650);
     const wave = 1 - (1 - sat(age / 480)) ** 2;
     const flash = (1 - sat(age / 120)) ** 2;
@@ -886,7 +940,7 @@ function drawRaidImpact(world, e, age, layer) {
             );
             shape(world, 'raid-crack', q.x, q.y, 53, 34, (x + y) * 0.7, fade * 0.38);
         }
-        if (pattern === 'sweep') return;
+        if (stationaryWave || pattern === 'sweep') return;
         const radius = pattern === 'slam' ? 155 : pattern === 'pounce' ? 115 : 94;
         fx(
             world,
@@ -927,6 +981,17 @@ function drawRaidImpact(world, e, age, layer) {
             );
         }
     } else {
+        if (stationaryWave) {
+            // A travelling line or a ring hits its cells, not the caster's feet.
+            const pop = 1 - sat(age / 200);
+            if (pop > 0) {
+                for (const [x, y] of e.cells) {
+                    const q = proj(x, y);
+                    fx(world, 'star', 'gold', q.x, q.y - 12 * (1 - pop), 25, 32, 0, pop, 1.5 * pop);
+                }
+            }
+            return;
+        }
         if (pattern === 'sweep') {
             const fall = 1 - sat(age / 260);
             if (fall > 0) sweepArc(world, e, st.color, 1.1 + 0.2 * wave, 22 * fall, fall);

@@ -1202,3 +1202,9 @@ body.battle-mode #gameScreen .team .team-wallet-line:has(#battleGold:not([hidden
 body.battle-mode #gameScreen:has(#endOverlay.show) .command-dock::before {
     display: none;
 }
+
+body.boss-run.battle-mode
+    #gameScreen
+    .command-dock:not(:has(#cdHud[data-active='true'], #tutorialExit:not([hidden])))::before {
+    content: '주황은 공격 예정 · 빨강은 곧 타격';
+}
