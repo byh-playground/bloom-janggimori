@@ -1,3 +1,4 @@
+import { validStrike } from './strike.js';
 import {
     beginReport,
     registerParticipant,
@@ -1064,7 +1065,7 @@ function deployAI() {
         for (let y = 0; y < 5; y++)
             for (let x = 0; x < W; x++) {
                 if (!canPlace(u, x, y, b)) continue;
-                let score = 0;
+                let score;
                 const enemies = b.filter((v) => v && v.s !== u.s);
                 const own = b.filter((v) => v && v.s === u.s);
                 const minEnemy = Math.min(...enemies.map((v) => dist(x, y, v.x, v.y)));
@@ -1556,21 +1557,6 @@ export function judgmentCells(x, y, cross) {
 function validJudgments(state, byId) {
     if (!Array.isArray(state.judgments)) return false;
     const now = TIME.tickToMs(state.tick);
-    for (const guard of state.units) {
-        const a = guard.act;
-        if (a?.kind !== 'counter' || a.contactMs === undefined) continue;
-        const attacker = byId.get(a.attackerId);
-        if (
-            !attacker ||
-            attacker.s === guard.s ||
-            !abilityFor(guard, state.augments[guard.s]).judgmentPct ||
-            !Number.isSafeInteger(a.contactMs) ||
-            a.contactMs <= a.startMs ||
-            a.contactMs >= a.endMs ||
-            (a.protectedId !== null && byId.get(a.protectedId)?.s !== guard.s)
-        )
-            return false;
-    }
     for (const event of state.judgments) {
         const source = byId.get(event?.sourceId);
         if (
@@ -1833,6 +1819,15 @@ export function validMatchState(snapshot) {
     }
     if (
         !validReports(state, nextUid, TYPES, inside, MAX_STAR) ||
+        !state.units.every((u) =>
+            validStrike(
+                u,
+                byId,
+                TIME.tickToMs(state.tick),
+                inside,
+                abilityFor(u, state.augments[u.s]),
+            ),
+        ) ||
         !validJudgments(state, byId) ||
         !validFragments(state, byId, nextUid) ||
         !Array.isArray(state.ramChains) ||

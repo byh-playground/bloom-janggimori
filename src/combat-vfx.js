@@ -1,3 +1,4 @@
+import { motion } from './strike.js';
 import { actionPhase } from './action-display.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import { CW, CH, viewProj as proj, unitViewScale, viewTeam } from './board-art.js';
@@ -49,7 +50,8 @@ const shape = (world, key, x, y, w, h, angle = 0, alpha = 1, emission = 0) => {
 const fx = (world, kind, color, x, y, w, h, angle, alpha, emission) =>
     shape(world, kind + ':' + color, x, y, w, h, angle, alpha, emission);
 // Show the locked cell, never track a general that has already escaped it.
-export function drawKingAim(world, a, pos, king) {
+export function drawKingAim(world, action, pos, king) {
+    const a = motion(action);
     if (a?.kind !== 'windup' && a?.kind !== 'attack') return;
     const aimed = a.cells
         ? a.cells.some(([x, y]) => x === king.x && y === king.y)
@@ -442,30 +444,18 @@ function drawRaidMotion(world, u, pos, timeMs) {
     }
 }
 // Keep the twin wheel wakes on the board, including for token skins.
-function drawLocomotive(world, a, p, phase, angle) {
+function drawLocomotive(world, a, p, angle) {
     const dx = Math.cos(angle),
         dy = Math.sin(angle);
     const start = proj(a.fromX, a.fromY);
-    const rushing = a.kind === 'attack';
     const distance = Math.hypot(p.x - start.x, p.y - start.y);
     const length = Math.min(164, distance);
-    const heat = rushing ? 1 : phase;
     for (const side of [-1, 1]) {
         const x = p.x - side * dy * 13,
             y = p.y + side * dx * 10;
-        const drift = rushing ? 15 + length * 0.6 : 12 + 29 * phase;
-        shape(
-            world,
-            'smoke',
-            x - dx * drift,
-            y - dy * drift - heat * 4,
-            27 + heat * 25,
-            16 + heat * 15,
-            angle,
-            heat * 0.72,
-        );
-        fx(world, 'spark', 'flame', x - dx * 21, y - dy * 21, 28, 9, angle, heat, heat);
-        if (!rushing) continue;
+        const drift = 15 + length * 0.6;
+        shape(world, 'smoke', x - dx * drift, y - dy * drift - 4, 52, 31, angle, 0.72);
+        fx(world, 'spark', 'flame', x - dx * 21, y - dy * 21, 28, 9, angle, 1, 1);
         const midX = x - (dx * length) / 2,
             midY = y - (dy * length) / 2;
         const tail = { x: x - dx * length, y: y - dy * length };
@@ -484,13 +474,8 @@ export function drawRankAura(world, u, p, scale, timeMs) {
 function drawProc(world, e, p, t) {
     // A reset may lead to a move or no target. Only link a committed follow-up.
     if (e.augmentId === 'breakthrough') {
-        const a = get(e.sourceId)?.act;
-        if (
-            (a?.kind === 'windup' || a?.kind === 'attack') &&
-            a.windupStartMs >= e.timeMs &&
-            a.fromX === e.x &&
-            a.fromY === e.y
-        ) {
+        const a = motion(get(e.sourceId)?.act);
+        if (a?.kind === 'attack' && a.startMs >= e.timeMs && a.fromX === e.x && a.fromY === e.y) {
             const end = proj(a.toX, a.toY);
             const dx = end.x - p.x,
                 dy = end.y - p.y;
@@ -532,7 +517,7 @@ function jumpWake(world, from, to, color, intensity) {
 
 // Airborne effects are submitted after the rigs so a shell clears its screen visibly.
 export function drawContactMotion(world, u, time) {
-    const a = u.act;
+    const a = motion(u.act);
     if (u.t === 'c' && a?.kind === 'attack') {
         const phase = actionPhase(a, time);
         const from = proj(a.fromX, a.fromY),
@@ -586,7 +571,7 @@ export function drawContactMotion(world, u, time) {
     }
 }
 export function drawAttackMotion(world, u, pos, timeMs) {
-    const a = u.act;
+    const a = motion(u.act);
     if (!a) return;
     if (Object.hasOwn(BOSS_TYPES, u.t)) {
         drawRaidMotion(world, u, pos, timeMs);
@@ -613,10 +598,10 @@ export function drawAttackMotion(world, u, pos, timeMs) {
         fx(world, 'star', 'gold', p.x, p.y - pos.z - 6, 17, 17, phase * Math.PI, swing, 1.15);
         return;
     }
-    if ((u.t === 'h' || u.t === 'e') && (a.kind === 'attack' || a.kind === 'windup')) {
+    if ((u.t === 'h' || u.t === 'e') && a.kind === 'attack') {
         const from = { x: a.fromX, y: a.fromY },
             to = { x: a.toX, y: a.toY };
-        const strength = a.kind === 'windup' ? 0.7 * phase : 0.7 * (1 - phase ** 2);
+        const strength = 0.7 * (1 - phase ** 2);
         jumpWake(world, from, a.via ?? to, style.color, strength);
         if (a.via) jumpWake(world, a.via, to, style.color, strength);
     }
@@ -652,9 +637,9 @@ export function drawAttackMotion(world, u, pos, timeMs) {
         );
         return;
     }
-    if (a.quake && (a.kind === 'windup' || a.kind === 'attack')) {
+    if (a.effect === 'quake' && a.kind === 'attack') {
         const aim = proj(a.toX, a.toY);
-        const focus = a.kind === 'windup' ? 0.4 * phase : 0.4 + 0.6 * phase;
+        const focus = 0.4 + 0.6 * phase;
         fx(
             world,
             'ring',
@@ -670,8 +655,8 @@ export function drawAttackMotion(world, u, pos, timeMs) {
         shape(world, 'dust', p.x, p.y + 4, 52 + 18 * focus, 19, 0, 0.6 * focus);
         return;
     }
-    if (a.locomotive && (a.kind === 'windup' || a.kind === 'attack')) {
-        drawLocomotive(world, a, p, phase, angle);
+    if (a.effect === 'locomotive' && a.kind === 'attack') {
+        drawLocomotive(world, a, p, angle);
         return;
     }
     if (a.kind === 'attack') {

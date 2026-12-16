@@ -1,3 +1,4 @@
+import { pending } from './strike.js';
 import { TIME, TYPES, W, H, at, key, palace, clamp, moveReserved } from './game.js';
 import { ObstacleField, SurfaceMotion } from '../vendor/geometry.js';
 import {
@@ -84,7 +85,8 @@ function reserve(u, cell, board) {
 }
 
 const inMotion = (u) => u.act?.kind === 'airborne' || u.act?.kind === 'shove';
-const committed = (u) => u.act?.kind === 'windup' || u.act?.kind === 'attack';
+const committed = (u) =>
+    pending(u.act, 'direct') || u.act?.kind === 'windup' || u.act?.kind === 'attack';
 
 function beginMotion(u, now, vx, vy, vz) {
     const flightMs = ((2 * vz) / GRAVITY) * 1000;
@@ -164,7 +166,7 @@ function fill(b, i, u, t) {
     b.z[i] = a ? height(a, t) : 0;
     // The rook is settling on the launch point. Do not solve the initial overlap twice.
     b.flags[i] =
-        u.act?.kind === 'move' || (u.act?.kind === 'settle' && u.act.locomotive)
+        u.act?.kind === 'move' || u.act?.result === 'push'
             ? 0
             : ACTIVE | PAIRS | VERTICAL | SEPARATE | (a ? DYNAMIC : 0);
 }

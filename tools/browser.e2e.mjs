@@ -570,10 +570,14 @@ try {
                 const balance = gaugePct(rook, s.timeMs + STEP_MS);
                 const expectedStart = Math.max(s.timeMs + STEP_MS, atTick(deadline));
                 g.step();
-                if (rook.act?.kind === 'attack' && rook.act.startMs === s.timeMs) {
+                if (
+                    rook.act?.kind === 'strike' &&
+                    rook.act.mode === 'direct' &&
+                    rook.act.startMs === s.timeMs
+                ) {
                     if (
                         s.timeMs !== expectedStart ||
-                        rook.act.impactMs !== s.timeMs + g.types.r.windupMs ||
+                        rook.act.hitMs !== s.timeMs + g.types.r.windupMs ||
                         Math.abs(gaugePct(rook) - (balance - ATTACK_COST)) > 0.1
                     )
                         throw Error('Rook did not honor windup or preserve its excess gauge');
@@ -596,7 +600,7 @@ try {
         if (!g.canStart(runner) || g.move(runner, q))
             throw Error('At 100% only an attack or counter may start');
         runner.readyAtMs -= (runner.chargeDurationMs * surplus) / ATTACK_COST;
-        spendCharge(runner, 'counter');
+        spendCharge(runner, 'strike');
         if (Math.abs(gaugePct(runner) - surplus) > 0.1)
             throw Error('A counter must preserve surplus');
         runner.readyAtMs = s.timeMs - runner.chargeDurationMs;
@@ -632,7 +636,7 @@ try {
             progress: g.cdState(defender).progress,
         };
         const beforeReady = !defender.act && !g.canStart(defender);
-        const attackingBeforeHit = enemy.act?.kind;
+        const attackingBeforeHit = [enemy.act?.kind, enemy.act?.mode];
         g.step();
         const firstActionMs = defender.act?.startMs;
         const hpAfterHit = defender.hp;
@@ -720,7 +724,7 @@ try {
     assert.ok(charges.newcomerPct.some((pct) => pct > 0));
     assert.equal(charges.before.progress, 0);
     // Rook contact includes the lunge in its 300ms windup.
-    assert.equal(charges.attackingBeforeHit, 'attack');
+    assert.deepEqual(charges.attackingBeforeHit, ['strike', 'direct']);
     assert.equal(charges.exposed.hp, 250);
     assert.equal(charges.hpAfterHit, 210);
     assert.equal(charges.exposed.act, null);
@@ -963,7 +967,7 @@ try {
             g.startBattle();
             for (const u of s.units) u.readyAtMs = u === rook ? 100 : 40000;
             g.step();
-            if (rook.act?.kind !== 'attack' || rook.act.impactMs !== 400)
+            if (rook.act?.kind !== 'strike' || rook.act.mode !== 'direct' || rook.act.hitMs !== 400)
                 throw Error('Rook travel must fit within the 300ms attack');
             // Isolate one charge so a follow-up cannot masquerade as collision damage.
             rook.readyAtMs = 40000;
@@ -1009,7 +1013,7 @@ try {
         g.startBattle();
         for (const v of s.units) v.readyAtMs = v === rook ? 100 : 40000;
         while (s.timeMs < 900) g.step();
-        const followUp = [rook.x, rook.act?.critical, rook.act?.locomotive];
+        const followUp = [rook.x, rook.act?.critical, rook.act?.effect];
         const raids = [1, 2, 3].map((round) => {
             const { s, rook } = fixture(round, 4, 4, 2);
             const boss = bossFor(0);
@@ -1026,7 +1030,10 @@ try {
         });
         return { followUp, raids };
     });
-    assert.deepEqual(trainCombo, { followUp: [4, true, true], raids: [false, false, false] });
+    assert.deepEqual(trainCombo, {
+        followUp: [4, true, 'locomotive'],
+        raids: [false, false, false],
+    });
 
     const unitTactics = await page.evaluate(async () => {
         const { resetCharge } = await import('/src/game.js');
@@ -1057,19 +1064,45 @@ try {
             pawn.readyAtMs = rook.readyAtMs = 100;
             target.readyAtMs = late.readyAtMs = 200;
             advance(s, 200);
+            const strike = rook.act;
             if (
-                pawn.act?.target !== target.id ||
-                rook.act?.target !== target.id ||
+                strike?.kind !== 'strike' ||
+                strike.mode !== 'direct' ||
+                strike.hitMs !== 400 ||
+                [
+                    'windupStartMs',
+                    'impactMs',
+                    'contactMs',
+                    'target',
+                    'attackerId',
+                    'quake',
+                    'locomotive',
+                    'result',
+                    'endMs',
+                ].some((key) => key in strike)
+            )
+                throw Error('A pending strike must have one target and one contact deadline');
+            if (
+                pawn.act?.targetId !== target.id ||
+                rook.act?.targetId !== target.id ||
                 !g.cdState(target).ready ||
                 g.canStart(target) ||
                 late.act
             )
                 throw Error('Charge must continue but block new attacks against the recipient');
             advance(s, 300);
-            if (pawn.act?.kind !== 'return' || target.act || late.act || g.canStart(target))
+            if (pawn.act?.result !== 'return' || target.act || late.act || g.canStart(target))
                 throw Error('The first hit must not release a second pending hit');
             advance(s, 400);
-            if (rook.act?.kind !== 'return' || target.act?.target !== late.id || late.act)
+            if (
+                rook.act !== strike ||
+                strike.kind !== 'strike' ||
+                strike.startMs !== 100 ||
+                strike.hitMs !== 400 ||
+                !(strike.endMs > strike.hitMs)
+            )
+                throw Error('Return must finish the same strike and retain its original hit time');
+            if (rook.act?.result !== 'return' || target.act?.targetId !== late.id || late.act)
                 throw Error('Recipient must act before a fresh attack on the last contact tick');
         }
         function guardPriority(pinned) {
@@ -1086,8 +1119,12 @@ try {
             advance(s, 400);
             if (
                 pinned
-                    ? flank.act?.target !== guard.id || rook.hp !== hp || g.canStart(guard)
-                    : guard.act?.kind !== 'counter' || rook.hp >= hp
+                    ? flank.act?.targetId !== guard.id || rook.hp !== hp || g.canStart(guard)
+                    : guard.act?.kind !== 'strike' ||
+                      guard.act.mode !== 'counter' ||
+                      guard.act.targetId !== rook.id ||
+                      guard.act.hitMs !== s.timeMs ||
+                      rook.hp >= hp
             )
                 throw Error('Only a free guard can counter at the attack contact');
         }
@@ -1113,8 +1150,13 @@ try {
                 rook.hp !== hp ||
                 ally.hp !== 20 ||
                 s.judgments.length ||
-                guard.act?.contactMs !== 600 ||
-                rook.act?.kind !== 'return' ||
+                guard.act?.kind !== 'strike' ||
+                guard.act.mode !== 'counter' ||
+                guard.act.targetId !== rook.id ||
+                guard.act.hitMs !== 600 ||
+                'attackerId' in guard.act ||
+                'contactMs' in guard.act ||
+                rook.act?.result !== 'return' ||
                 actionPhase(rook.act, 600) !== 0 ||
                 actionPhase(rook.act, 700) <= 0 ||
                 actionPhase(rook.act, 800) !== 1
@@ -2062,9 +2104,9 @@ try {
             king.readyAtMs += kingMoveMs - moveReadyAtMs(king);
             pawn.readyAtMs += pawnMoveMs - moveReadyAtMs(pawn);
             g.step();
-            if (rook.act?.kind !== 'attack' || rook.act.impactMs !== 400)
+            if (rook.act?.kind !== 'strike' || rook.act.mode !== 'direct' || rook.act.hitMs !== 400)
                 throw Error('Expected a committed rook attack');
-            const target = rook.act.target === king.id ? 'king' : 'pawn';
+            const target = rook.act.targetId === king.id ? 'king' : 'pawn';
             const hp = king.hp + pawn.hp;
             while (s.timeMs < 400) g.step();
             return [target, hp - king.hp - pawn.hp];
@@ -2104,11 +2146,12 @@ try {
             const shot = cannon.act;
             const readyAtMs = s.timeMs + cannon.chargeDurationMs;
             if (
-                shot?.kind !== 'attack' ||
+                shot?.kind !== 'strike' ||
+                shot.mode !== 'direct' ||
                 shot.startMs !== TIME.tickToMs(TIME.ceilTicks(firstDeadline)) ||
                 shot.toX !== 4 ||
                 shot.toY !== 3 ||
-                shot.impactMs !== s.timeMs + 100 ||
+                shot.hitMs !== s.timeMs + 100 ||
                 Math.abs(cannon.chargeDurationMs - g.actionCooldownMs(cannon)) >
                     g.actionCooldownMs(cannon) * 0.1 ||
                 cannon.readyAtMs !== readyAtMs ||
@@ -2121,9 +2164,9 @@ try {
             if (miss) target.x = 5;
             g.step();
             if (
-                s.timeMs !== shot.impactMs ||
+                s.timeMs !== shot.hitMs ||
                 cannon.readyAtMs !== readyAtMs ||
-                !s.fx.some((e) => e.kind === (miss ? 'miss' : 'hit') && e.timeMs === shot.impactMs)
+                !s.fx.some((e) => e.kind === (miss ? 'miss' : 'hit') && e.timeMs === shot.hitMs)
             )
                 throw Error('Cannon must resolve on the 100ms impact tick without a second spend');
             s.phase = 'shop';

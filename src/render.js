@@ -1,3 +1,4 @@
+import { motion } from './strike.js';
 import { crestSpread } from './rank-feedback.js';
 import { finishFocus } from './finish-focus.js';
 import { drawSynergyPulse } from './synergy-feedback.js';
@@ -117,8 +118,8 @@ function visual(u, t) {
             landing: clamp((ageMs - DEPLOYMENT.flightMs) / DEPLOYMENT.settleMs, 0, 1),
         };
     }
-    if (!u.act || u.act.kind === 'windup') return { x: u.x, y: u.y, z: 0 };
-    const a = u.act;
+    const a = motion(u.act);
+    if (!a || a.kind === 'windup') return { x: u.x, y: u.y, z: 0 };
     if (a.kind === 'recover') {
         const step = recoveryStep(a, t);
         const ease = step * step * (3 - 2 * step);
@@ -184,7 +185,7 @@ function visual(u, t) {
                 Math.sin(Math.PI * p);
             return leg;
         }
-        const lift = u.t === 'h' ? 40 : a.quake ? 85 : 64;
+        const lift = u.t === 'h' ? 40 : a.effect === 'quake' ? 85 : 64;
         return mountedLeap(u, from, to, progress, lift * (returning ? 0.5 : 1));
     }
     const bossMotion = isBoss(u) ? bossVisualMotion(u, a, p) : null;
@@ -330,7 +331,7 @@ function setSkin(mode) {
     invalidate();
 }
 function artPose(u, time, wall) {
-    const a = u.act;
+    const a = motion(u.act);
     let phase = 0,
         kind = 'idle',
         face = u.artFace || (u.s ? -1 : 1),
@@ -348,8 +349,8 @@ function artPose(u, time, wall) {
             lean = 0.25 * Math.sin(phase * Math.PI * 2);
             stretch = 1 - 0.13 * swing;
             squash = 1 + 0.1 * swing;
-        } else if (a.quake && (kind === 'windup' || kind === 'attack')) {
-            const brace = kind === 'windup' ? phase : 1 - phase;
+        } else if (a.effect === 'quake' && kind === 'attack') {
+            const brace = 1 - phase;
             lean = 0.18 * swing - 0.12 * brace;
             stretch = 1 + 0.12 * brace - 0.08 * swing;
             squash = 1 - 0.18 * brace + 0.1 * swing;
@@ -367,8 +368,8 @@ function artPose(u, time, wall) {
             lean = -0.3 * clamp(dx, -1, 1) * face * swing - 0.12 * Math.sin(phase * Math.PI * 2);
             stretch = 1 - 0.06 * swing;
             squash = 1 + 0.08 * swing;
-        } else if (a.locomotive && (kind === 'windup' || kind === 'attack')) {
-            const brace = kind === 'windup' ? phase : 1 - phase;
+        } else if (a.effect === 'locomotive' && kind === 'attack') {
+            const brace = 1 - phase;
             lean = 0.07 * brace;
             stretch = 1 + 0.07 * brace;
             squash = 1 - 0.15 * brace;
@@ -377,10 +378,6 @@ function artPose(u, time, wall) {
             lean = -0.12 * recoil;
             stretch = 1 - 0.1 * recoil;
             squash = 1 + 0.06 * recoil;
-        } else if (kind === 'windup' && !isBoss(u)) {
-            lean = -0.12 * phase;
-            stretch = 1 + 0.08 * phase;
-            squash = 1 - 0.12 * phase;
         } else if (!isBoss(u) && (kind === 'attack' || kind.startsWith('counter'))) {
             lean = 0.22 * swing;
             stretch = 1 + 0.13 * swing;
@@ -499,7 +496,6 @@ function drawRig(u, pos, time, wall, opacity = 1, death = 0, recovery = 0) {
         }
         if (tag.startsWith('wheel')) {
             rot += (pos.x * 2.1 + pos.y * 2.0) * pose.face;
-            if (u.act?.locomotive && pose.kind === 'windup') rot += 2 * Math.PI * pose.phase ** 2;
         }
         if (tag === 'barrel') {
             const recoil =
@@ -980,15 +976,15 @@ function previewFor(u, spot = null) {
 // during windup, and a different piece can legally take its place.
 const cannonLines = new WeakMap();
 function liveScreen(u, board) {
-    const a = u.act;
+    const a = motion(u.act);
     if (!a || u.t !== 'c') return null;
     if (a.kind === 'counter' || a.kind === 'counterCapture') return a.screen;
-    if (a.kind !== 'windup' && a.kind !== 'attack') return null;
-    let line = cannonLines.get(a);
+    if (a.kind !== 'attack') return null;
+    let line = cannonLines.get(u.act);
     if (line?.tick !== S.tick) {
         const shot = legal(u, board).find((q) => q.x === a.toX && q.y === a.toY);
         line = { tick: S.tick, screen: shot?.screen };
-        cannonLines.set(a, line);
+        cannonLines.set(u.act, line);
     }
     return line.screen;
 }
