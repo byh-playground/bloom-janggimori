@@ -197,17 +197,28 @@ export async function verifyOnlineDuel(browser, url) {
             if (peer === host) await page.mouse.click(targetX, targetY);
             else {
                 // The guest sends one buyPlace command from the mirrored shop.
+                await offer.hover();
                 const slot = await offer.boundingBox();
-                await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height / 2);
-                await page.mouse.down();
-                await page.mouse.move(targetX, targetY, { steps: 5 });
+                // Queue the first motion with the press. Waiting for a slow software-rendered
+                // frame between them can turn a drag into the game's long-press inspection.
+                await Promise.all([
+                    page.mouse.down(),
+                    page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height / 4),
+                ]);
+                await page.mouse.move(targetX, targetY, { steps: 4 });
+                await peer.locator('#dragGhost.show').waitFor({ state: 'visible' });
                 await page.mouse.up();
             }
             await peer.waitForFunction(() => {
                 const g = window.__game;
                 return (
                     g.state.units.some(
-                        (u) => u.s === g.localSide && u.t !== 'k' && u.x !== null && !u.dead,
+                        (u) =>
+                            u.s === g.localSide &&
+                            u.raidFor == null &&
+                            u.deployedRound === g.state.round &&
+                            u.x !== null &&
+                            !u.dead,
                     ) && !document.getElementById('start').disabled
                 );
             });
@@ -426,6 +437,8 @@ export async function verifyOnlineDuel(browser, url) {
                             message: document.getElementById('connectionMessage')?.textContent,
                             frame: window.__game?.renderStats().frame,
                             visible: !document.hidden,
+                            inspectingOffer: !!document.getElementById('shopTip'),
+                            hint: document.getElementById('boardHint')?.textContent,
                         })),
                     ),
                 );
