@@ -164,7 +164,7 @@ function fill(b, i, u, t) {
     b.z[i] = a ? height(a, t) : 0;
     // The rook is settling on the launch point. Do not solve the initial overlap twice.
     b.flags[i] =
-        u.act?.kind === 'settle' && u.act.locomotive
+        u.act?.kind === 'move' || (u.act?.kind === 'settle' && u.act.locomotive)
             ? 0
             : ACTIVE | PAIRS | VERTICAL | SEPARATE | (a ? DYNAMIC : 0);
 }

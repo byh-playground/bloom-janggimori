@@ -5,6 +5,11 @@ import { actionLabel, boundaryMs, cdState } from './combat.js';
 // Use the same simulation boundary for the pose, trail and gauge.
 export function actionPhase(a, timeMs) {
     const endMs = boundaryMs(a.endMs);
+    // Stay at the strike point through the guard's impact without extending recovery.
+    if (a.kind === 'return' && a.contactMs !== undefined) {
+        if (timeMs <= a.contactMs) return 0;
+        return clamp((timeMs - a.contactMs) / Math.max(1, endMs - a.contactMs), 0, 1);
+    }
     // The lunge reaches its apex on the authoritative contact tick.
     if (a.kind === 'counter' && a.contactMs !== undefined) {
         if (timeMs <= a.contactMs)
@@ -30,7 +35,14 @@ export function actionDisplay(u, timeMs = S.timeMs) {
         const cd = cdState(u, timeMs);
         return {
             ...cd,
-            label: cd.moveReady ? '이동 가능' : cd.ready ? '공격 가능' : '충전 중',
+            label:
+                cd.ready && !cd.available
+                    ? '피격 대기'
+                    : cd.moveReady
+                      ? '이동 가능'
+                      : cd.ready
+                        ? '공격 가능'
+                        : '충전 중',
             color: cd.moveReady ? '#83c9ff' : cd.ready ? '#65e6ae' : '#f5b24d',
         };
     }

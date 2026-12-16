@@ -1030,6 +1030,7 @@ try {
 
     const unitTactics = await page.evaluate(async () => {
         const { resetCharge } = await import('/src/game.js');
+        const { actionPhase } = await import('/src/action-display.js');
         const g = window.__game;
         function reset(owned) {
             g.reset(11, false, 4);
@@ -1046,6 +1047,53 @@ try {
         function advance(s, until) {
             while (s.phase === 'battle' && s.timeMs < until) g.step();
         }
+        function contactPriority() {
+            reset([]);
+            const pawn = g.unit('p', 0, 1, 4, 5, 'fire');
+            const rook = g.unit('r', 0, 1, 0, 4, 'fire');
+            const target = g.unit('r', 1, 2, 4, 4, 'wood');
+            const late = g.unit('p', 0, 1, 5, 4, 'fire');
+            const s = battle(pawn, rook, target, late);
+            pawn.readyAtMs = rook.readyAtMs = 100;
+            target.readyAtMs = late.readyAtMs = 200;
+            advance(s, 200);
+            if (
+                pawn.act?.target !== target.id ||
+                rook.act?.target !== target.id ||
+                !g.cdState(target).ready ||
+                g.canStart(target) ||
+                late.act
+            )
+                throw Error('Charge must continue but block new attacks against the recipient');
+            advance(s, 300);
+            if (pawn.act?.kind !== 'return' || target.act || late.act || g.canStart(target))
+                throw Error('The first hit must not release a second pending hit');
+            advance(s, 400);
+            if (rook.act?.kind !== 'return' || target.act?.target !== late.id || late.act)
+                throw Error('Recipient must act before a fresh attack on the last contact tick');
+        }
+        function guardPriority(pinned) {
+            reset([]);
+            const guard = g.unit('g', 0, 1, 3, 7, 'fire');
+            const ally = g.unit('p', 0, 1, 4, 7, 'wood');
+            const rook = g.unit('r', 1, 1, 4, 6, 'fire');
+            const flank = g.unit('r', 1, 1, 3, 4, 'wood');
+            const s = battle(guard, ally, rook, flank);
+            const hp = rook.hp;
+            rook.readyAtMs = 100;
+            if (pinned) flank.readyAtMs = 200;
+            guard.readyAtMs = 300;
+            advance(s, 400);
+            if (
+                pinned
+                    ? flank.act?.target !== guard.id || rook.hp !== hp || g.canStart(guard)
+                    : guard.act?.kind !== 'counter' || rook.hp >= hp
+            )
+                throw Error('Only a free guard can counter at the attack contact');
+        }
+        contactPriority();
+        guardPriority(false);
+        guardPriority(true);
         function judgment(star, escape = false) {
             reset(['guardian', 'judgment']);
             const guard = g.unit('g', 0, star, 3, 7, 'fire');
@@ -1065,7 +1113,11 @@ try {
                 rook.hp !== hp ||
                 ally.hp !== 20 ||
                 s.judgments.length ||
-                guard.act?.contactMs !== 600
+                guard.act?.contactMs !== 600 ||
+                rook.act?.kind !== 'return' ||
+                actionPhase(rook.act, 600) !== 0 ||
+                actionPhase(rook.act, 700) <= 0 ||
+                actionPhase(rook.act, 800) !== 1
             )
                 throw Error('Counter damage and healing must wait for the guard to make contact');
             advance(s, 600);
@@ -2005,8 +2057,7 @@ try {
             const pawn = g.unit('p', 1, 1, 2, 3);
             s.units = [g.king(0), king, rook, pawn];
             g.startBattle();
-            // A one-cell step lasts two ticks. Starting at 100ms escapes; starting
-            // at 200ms ties the rook's impact at 400ms, so damage resolves first.
+            // Readiness to move cannot demote the king or cancel a committed hit.
             rook.readyAtMs = 100;
             king.readyAtMs += kingMoveMs - moveReadyAtMs(king);
             pawn.readyAtMs += pawnMoveMs - moveReadyAtMs(pawn);
@@ -2021,9 +2072,9 @@ try {
         return [firstAttack(100, 200), firstAttack(200, 200), firstAttack(100, 100)];
     });
     assert.deepEqual(targetChoices, [
-        ['pawn', 40],
         ['king', 40],
-        ['king', 0],
+        ['king', 40],
+        ['king', 40],
     ]);
     const impacts = await page.evaluate(async () => {
         const g = window.__game;
