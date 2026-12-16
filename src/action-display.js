@@ -5,6 +5,11 @@ import { actionLabel, boundaryMs, cdState } from './combat.js';
 // Use the same simulation boundary for the pose, trail and gauge.
 export function actionPhase(a, timeMs) {
     const endMs = boundaryMs(a.endMs);
+    // Stay at the strike point through the guard's impact without extending recovery.
+    if (a.kind === 'return' && a.contactMs !== undefined) {
+        if (timeMs <= a.contactMs) return 0;
+        return clamp((timeMs - a.contactMs) / Math.max(1, endMs - a.contactMs), 0, 1);
+    }
     // The lunge reaches its apex on the authoritative contact tick.
     if (a.kind === 'counter' && a.contactMs !== undefined) {
         if (timeMs <= a.contactMs)

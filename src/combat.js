@@ -938,7 +938,7 @@ function counterAt(u, a, target) {
     }
     if (!startAction(guard, lunge)) return 'none';
     if (target) recordProtection(S, guard, target.id);
-    if (ability.judgmentPct) return 'pending';
+    if (ability.judgmentPct) return lunge;
     return counterHit(guard, u, target, lunge, ability);
 }
 
@@ -1066,12 +1066,10 @@ function impact(u) {
             target,
         );
     if (!battleActive(u)) return;
-    if (target) {
-        const response = counterAt(u, a, target);
-        if (response === 'killed' || u.act !== a) {
-            invalidate();
-            return;
-        }
+    const response = target ? counterAt(u, a, target) : null;
+    if (response === 'killed' || u.act !== a) {
+        invalidate();
+        return;
     }
     const displaced =
         target && !vacated && a.locomotive && ram(u, target, b, S.timeMs, abilityFor(u).locomotive);
@@ -1098,6 +1096,7 @@ function impact(u) {
     } else
         transitionAction(u, a, {
             kind: 'return',
+            ...(response?.contactMs && { contactMs: response.contactMs }),
             via: a.via,
             quake: a.quake,
             openingReset: !!a.openingReset,

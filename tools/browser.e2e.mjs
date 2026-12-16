@@ -1030,6 +1030,7 @@ try {
 
     const unitTactics = await page.evaluate(async () => {
         const { resetCharge } = await import('/src/game.js');
+        const { actionPhase } = await import('/src/action-display.js');
         const g = window.__game;
         function reset(owned) {
             g.reset(11, false, 4);
@@ -1112,7 +1113,11 @@ try {
                 rook.hp !== hp ||
                 ally.hp !== 20 ||
                 s.judgments.length ||
-                guard.act?.contactMs !== 600
+                guard.act?.contactMs !== 600 ||
+                rook.act?.kind !== 'return' ||
+                actionPhase(rook.act, 600) !== 0 ||
+                actionPhase(rook.act, 700) <= 0 ||
+                actionPhase(rook.act, 800) !== 1
             )
                 throw Error('Counter damage and healing must wait for the guard to make contact');
             advance(s, 600);
