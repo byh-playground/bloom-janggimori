@@ -1,5 +1,3 @@
-#augmentDialog .duel-card > p,
-#synergyRule,
 #gaugeGuide {
     margin: 0;
     color: var(--muted-ink);
@@ -7,216 +5,6 @@
     font-weight: 650;
     line-height: 1.5;
     text-wrap: pretty;
-}
-#augmentDialog .duel-card > p {
-    text-align: center;
-}
-#augmentChoices,
-#synergyDetail,
-#ownedAugments {
-    gap: 9px;
-}
-#augmentChoices .augment-choice,
-#ownedAugments > div {
-    --candy: #91e5fc;
-    --pale: #e4f6ff;
-    position: relative;
-    text-align: left;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-    color: var(--plum);
-    padding: 10px 11px 12px;
-    line-height: 1.35;
-    text-shadow: none;
-    background: linear-gradient(var(--pale) 0%, #fffefa 80%);
-    border: 2px solid var(--plum);
-    border-radius: 16px;
-    box-shadow:
-        0 3px var(--edge),
-        inset 0 3px #fffc,
-        inset 0 -4px var(--candy);
-    font-size: 12px;
-    white-space: normal;
-    min-height: 70px;
-}
-#augmentChoices .augment-choice:nth-child(2) {
-    --candy: #ffc757;
-    --pale: #ffedb8;
-}
-#augmentChoices .augment-choice:nth-child(3) {
-    --candy: #c7adff;
-    --pale: #f0e4ff;
-}
-#augmentChoices .augment-choice:has([data-state='active']) {
-    --candy: #54d5a8;
-    --pale: #d4fbde;
-}
-#augmentChoices .augment-choice:active {
-    transform: translateY(3px);
-    box-shadow: inset 0 -4px var(--candy);
-}
-#augmentChoices .augment-choice:focus-visible {
-    outline: 3px solid #3479c0;
-    outline-offset: 2px;
-}
-#augmentChoices .augment-choice > :is(strong, strong + span) {
-    padding: 0 0 0 58px;
-}
-#augmentChoices .augment-choice > :is(.art-token, .trait-icon, .token) {
-    position: absolute;
-    display: grid;
-    place-items: center;
-    left: 10px;
-    top: 9px;
-    right: auto;
-    height: 48px;
-    width: 48px;
-    background: var(--candy);
-    border: 1.75px solid var(--edge);
-    border-radius: 14px;
-    box-shadow:
-        inset 0 3px #fff8,
-        0 2px #644c5544;
-}
-#augmentChoices .trait-icon svg {
-    width: 37px;
-}
-#augmentChoices .art-token img {
-    width: 44px;
-    height: 44px;
-    object-fit: contain;
-}
-#augmentChoices .augment-choice > strong,
-#ownedAugments strong {
-    font-size: 16px;
-    font-weight: 1000;
-    line-height: 1.32;
-    color: var(--plum);
-}
-#augmentChoices .augment-choice > span:not(.art-token, .token, .trait-icon),
-#ownedAugments > div > span {
-    font-size: 12px;
-    font-weight: 650;
-    color: #503848;
-}
-#augmentChoices .augment-choice > strong + span {
-    min-height: 24px;
-}
-:is(#augmentChoices, #ownedAugments) .augment-stock {
-    display: flex;
-    align-items: center;
-    margin: 2px 0;
-    gap: 6px;
-    border-top: 1px dashed #79545d4a;
-    padding-top: 5px;
-}
-:is(#augmentChoices, #ownedAugments) .augment-stock span {
-    color: #715963;
-    font-size: 11px;
-}
-:is(#augmentChoices, #ownedAugments) .augment-stock b {
-    flex: none;
-    padding: 2px 6px;
-    font-size: 11px;
-    background: #eae1e1;
-    color: #69525b;
-    border-radius: 9px;
-}
-:is(#augmentChoices, #ownedAugments) .augment-stock[data-state='active'] b {
-    background: #96efbe;
-    color: #154e40;
-}
-:is(#augmentChoices, #ownedAugments)
-    .augment-stock:is([data-state='progress'], [data-state='bench'])
-    b {
-    background: #ffdc83;
-    color: #714215;
-}
-:is(#augmentChoices, #ownedAugments) .augment-tier {
-    display: flex;
-    gap: 5px;
-    align-items: baseline;
-}
-:is(#augmentChoices, #ownedAugments) .augment-tier b {
-    display: inline-block;
-    flex: none;
-    min-width: 31px;
-    text-align: center;
-    border: 1px solid #755637;
-    background: #fff1b6;
-    color: #67421f;
-    font-size: 11px;
-    padding: 1px 4px;
-    border-radius: 6px;
-    margin: 0;
-}
-:is(#augmentChoices, #ownedAugments) .augment-tier:last-child b {
-    background: #ffd16c;
-}
-:is(#augmentChoices, #ownedAugments) .augment-tier.in-field b {
-    background: #96efbe;
-    border-color: #347b64;
-    color: #154e40;
-}
-#augmentDialog #augmentExit {
-    font-size: 12px;
-    min-height: 34px;
-    line-height: 1.2;
-    padding: 6px;
-    color: #6a504f;
-    background: none;
-    box-shadow: none;
-    border: none;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-#synergyDetail .trait-detail {
-    grid-template-columns: 72px 1fr;
-    gap: 7px;
-    border: 1.5px solid #ad805b;
-    border-radius: 13px;
-    background: #fffcf4;
-    padding: 6px;
-    box-shadow: 0 2px #e8c7a4;
-}
-#synergyDetail .trait-detail > b {
-    text-align: center;
-    background: var(--element-color);
-    color: var(--plum);
-    border: 1.5px solid var(--plum);
-    padding: 6px 1px;
-    border-radius: 10px;
-    box-shadow:
-        0 2px var(--edge),
-        inset 0 2px #fff8;
-    font-size: 12px;
-}
-#synergyDetail .trait-detail div span {
-    font-size: 11.5px;
-    color: #604953;
-    padding: 1px 5px;
-}
-#synergyDetail .trait-detail div span.active {
-    color: #382635;
-    border-left: none;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--element-color) 61%, white);
-}
-#synergyDetail .active strong {
-    color: #463041;
-}
-#synergyDetail + h2 {
-    font-size: 16px;
-    margin: 7px 0 0;
-}
-#ownedAugments {
-    color: #503848;
-}
-#ownedAugments > div {
-    background: #fffcf6;
-    box-shadow: 0 2px #e8c7a4;
-    border-color: #ad805b;
 }
 #help .guide-content {
     padding: 13px;
@@ -266,29 +54,29 @@
 #help .guide-summary b {
     color: #175999;
 }
-:is(#help, #shopTip) .guide-background {
+:is(#help, #shopTip, #detailPop) .guide-background {
     fill: #ffebbe;
 }
-:is(#help, #shopTip) .guide-grid {
+:is(#help, #shopTip, #detailPop) .guide-grid {
     stroke: #b48961;
 }
-:is(#help, #shopTip) .guide-path {
+:is(#help, #shopTip, #detailPop) .guide-path {
     stroke: #70402c;
 }
-:is(#help, #shopTip) .guide-destination {
+:is(#help, #shopTip, #detailPop) .guide-destination {
     fill: #4ad792;
     stroke: #175544;
     stroke-width: 1.2;
 }
-:is(#help, #shopTip) .guide-origin {
+:is(#help, #shopTip, #detailPop) .guide-origin {
     fill: #348ce4;
     stroke: #153e70;
 }
-:is(#help, #shopTip) .guide-attack {
+:is(#help, #shopTip, #detailPop) .guide-attack {
     fill: #ff6464;
     stroke: #762335;
 }
-:is(#help, #shopTip) .guide-screen {
+:is(#help, #shopTip, #detailPop) .guide-screen {
     fill: #ffbc31;
     stroke: #815211;
 }
@@ -309,83 +97,11 @@
         0 0 0 6px var(--cream),
         0 9px 0 5px var(--cream);
 }
-#gameScreen #detailPop {
-    max-height: calc(100% - 16px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    background: #fff9e9;
-    color: var(--plum);
-    border: 2px solid var(--plum);
-    border-radius: 17px;
-    box-shadow:
-        0 4px var(--edge),
-        inset 0 -4px #f0d1a8,
-        0 9px 24px #3020395c;
-    padding: 12px;
-}
-#detailPop h2,
-#detailPop strong {
-    color: var(--plum);
-}
-#detailPop .details {
-    color: #674954;
-    font-size: 12px;
-}
-#detailPop .cd {
-    background: #694058;
-    color: #fff4d7;
-    padding: 5px 8px;
-}
-#gameScreen #detailPop #closeDetail {
-    background: #fff;
-    color: var(--plum);
-    border: 2px solid;
-    border-radius: 10px;
-    box-shadow: 0 2px var(--edge);
-    min-height: 36px;
-    font-weight: 900;
-}
+
 @media (max-height: 710px), (max-width: 350px) {
-    #augmentDialog .duel-card,
-    #synergyDialog .duel-card,
     #help .guide-content {
         padding: 9px 9px 14px;
         gap: 6px;
-    }
-    #augmentChoices {
-        gap: 6px;
-    }
-    #augmentChoices .augment-choice {
-        gap: 2px;
-        padding: 7px 8px 10px;
-        min-height: 59px;
-    }
-    #augmentChoices .augment-choice > :is(.art-token, .trait-icon, .token) {
-        width: 40px;
-        height: 40px;
-        left: 8px;
-        top: 7px;
-    }
-    #augmentChoices .trait-icon svg,
-    #augmentChoices .art-token img {
-        width: 35px;
-        height: 35px;
-    }
-    #augmentChoices .augment-choice > :is(strong, strong + span) {
-        padding-left: 49px;
-    }
-    #augmentChoices .augment-choice > strong + span {
-        min-height: 21px;
-    }
-    #augmentChoices .augment-choice > strong {
-        font-size: 14px;
-    }
-    #augmentChoices .augment-choice > span:not(.art-token, .token, .trait-icon) {
-        font-size: 11px;
-    }
-    #augmentChoices .augment-stock {
-        padding-top: 3px;
-        margin: 1px 0;
     }
     #help .guide-legend {
         font-size: 10px;
@@ -394,59 +110,13 @@
     #help .movement-card p {
         font-size: 10px;
     }
-    #synergyDetail .trait-detail {
-        grid-template-columns: 63px 1fr;
-        gap: 3px;
-    }
-    #synergyDetail .trait-detail div span {
-        font-size: 11px;
-        padding: 1px 3px;
-    }
 }
-
 @media (orientation: landscape) and (min-width: 600px) and (max-height: 540px) {
-    dialog#augmentDialog,
-    dialog#help,
-    dialog#synergyDialog {
+    dialog#help {
         width: min(850px, 96vw);
         max-width: 96vw;
     }
-    #augmentDialog .duel-card {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: center;
-        gap: 6px;
-        padding: 9px;
-    }
-    #augmentTitle,
-    #augmentDialog .duel-card > p {
-        grid-column: 1;
-    }
-
-    #augmentChoices,
-    #augmentRecap {
-        grid-column: 1/-1;
-    }
-    #augmentChoices {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    #augmentDialog .duel-card > p {
-        font-size: 11px;
-    }
-    #augmentDialog #augmentExit {
-        grid-row: 1/3;
-        grid-column: 2;
-    }
-    #augmentChoices .augment-choice {
-        align-content: start;
-    }
-    #augmentChoices .augment-stock {
-        flex-wrap: wrap;
-    }
     #help .movement-cards {
         grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    #synergyDetail {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

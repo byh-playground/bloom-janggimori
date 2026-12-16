@@ -446,48 +446,6 @@ canvas {
     min-height: 48px;
     font-size: 12px;
 }
-.inspect {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 8px;
-    align-items: center;
-    min-height: 52px;
-}
-.inspect .token {
-    width: 40px;
-    height: 40px;
-    font-size: 25px;
-}
-.inspect strong {
-    font-size: 12px;
-}
-.inspect .details {
-    font-size: 11px;
-    color: var(--muted);
-    line-height: 1.55;
-}
-.cooldowns {
-    display: flex;
-    gap: 5px;
-    margin-top: 4px;
-    flex-wrap: wrap;
-}
-.cd {
-    font-size: 10px;
-    border-radius: 4px;
-    background: #101c1d;
-    padding: 3px 5px;
-    color: #b9cac2;
-}
-.cd b {
-    font-weight: 700;
-}
-.sell {
-    grid-column: 1/-1;
-    min-height: 30px;
-    color: var(--gold);
-    font-size: 11px;
-}
 .log {
     font-size: 11px;
     line-height: 1.5;
@@ -1150,33 +1108,6 @@ canvas {
 .battle-mode .actions button {
     opacity: 0.48;
 }
-.detail-pop {
-    position: absolute;
-    right: 8px;
-    top: 8px;
-    z-index: 3;
-    width: min(290px, calc(100% - 16px));
-    background: #1c2c2aee;
-    border: 1px solid #718478;
-    border-radius: 10px;
-    padding: 9px;
-    box-shadow: 0 6px 24px #0008;
-    display: none;
-}
-.detail-pop.show {
-    display: block;
-}
-.detail-pop .section-top button {
-    min-height: 26px;
-    padding: 0 8px;
-    font-size: 11px;
-}
-.detail-pop .inspect {
-    min-height: 0;
-}
-.detail-pop .sell {
-    display: none;
-}
 .drag-ghost {
     position: fixed;
     pointer-events: none;
@@ -1589,10 +1520,6 @@ canvas {
     transform: scale(var(--unit-scale, 1));
     transform-origin: center bottom;
 }
-.inspect .art-token {
-    width: 46px;
-    height: 46px;
-}
 .drag-ghost .art-token {
     width: 54px;
     height: 54px;
@@ -1880,8 +1807,7 @@ body.showcase-mode .wrap {
     padding: 3px 1px;
 }
 .synergy-chip b,
-.element-badge,
-.trait-detail > b {
+.element-badge {
     color: var(--element-color);
 }
 .synergy-chip.active {
@@ -1937,18 +1863,6 @@ body.showcase-mode .wrap {
         display: none;
     }
 }
-@media (max-height: 640px) {
-    #synergyDialog .duel-card {
-        padding: 10px 12px;
-        gap: 6px;
-    }
-    #synergyDetail {
-        gap: 3px;
-    }
-    #synergyDetail .trait-detail {
-        padding: 2px 0;
-    }
-}
 @media (min-width: 820px) and (orientation: landscape) {
     .synergy-gain {
         left: 50%;
@@ -1976,84 +1890,6 @@ body.showcase-mode .wrap {
     background: #142720ed;
     border-radius: 3px;
     pointer-events: none;
-}
-.augment-choices,
-.trait-list {
-    display: grid;
-    gap: 6px;
-}
-.augment-choice {
-    position: relative;
-    display: grid;
-    gap: 3px;
-    text-align: left;
-    padding: 10px 12px;
-    min-height: 64px;
-    border-color: #a1814e;
-}
-.augment-choice strong {
-    color: var(--gold);
-    font-size: 15px;
-}
-.augment-choice :is(.art-token, .token) {
-    position: absolute;
-    right: 10px;
-    top: 5px;
-}
-.augment-choice:has(.art-token, .token) > strong,
-.augment-choice:has(.art-token, .token) > strong + span {
-    padding-right: 40px;
-}
-#ownedAugments > div {
-    display: grid;
-    gap: 2px;
-    line-height: 1.45;
-}
-.augment-tier b {
-    display: inline-block;
-    margin-right: 7px;
-    padding: 0 5px;
-    background: #13221f;
-    color: var(--gold);
-    border-radius: 4px;
-}
-.augment-choice > span:not(.art-token, .token) {
-    color: #dcebdd;
-    font-size: 12px;
-}
-.trait-detail {
-    display: grid;
-    grid-template-columns: 66px 1fr;
-    align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    padding: 4px 0;
-    border-bottom: 1px solid #41574a;
-}
-.trait-detail div {
-    display: grid;
-    gap: 2px;
-}
-.trait-detail div span {
-    color: var(--muted);
-}
-.trait-detail div span.active {
-    color: #fff6da;
-    background: #30453d;
-    border-radius: 4px;
-    border-left: 3px solid var(--element-color);
-    padding: 3px 5px;
-    font-weight: 800;
-}
-.trait-detail .active strong {
-    margin-left: 5px;
-    font-size: 10px;
-    color: var(--element-color);
-    white-space: nowrap;
-}
-#ownedAugments {
-    display: grid;
-    gap: 4px;
 }
 .showcase-mode .synergy-bar {
     display: none;
