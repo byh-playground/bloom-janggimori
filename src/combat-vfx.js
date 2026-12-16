@@ -1,10 +1,10 @@
-import { motion } from './strike.js';
+import { isShot, motion, timedWarning } from './strike.js';
 import { actionPhase } from './action-display.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import { CW, CH, viewProj as proj, unitViewScale, viewTeam } from './board-art.js';
 import { drawLabel } from './board-labels.js';
 import { BOSS_TYPES, RAID_URGENT_MS } from './raid.js';
-import { W, H, get } from './game.js';
+import { S, W, H, get } from './game.js';
 
 // Pure presentation sampling. Attack/HP/cooldown/positions remain the model's responsibility.
 const STYLES = {
@@ -51,7 +51,7 @@ const fx = (world, kind, color, x, y, w, h, angle, alpha, emission) =>
     shape(world, kind + ':' + color, x, y, w, h, angle, alpha, emission);
 // Show the locked cell, never track a general that has already escaped it.
 export function drawKingAim(world, action, pos, king) {
-    const a = motion(action);
+    const a = motion(action, S.timeMs);
     if (a?.kind !== 'windup' && a?.kind !== 'attack') return;
     const aimed = a.cells
         ? a.cells.some(([x, y]) => x === king.x && y === king.y)
@@ -196,10 +196,12 @@ function sweepArc(world, a, color, radius, width, opacity, head = null) {
 // pending hit, then reveals the next one as soon as the model consumes that wave.
 const marked = new Uint8Array(W * H);
 function drawWaveCells(world, action, timeMs) {
+    const queued = action.sequence?.type === 'fixed' ? action.sequence.remaining : [];
+    const ordinal = action.sequence?.index ?? 0;
     marked.fill(0);
-    for (let i = 0; i <= action.upcoming.length; i++) {
-        const wave = i ? action.upcoming[i - 1] : action;
-        const remaining = Math.max(0, wave.impactMs - timeMs);
+    for (let i = 0; i <= queued.length; i++) {
+        const wave = i ? queued[i - 1] : action;
+        const remaining = Math.max(0, wave.hitMs - timeMs);
         const urgent = remaining <= RAID_URGENT_MS;
         const pulse = (1 + Math.cos((remaining * 2 * Math.PI) / 400)) / 2;
         const alpha = urgent ? 0.92 : 0.57 + 0.3 / (1 + i);
@@ -223,12 +225,12 @@ function drawWaveCells(world, action, timeMs) {
                 alpha,
                 emission,
             );
-            if (!numbered && (action.waveIndex || action.upcoming.length)) {
+            if (!numbered && (ordinal || queued.length)) {
                 // Place adjacent ordinals on the outside edge, clear of the boss timer.
                 const besideBoss = y === action.fromY && Math.abs(x - action.fromX) <= 1;
                 const right = besideBoss && x > action.fromX;
                 drawLabel(
-                    action.waveIndex + i + 1,
+                    ordinal + i + 1,
                     p.x + size * (right ? 0.24 : -0.24),
                     p.y + size * (besideBoss ? 0.23 : -0.23),
                     17 * sc,
@@ -241,15 +243,15 @@ function drawWaveCells(world, action, timeMs) {
     }
 }
 export function drawRaidWarning(world, boss, timeMs) {
-    const a = boss.act;
+    const a = motion(boss.act, S.timeMs);
     const pattern = a.pattern;
     const st = styleFor(boss.t);
     const phase = actionPhase(a, timeMs);
     const striking = a.kind === 'attack';
     const urgent = striking ? 1 : phase;
-    const throb = 0.5 + 0.5 * Math.cos(((timeMs - a.impactMs) * Math.PI * 2) / 400);
+    const throb = 0.5 + 0.5 * Math.cos(((timeMs - a.hitMs) * Math.PI * 2) / 400);
     const size = striking ? 1 - 0.42 * phase ** 3 : 1;
-    if (a.upcoming) drawWaveCells(world, a, timeMs);
+    if (timedWarning(boss.act)) drawWaveCells(world, a, timeMs);
     else
         for (const [x, y] of a.cells) {
             const p = proj(x, y);
@@ -274,10 +276,10 @@ export function drawRaidWarning(world, boss, timeMs) {
     } else if (BOSS_TYPES[boss.t].tactics) {
         if (a.fromX !== a.toX || a.fromY !== a.toY)
             world.line(origin, landing, '#fff1ce', 2, [5, 5], 0.65);
-        if (pattern === 'shot')
+        if (isShot(pattern))
             world.line(
-                a.shot ? proj(...a.shot.origin) : landing,
-                proj(...(a.shot?.aim ?? a.cells[0])),
+                a.projectile ? proj(...a.projectile.origin) : landing,
+                proj(...(a.projectile?.aim ?? a.cells[0])),
                 '#ffbd61',
                 2,
                 [5, 5],
@@ -318,8 +320,7 @@ export function drawRaidWarning(world, boss, timeMs) {
     }
     world.pointLight(origin.x, origin.y - 28, 48, 110, RGB[st.color], 0.28 + 0.85 * urgent ** 2);
 }
-function drawRaidMotion(world, u, pos, timeMs) {
-    const a = u.act;
+function drawRaidMotion(world, u, a, pos, timeMs) {
     const pattern = a.pattern;
     const st = styleFor(u.t);
     const t = actionPhase(a, timeMs);
@@ -366,18 +367,17 @@ function drawRaidMotion(world, u, pos, timeMs) {
             );
         }
     } else if (a.kind === 'attack') {
-        if (pattern === 'shot') {
-            const target = proj(...(a.shot?.aim ?? a.cells[0]));
-            const source = a.shot ? proj(...a.shot.origin) : p;
-            const mode = a.shot?.mode;
-            const height = mode === 'bounce' && a.shot.index ? 0 : 24;
+        if (isShot(pattern)) {
+            const target = proj(...(a.projectile?.aim ?? a.cells[0]));
+            const source = a.projectile ? proj(...a.projectile.origin) : p;
+            const height = pattern === 'bounce' && a.sequence?.index ? 0 : 24;
             const flight = sat((t - 0.2) / 0.8);
             const x = source.x + (target.x - source.x) * flight;
             const y = source.y - height + (target.y - source.y + height) * flight;
             const aim = Math.atan2(target.y - source.y + height, target.x - source.x);
-            if (mode === 'pierce') world.line(source, { x, y }, '#ffbd61', 5, null, 0.8);
-            if (mode === 'blast' || mode === 'bounce') {
-                const lift = Math.sin(Math.PI * flight) * (mode === 'blast' ? 42 : 16);
+            if (pattern === 'pierce') world.line(source, { x, y }, '#ffbd61', 5, null, 0.8);
+            if (pattern === 'blast' || pattern === 'bounce') {
+                const lift = Math.sin(Math.PI * flight) * (pattern === 'blast' ? 42 : 16);
                 fx(world, 'flare', st.color, x, y - lift, 34, 34, aim, 1, 1.5);
                 fx(world, 'ring', st.color, x, y - lift, 20, 20, aim, 0.95, 1);
             } else fx(world, 'spark', st.color, x, y, 36, 12, aim, 0.9, 1.5);
@@ -474,7 +474,7 @@ export function drawRankAura(world, u, p, scale, timeMs) {
 function drawProc(world, e, p, t) {
     // A reset may lead to a move or no target. Only link a committed follow-up.
     if (e.augmentId === 'breakthrough') {
-        const a = motion(get(e.sourceId)?.act);
+        const a = motion(get(e.sourceId)?.act, S.timeMs);
         if (a?.kind === 'attack' && a.startMs >= e.timeMs && a.fromX === e.x && a.fromY === e.y) {
             const end = proj(a.toX, a.toY);
             const dx = end.x - p.x,
@@ -517,7 +517,7 @@ function jumpWake(world, from, to, color, intensity) {
 
 // Airborne effects are submitted after the rigs so a shell clears its screen visibly.
 export function drawContactMotion(world, u, time) {
-    const a = motion(u.act);
+    const a = motion(u.act, S.timeMs);
     if (u.t === 'c' && a?.kind === 'attack') {
         const phase = actionPhase(a, time);
         const from = proj(a.fromX, a.fromY),
@@ -571,10 +571,10 @@ export function drawContactMotion(world, u, time) {
     }
 }
 export function drawAttackMotion(world, u, pos, timeMs) {
-    const a = motion(u.act);
+    const a = motion(u.act, S.timeMs);
     if (!a) return;
     if (Object.hasOwn(BOSS_TYPES, u.t)) {
-        drawRaidMotion(world, u, pos, timeMs);
+        drawRaidMotion(world, u, a, pos, timeMs);
         return;
     }
     const style = styleFor(u.t),
@@ -637,7 +637,7 @@ export function drawAttackMotion(world, u, pos, timeMs) {
         );
         return;
     }
-    if (a.effect === 'quake' && a.kind === 'attack') {
+    if (a.pattern === 'quake' && a.kind === 'attack') {
         const aim = proj(a.toX, a.toY);
         const focus = 0.4 + 0.6 * phase;
         fx(
@@ -655,7 +655,7 @@ export function drawAttackMotion(world, u, pos, timeMs) {
         shape(world, 'dust', p.x, p.y + 4, 52 + 18 * focus, 19, 0, 0.6 * focus);
         return;
     }
-    if (a.effect === 'locomotive' && a.kind === 'attack') {
+    if (a.pattern === 'locomotive' && a.kind === 'attack') {
         drawLocomotive(world, a, p, angle);
         return;
     }
@@ -799,8 +799,8 @@ export function collectImpactLights(world, events, timeMs) {
         }
         if (e.kind === 'raidImpact') {
             const st = styleFor(e.sourceType);
-            const p = e.shot
-                ? proj(...e.shot.aim)
+            const p = e.projectile
+                ? proj(...e.projectile.aim)
                 : e.waves
                   ? proj(...e.cells[Math.floor(e.cells.length / 2)])
                   : proj(e.x, e.y);
@@ -934,7 +934,7 @@ function drawRaidImpact(world, e, age, layer) {
     const st = styleFor(e.sourceType);
     const p = proj(e.x, e.y);
     const from = proj(e.fromX, e.fromY);
-    const compact = pattern !== 'sweep' && !!BOSS_TYPES[e.sourceType]?.tactics;
+    const compact = e.waves;
     const f = sat(age / 650);
     const wave = 1 - (1 - sat(age / 480)) ** 2;
     const flash = (1 - sat(age / 120)) ** 2;

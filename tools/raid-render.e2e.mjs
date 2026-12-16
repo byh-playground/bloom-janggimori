@@ -6,6 +6,7 @@ export async function verifyRaidRender(page) {
     await page.setViewportSize({ width: 390, height: 844 });
     const result = await page.evaluate(async () => {
         const { BOSS_TYPES, raidSpec } = await import('/src/raid.js');
+        const { motion } = await import('/src/strike.js');
         const { bossFor } = await import('/src/game.js');
         const { drawBoard } = await import('/src/render.js');
         const { proj, CW, CH } = await import('/src/board-art.js');
@@ -42,6 +43,30 @@ export async function verifyRaidRender(page) {
             for (const u of s.units) if (u !== boss) u.readyAtMs = 40000;
             boss.readyAtMs = s.timeMs;
             return { s, boss, seed };
+        }
+        function areaStrike(boss) {
+            const a = boss.act;
+            if (
+                a?.kind !== 'strike' ||
+                a.mode !== 'area' ||
+                !a.cells?.length ||
+                !Number.isFinite(a.hitMs) ||
+                [
+                    'effect',
+                    'windupStartMs',
+                    'endMs',
+                    'impactMs',
+                    'targetId',
+                    'shot',
+                    'upcoming',
+                    'waveIndex',
+                ].some((key) => key in a)
+            )
+                throw Error(
+                    boss.t +
+                        ' needs a single area strike without a unit lock or duplicate deadlines',
+                );
+            return a;
         }
         function capture(type, phase) {
             const before = g.renderStats().frame;
@@ -87,23 +112,63 @@ export async function verifyRaidRender(page) {
             const { s, boss, seed } = setup(type);
             if (!BOSS_CUE[type]) throw Error(type + ' missing boss audio cue');
             g.step();
-            if (boss.act?.kind !== 'windup') throw Error(type + ' did not start a strike');
-            const { endMs, impactMs, cells, toX, toY } = boss.act;
+            const strike = areaStrike(boss);
+            if (motion(strike, s.timeMs).kind !== 'windup')
+                throw Error(type + ' did not start a strike');
+            const { launchMs, hitMs, cells, toX, toY } = strike;
+            const readyAtMs = boss.readyAtMs;
+            const follow = def.tactics.includes('doubleLeap')
+                ? strike.sequence?.remaining?.[0]
+                : null;
+            if (
+                def.tactics.includes('doubleLeap') &&
+                (strike.sequence?.type !== 'fixed' ||
+                    strike.sequence.index !== 0 ||
+                    follow?.hitMs !== hitMs + 500)
+            )
+                throw Error(type + ' did not announce both landings');
+
             const frames = [capture(type, 'windup')];
-            while (s.timeMs < endMs + 100) g.step();
-            if (boss.act?.kind !== 'attack') throw Error(type + ' did not launch the strike');
+            while (s.timeMs < launchMs + 100) g.step();
+            if (boss.act !== strike || motion(strike, s.timeMs).kind !== 'attack')
+                throw Error(type + ' did not launch the strike');
             frames.push(capture(type, 'attack'));
-            while (s.timeMs < impactMs) g.step();
+            while (s.timeMs < hitMs) g.step();
             const impact = s.fx.find((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
             if (
                 !impact ||
-                impact.timeMs !== impactMs ||
+                impact.timeMs !== hitMs ||
                 JSON.stringify(impact.cells) !== JSON.stringify(cells) ||
                 boss.x !== toX ||
                 boss.y !== toY
             )
                 throw Error(type + ' missed the committed impact or landing');
             frames.push(capture(type, 'impact'));
+            if (follow) {
+                const next = areaStrike(boss);
+                if (
+                    next.sequence?.type !== 'fixed' ||
+                    next.sequence.index !== 1 ||
+                    next.hitMs !== follow.hitMs ||
+                    boss.readyAtMs !== readyAtMs
+                )
+                    throw Error(
+                        type + ' changed the scheduled second landing or spent charge twice',
+                    );
+                while (s.timeMs < follow.hitMs) g.step();
+                const second = s.fx.find(
+                    (e) =>
+                        e.kind === 'raidImpact' &&
+                        e.sourceId === boss.id &&
+                        e.timeMs === follow.hitMs,
+                );
+                if (
+                    JSON.stringify(second?.cells) !== JSON.stringify(follow.cells) ||
+                    boss.x !== follow.toX ||
+                    boss.y !== follow.toY
+                )
+                    throw Error(type + ' missed its second advertised landing');
+            }
             reports.push({ type, seed, frames });
         }
         // Each solo rig can sweep a diagonal attacker without moving or hitting the rear.
@@ -118,22 +183,22 @@ export async function verifyRaidRender(page) {
             for (const u of g.state.units) if (u !== boss) u.readyAtMs = 40000;
             boss.readyAtMs = g.state.timeMs;
             g.step();
-            const a = boss.act;
+            const a = areaStrike(boss);
             if (
-                a?.pattern !== 'sweep' ||
-                a.kind !== 'windup' ||
+                a.pattern !== 'sweep' ||
+                motion(a, g.state.timeMs).kind !== 'windup' ||
                 a.cells.length !== 5 ||
-                a.endMs - a.startMs !== 500 ||
-                a.impactMs - a.endMs !== 200
+                a.launchMs - a.startMs !== 500 ||
+                a.hitMs - a.launchMs !== 200
             )
                 throw Error(type + ' missing common sweep');
             const cells = JSON.stringify(a.cells);
             const hp = target.hp,
                 rearHp = rear.hp;
             capture(type, 'sweep warning');
-            while (g.state.timeMs < a.endMs) g.step();
+            while (g.state.timeMs < a.launchMs) g.step();
             capture(type, 'sweep arc');
-            while (g.state.timeMs < a.impactMs) g.step();
+            while (g.state.timeMs < a.hitMs) g.step();
             const impact = g.state.fx.find(
                 (e) => e.kind === 'raidImpact' && e.sourceId === boss.id,
             );
@@ -171,30 +236,39 @@ export async function verifyRaidRender(page) {
             const mode = BOSS_TYPES[type].ranged;
             const count = { pierce: 1, blast: 1, bounce: 3, burst: 2 }[mode];
             capture(type, mode + ' warning');
+            const readyAtMs = boss.readyAtMs;
             for (let i = 0; i < count; i++) {
-                const a = boss.act;
+                const a = areaStrike(boss);
+                const { hitMs } = a;
                 if (
-                    a?.shot?.mode !== mode ||
-                    a.shot.index !== i ||
-                    a.impactMs - s.timeMs !== (i ? 500 : 1000)
+                    a.pattern !== mode ||
+                    !a.projectile ||
+                    (count > 1
+                        ? a.sequence?.type !== 'retarget' || a.sequence.index !== i
+                        : a.sequence !== undefined) ||
+                    boss.readyAtMs !== readyAtMs ||
+                    hitMs - s.timeMs !== (i ? 500 : 1000)
                 )
                     throw Error(type + ' ranged timing');
                 const cells = JSON.stringify(a.cells);
-                while (s.timeMs < a.impactMs - 200) g.step();
+                while (s.timeMs < hitMs - 200) g.step();
                 capture(type, mode + ' flight');
-                while (s.timeMs < a.impactMs) g.step();
+                while (s.timeMs < hitMs) g.step();
                 const hit = s.fx.find(
-                    (e) =>
-                        e.kind === 'raidImpact' &&
-                        e.sourceId === boss.id &&
-                        e.timeMs === a.impactMs,
+                    (e) => e.kind === 'raidImpact' && e.sourceId === boss.id && e.timeMs === hitMs,
                 );
-                if (!hit || JSON.stringify(hit.cells) !== cells || boss.x !== 4 || boss.y !== 3)
+                if (
+                    hit?.pattern !== mode ||
+                    !hit.projectile ||
+                    JSON.stringify(hit.cells) !== cells ||
+                    boss.x !== 4 ||
+                    boss.y !== 3
+                )
                     throw Error(type + ' ranged impact');
                 capture(type, mode + ' impact');
             }
             const hp = line.map((u) => u.hp);
-            if (JSON.stringify(hp) !== JSON.stringify(expected[mode]) || boss.act?.shot)
+            if (JSON.stringify(hp) !== JSON.stringify(expected[mode]) || boss.act?.projectile)
                 throw Error(type + ' ranged damage ' + hp);
             ranged.push({ type, mode, hp });
         }

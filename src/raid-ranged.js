@@ -26,9 +26,7 @@ function best(items, score) {
     }
     return chosen;
 }
-function aimed(origin, target, mode, index = 0, visited = []) {
-    return { mode, index, visited, origin: cell(origin), aim: cell(target) };
-}
+export const isShot = (pattern) => pattern === 'shot' || Object.hasOwn(RANGED, pattern);
 export function rangedStrike(mode, { boss, targets, inside, at }, dirs) {
     const spec = RANGED[mode];
     const inRange = targets.filter((t) => distance(boss, t) <= spec.range);
@@ -81,23 +79,27 @@ export function rangedStrike(mode, { boss, targets, inside, at }, dirs) {
     }
     return {
         kind: 'strike',
-        pattern: 'shot',
+        pattern: mode,
         x: boss.x,
         y: boss.y,
         cells,
-        shot: aimed(boss, aim, mode),
+        projectile: { origin: cell(boss), aim: cell(aim) },
     };
 }
 
-export function rangedDamage(shot, index) {
-    if (!shot) return 1;
-    const spec = RANGED[shot.mode];
-    return index && spec.splash ? spec.splash : spec.damage[shot.index];
+export function rangedDamage(a, index) {
+    if (!a.projectile) return 1;
+    const spec = RANGED[a.pattern];
+    return index && spec.splash ? spec.splash : spec.damage[a.sequence?.index ?? 0];
 }
 
 // Reacquire only after contact. A missed bounce ends the chain, a burst can recover.
-export function nextShot(boss, shot, hitId, targets) {
-    const { mode, index, aim, visited } = shot;
+export function nextShot(boss, action, hitId, targets) {
+    const {
+        pattern: mode,
+        projectile: { aim },
+        sequence: { index, visited },
+    } = action;
     const spec = RANGED[mode];
     const bounce = mode === 'bounce';
     if (bounce && hitId == null) return null;
@@ -116,5 +118,14 @@ export function nextShot(boss, shot, hitId, targets) {
             );
         return (canContinue ? spec.range : 0) - distance(origin, t);
     });
-    return target ? aimed(origin, target, mode, index + 1, seen) : null;
+    if (!target) return null;
+    const projectile = { origin: cell(origin), aim: cell(target) };
+    return {
+        pattern: mode,
+        x: boss.x,
+        y: boss.y,
+        cells: [projectile.aim],
+        projectile,
+        sequence: { type: 'retarget', index: index + 1, visited: seen },
+    };
 }

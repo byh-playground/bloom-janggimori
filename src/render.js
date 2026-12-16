@@ -118,7 +118,7 @@ function visual(u, t) {
             landing: clamp((ageMs - DEPLOYMENT.flightMs) / DEPLOYMENT.settleMs, 0, 1),
         };
     }
-    const a = motion(u.act);
+    const a = motion(u.act, S.timeMs);
     if (!a || a.kind === 'windup') return { x: u.x, y: u.y, z: 0 };
     if (a.kind === 'recover') {
         const step = recoveryStep(a, t);
@@ -137,11 +137,9 @@ function visual(u, t) {
         let offsetZ = 0;
         // An interrupted lunge or move can be between intersections at impact.
         // Fade only that visual offset, so the reserved landing stays exact.
-        if (a.interrupted && a.interrupted.kind !== 'windup' && !displaced(a.interrupted.kind)) {
-            const previous = visual(
-                { ...u, x: a.fromX, y: a.fromY, act: a.interrupted },
-                a.startMs,
-            );
+        const interrupted = motion(a.interrupted, a.startMs);
+        if (interrupted && interrupted.kind !== 'windup' && !displaced(interrupted.kind)) {
+            const previous = visual({ ...u, x: a.fromX, y: a.fromY, act: interrupted }, a.startMs);
             const weight = (1 - p) ** 2;
             flight.x += (previous.x - a.fromX) * weight;
             flight.y += (previous.y - a.fromY) * weight;
@@ -185,7 +183,7 @@ function visual(u, t) {
                 Math.sin(Math.PI * p);
             return leg;
         }
-        const lift = u.t === 'h' ? 40 : a.effect === 'quake' ? 85 : 64;
+        const lift = u.t === 'h' ? 40 : a.pattern === 'quake' ? 85 : 64;
         return mountedLeap(u, from, to, progress, lift * (returning ? 0.5 : 1));
     }
     const bossMotion = isBoss(u) ? bossVisualMotion(u, a, p) : null;
@@ -331,7 +329,7 @@ function setSkin(mode) {
     invalidate();
 }
 function artPose(u, time, wall) {
-    const a = motion(u.act);
+    const a = motion(u.act, S.timeMs);
     let phase = 0,
         kind = 'idle',
         face = u.artFace || (u.s ? -1 : 1),
@@ -349,7 +347,7 @@ function artPose(u, time, wall) {
             lean = 0.25 * Math.sin(phase * Math.PI * 2);
             stretch = 1 - 0.13 * swing;
             squash = 1 + 0.1 * swing;
-        } else if (a.effect === 'quake' && kind === 'attack') {
+        } else if (a.pattern === 'quake' && kind === 'attack') {
             const brace = 1 - phase;
             lean = 0.18 * swing - 0.12 * brace;
             stretch = 1 + 0.12 * brace - 0.08 * swing;
@@ -368,7 +366,7 @@ function artPose(u, time, wall) {
             lean = -0.3 * clamp(dx, -1, 1) * face * swing - 0.12 * Math.sin(phase * Math.PI * 2);
             stretch = 1 - 0.06 * swing;
             squash = 1 + 0.08 * swing;
-        } else if (a.effect === 'locomotive' && kind === 'attack') {
+        } else if (a.pattern === 'locomotive' && kind === 'attack') {
             const brace = 1 - phase;
             lean = 0.07 * brace;
             stretch = 1 + 0.07 * brace;
@@ -976,7 +974,7 @@ function previewFor(u, spot = null) {
 // during windup, and a different piece can legally take its place.
 const cannonLines = new WeakMap();
 function liveScreen(u, board) {
-    const a = motion(u.act);
+    const a = motion(u.act, S.timeMs);
     if (!a || u.t !== 'c') return null;
     if (a.kind === 'counter' || a.kind === 'counterCapture') return a.screen;
     if (a.kind !== 'attack') return null;

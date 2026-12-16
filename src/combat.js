@@ -1,4 +1,7 @@
 import {
+    areaStrike,
+    warningFor,
+    timedWarning,
     captureResult,
     directStrike,
     counterStrike,
@@ -92,7 +95,9 @@ const actionLabel = (k) =>
 // The action owns the hold. Death, interruption and transition to recovery
 // release it without a second queue or any extra online snapshot fields.
 function pendingTarget(source) {
-    return pending(source.act) && onBoard(source) ? source.act.targetId : null;
+    return pending(source.act) && source.act.mode !== 'area' && onBoard(source)
+        ? source.act.targetId
+        : null;
 }
 const held = (u) => u.raidFor == null && S.units.some((source) => pendingTarget(source) === u.id);
 const exposed = (u) => onBoard(u) && u.act?.kind !== 'move';
@@ -112,8 +117,8 @@ function startAction(u, act) {
     act.openingReset = u.openingPending;
     u.openingPending = false;
     u.act = act;
-    const dx = act.shot
-        ? act.shot.aim[0] - act.fromX
+    const dx = act.projectile
+        ? act.projectile.aim[0] - act.fromX
         : act.pattern === 'sweep'
           ? act.dx
           : act.toX - act.fromX;
@@ -125,7 +130,7 @@ function emitAction(u, act) {
     const action =
         act.kind === 'move'
             ? 'move'
-            : act.kind === 'windup'
+            : pending(act, 'area')
               ? 'raidWindup'
               : pending(act, 'direct')
                 ? 'attack'
@@ -138,11 +143,6 @@ function emitAction(u, act) {
         x: act.toX,
         variant: u.id + S.tick,
     });
-}
-function transitionAction(u, previous, next) {
-    if (u.act !== previous) return false;
-    u.act = next;
-    return true;
 }
 // A moving unit still occupies its source when same-tick hits are resolved.
 // Commit the whole surviving group first, then evaluate on-arrival abilities.
@@ -165,20 +165,7 @@ function releaseCompleted(units, arrivals = false) {
     for (const u of units) {
         if (!battleActive(u)) continue;
         const a = u.act;
-        if (
-            !a ||
-            pending(a) ||
-            a.kind === 'attack' ||
-            (!arrivals && a.kind === 'move') ||
-            a.endMs > now + EPS
-        )
-            continue;
-        if (a.kind === 'windup') {
-            const strike = { ...a, kind: 'attack', startMs: now, endMs: a.impactMs };
-            transitionAction(u, a, strike);
-            emitAction(u, strike);
-            continue;
-        }
+        if (!a || pending(a) || (!arrivals && a.kind === 'move') || a.endMs > now + EPS) continue;
         if (a.kind === 'airborne' || a.kind === 'shove') {
             land(u, occFor(u), now);
             if (a.kind === 'airborne') {
@@ -215,17 +202,17 @@ const lex = (a, b) => {
 // becomes usable again unless another advertised hit is still due there.
 function nextRaidHitMs(action, x, y, afterMs = -Infinity) {
     const hits = (wave) =>
-        wave.impactMs > afterMs && wave.cells.some(([cx, cy]) => cx === x && cy === y);
-    const wave = hits(action) ? action : action.upcoming?.find(hits);
-    return wave ? boundaryMs(wave.impactMs) : Infinity;
+        wave.hitMs > afterMs && wave.cells.some(([cx, cy]) => cx === x && cy === y);
+    const wave = hits(action) ? action : action.sequence?.remaining?.find(hits);
+    return wave ? boundaryMs(wave.hitMs) : Infinity;
 }
 function safeRaidMove(u, q, b, action, startMs) {
     if (!action?.cells) return true;
-    if (!action.upcoming) return !raidDanger(u).some(([x, y]) => x === q.x && y === q.y);
+    if (!timedWarning(action)) return !raidDanger(u).some(([x, y]) => x === q.x && y === q.y);
     // Do not reserve a boss landing and prevent its committed jump.
     const landing = (cell) => {
         const landsHere = (wave) => wave.toX === cell.x && wave.toY === cell.y;
-        return landsHere(action) || action.upcoming.some(landsHere);
+        return landsHere(action) || action.sequence?.remaining?.some(landsHere);
     };
     if (landing(q)) return false;
     const arrivalMs = boundaryMs(startMs + moveTimeMs(u, q));
@@ -428,33 +415,33 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, startMoveMs) {
     const a = boss.act;
     const hitHereMs = nextRaidHitMs(a, u.x, u.y);
     const exposed = Number.isFinite(hitHereMs);
-    const strikeMs = exposed ? hitHereMs : boundaryMs(a.impactMs);
+    const strikeMs = exposed ? hitHereMs : boundaryMs(a.hitMs);
     const departure = (wave) => wave.toX !== boss.x || wave.toY !== boss.y;
-    const leaving = departure(a) ? a : a.upcoming?.find(departure);
+    const leaving = departure(a) ? a : a.sequence?.remaining?.find(departure);
     const x = a.toX,
         y = a.toY;
     const relocating = departure(a);
     // Player hits resolve before the boss. New moves only commit after its strike.
     if (hit) {
-        const impactMs = directHitMs(u, now);
-        const beforeEnd = fitsRound(impactMs, now, elapsed);
-        if (beforeEnd && (!leaving || impactMs <= boundaryMs(leaving.impactMs))) {
-            const lethal = impactMs <= strikeMs && attackDamage(u, boss) >= boss.hp + boss.shield;
+        const hitMs = directHitMs(u, now);
+        const beforeEnd = fitsRound(hitMs, now, elapsed);
+        if (beforeEnd && (!leaving || hitMs <= boundaryMs(leaving.hitMs))) {
+            const lethal = hitMs <= strikeMs && attackDamage(u, boss) >= boss.hp + boss.shield;
             if (
                 !lethal &&
-                impactMs <= strikeMs &&
+                hitMs <= strikeMs &&
                 abilityFor(u).locomotive &&
                 ramDestination(u, boss, b)
             )
                 return { kind: 'attack', q: hit, reason: '보스 공격 차단' };
-            const releasedMs = boundaryMs(impactMs + recoveryMs(u, hit.x, hit.y));
+            const releasedMs = boundaryMs(hitMs + recoveryMs(u, hit.x, hit.y));
             const nextMs = u.openingPending
                 ? releasedMs
                 : Math.max(releasedMs, boundaryMs(afterSpendMoveReadyAtMs(u)));
             const canEvadeAfter = moves.some(
                 (q) =>
                     boundaryMs(nextMs + moveTimeMs(u, q)) < strikeMs &&
-                    (!a.upcoming || safeRaidMove(u, q, b, a, nextMs)),
+                    (!timedWarning(a) || safeRaidMove(u, q, b, a, nextMs)),
             );
             const canEvade = moves.some(
                 (q) => boundaryMs(startMoveMs + moveTimeMs(u, q)) < strikeMs,
@@ -479,10 +466,11 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, startMoveMs) {
         return { kind: 'wait', reason: '보스 착지 대기' };
     const timely = exposed
         ? moves.filter(
-              (q) => boundaryMs((a.upcoming ? startMoveMs : now) + moveTimeMs(u, q)) < strikeMs,
+              (q) =>
+                  boundaryMs((timedWarning(a) ? startMoveMs : now) + moveTimeMs(u, q)) < strikeMs,
           )
         : [];
-    const q = chooseMove(u, future, timely.length ? timely : moves, !!a.upcoming && exposed);
+    const q = chooseMove(u, future, timely.length ? timely : moves, timedWarning(a) && exposed);
     if (q) return { kind: 'move', q, reason: exposed ? '보스 공격 회피' : '공격 위치 선점' };
     return { kind: 'wait', reason: u.t === 'k' ? '장군 위치 유지' : '공격 경로 없음 · 대기' };
 }
@@ -495,7 +483,7 @@ function waitForMove(u, q, now) {
     };
 }
 function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
-    if (!idle(u)) return { kind: 'wait', reason: `${actionLabel(motion(u.act).kind)} 중` };
+    if (!idle(u)) return { kind: 'wait', reason: `${actionLabel(motion(u.act, now).kind)} 중` };
     if (held(u)) return { kind: 'wait', reason: '피격 대기' };
     // Skip expensive searches while charging, except for the selected preview.
     if (!predict && !ready(u, now))
@@ -702,7 +690,7 @@ function beginAttack(u, q) {
     const a = directStrike(u, q, S.timeMs, hitMs, ability, critical);
     if (!startAction(u, a)) return false;
     if (a.via) augmentProc(u, 'steppingStone');
-    if (a.effect === 'locomotive') augmentProc(u, 'locomotive');
+    if (a.pattern === 'locomotive') augmentProc(u, 'locomotive');
     return true;
 }
 function fx(kind, x, y, text, s, arena, critical = false) {
@@ -736,7 +724,7 @@ function damage(
     origin = collisionFrom ?? u,
 ) {
     const locomotive =
-        u.act?.effect === 'locomotive' && (pending(u.act) || u.act.result === 'push');
+        u.act?.pattern === 'locomotive' && (pending(u.act) || u.act.result === 'push');
     const dmg = attackDamage(u, v, kind === 'counter', multiplier);
     const beforeHp = v.hp;
     const absorbed = Math.min(v.shield, dmg);
@@ -823,7 +811,7 @@ function adjacent(x, y, diagonal) {
 
 // Secondary effects sample the pre-hit board. A pawn spawned by the same
 // strike cannot be hit twice or become a new target for that strike.
-function areaStrike(source, kind, x, y, b, ability, cells, primary) {
+function splashDamage(source, kind, x, y, b, ability, cells, primary) {
     const quake = kind === 'quake';
     augmentProc(source, kind, x, y);
     areaFx(source, kind, x, y, cells);
@@ -970,13 +958,14 @@ function resolveJudgments() {
         const { sourceId, x, y, cells } = S.judgments.shift();
         // The mark survives its caster. Resolve against current occupants, not a tracked target.
         const guard = S.units.find((u) => u.id === sourceId);
-        areaStrike(guard, 'judgment', x, y, occFor(guard), abilityFor(guard), cells);
+        splashDamage(guard, 'judgment', x, y, occFor(guard), abilityFor(guard), cells);
         if (S.phase !== 'battle') return;
     }
 }
 function impact(u) {
     const a = u.act;
     if (!pending(a) || a.hitMs > S.timeMs + EPS) return;
+    if (a.mode === 'area') return resolveArea(u, a);
     if (a.mode === 'counter') {
         const attacker = get(a.targetId);
         if (attacker && exposed(attacker))
@@ -1015,8 +1004,8 @@ function impact(u) {
         if (!battleActive(u)) return;
     } else fx('miss', a.toX, a.toY, '빗나감', u.s, raidSide(u));
     if (ability.fragmentCount) splitShell(u, a, b, ability.fragmentCount, landing?.screen);
-    if (a.effect === 'quake')
-        areaStrike(
+    if (a.pattern === 'quake')
+        splashDamage(
             u,
             'quake',
             a.toX,
@@ -1035,7 +1024,7 @@ function impact(u) {
     const displaced =
         target &&
         !vacated &&
-        a.effect === 'locomotive' &&
+        a.pattern === 'locomotive' &&
         ram(u, target, b, S.timeMs, ability.locomotive);
     if (displaced && ability.chainPct && !S.raid)
         S.ramChains.push({ sourceId: u.id, touched: [target.id] });
@@ -1049,82 +1038,50 @@ function impact(u) {
     );
     invalidate();
 }
-// The current action owns the remaining hits. Interrupting or killing the boss
-// replaces that action, so there is no detached timer to cancel.
-function scheduleWaves(plan, firstImpactMs) {
-    let impactMs = firstImpactMs;
-    const upcoming = [];
-    for (const wave of plan.waves.slice(1)) {
-        impactMs += wave.delayMs;
-        if (!fitsRound(impactMs)) break;
-        upcoming.push({
-            impactMs,
-            cells: wave.cells,
-            pattern: wave.pattern,
-            toX: wave.x,
-            toY: wave.y,
-            dx: wave.dx ?? 0,
-            dy: wave.dy ?? 0,
-        });
+// A fixed combination advertises all its cells at commitment. A projectile
+// chooses the next target only after the preceding contact has resolved.
+function sequenceFor(plan, firstHitMs) {
+    if (plan.projectile && RANGED[plan.pattern].damage.length > 1)
+        return { type: 'retarget', index: 0, visited: [] };
+    if (!plan.follow) return;
+    const remaining = [];
+    let hitMs = firstHitMs;
+    for (const { delayMs, x, y, ...wave } of plan.follow) {
+        hitMs += delayMs;
+        if (!fitsRound(hitMs)) break;
+        remaining.push({ ...wave, toX: x, toY: y, hitMs });
     }
-    return { waveIndex: 0, upcoming };
+    if (remaining.length) return { type: 'fixed', index: 0, remaining };
 }
-function continueStrike(boss, action) {
-    const next = action.upcoming?.[0];
-    if (!next) {
-        transitionAction(boss, action, null);
-        return;
+
+function followStrike(boss, a, hitId) {
+    const seq = a.sequence;
+    if (!seq) return null;
+    const now = S.timeMs;
+    if (seq.type === 'fixed') {
+        const [next, ...remaining] = seq.remaining;
+        if (!next) return null;
+        const launchMs = next.hitMs - raidAttack(TYPES[boss.t], next.pattern).strikeMs;
+        return areaStrike(
+            boss,
+            { ...next, x: next.toX, y: next.toY },
+            now,
+            launchMs,
+            next.hitMs,
+            a.warning,
+            { type: 'fixed', index: seq.index + 1, remaining },
+        );
     }
-    // Only the first strike spends charge. Rebase motion on the actual landing,
-    // while the advertised cells and deadlines remain fixed.
-    const now = S.timeMs;
-    const launchMs = next.impactMs - raidAttack(TYPES[boss.t], next.pattern).strikeMs;
-    const preparing = launchMs > now;
-    const follow = {
-        ...next,
-        kind: preparing ? 'windup' : 'attack',
-        windupStartMs: now,
-        startMs: now,
-        endMs: preparing ? launchMs : next.impactMs,
-        fromX: boss.x,
-        fromY: boss.y,
-        waveIndex: action.waveIndex + 1,
-        upcoming: action.upcoming.slice(1),
-    };
-    if (transitionAction(boss, action, follow) && follow.toX !== boss.x)
-        boss.artFace = Math.sign(follow.toX - boss.x);
-}
-function continueShot(boss, action, hitId) {
-    if (action.shot.index + 1 >= RANGED[action.shot.mode].damage.length)
-        return transitionAction(boss, action, null);
-    const now = S.timeMs;
-    const impactMs = now + raidAttack(TYPES[boss.t], 'shot').strikeMs;
-    if (!fitsRound(impactMs)) return transitionAction(boss, action, null);
+    if (seq.index + 1 >= RANGED[a.pattern].damage.length) return null;
+    const hitMs = now + raidAttack(TYPES[boss.t], a.pattern).strikeMs;
+    if (!fitsRound(hitMs)) return null;
     const targets = occFor(boss).filter(
         (u) => u && u.raidFor == null && u.s === boss.raidFor && onBoard(u),
     );
-    const shot = nextShot(boss, action.shot, hitId, targets);
-    if (!shot) return transitionAction(boss, action, null);
-    const follow = {
-        kind: 'attack',
-        pattern: 'shot',
-        shot,
-        cells: [shot.aim],
-        upcoming: [],
-        waveIndex: shot.index,
-        fromX: boss.x,
-        fromY: boss.y,
-        toX: boss.x,
-        toY: boss.y,
-        windupStartMs: now,
-        startMs: now,
-        endMs: impactMs,
-        impactMs,
-    };
-    transitionAction(boss, action, follow);
+    const next = nextShot(boss, a, hitId, targets);
+    return next && areaStrike(boss, next, now, now, hitMs, a.warning, next.sequence);
 }
-function resolveBossStrike(boss) {
-    const a = boss.act;
+function resolveArea(boss, a) {
     const b = occFor(boss);
     // A solo moving strike must reach its advertised landing. If a collision
     // blocks it, cancel the strike and remaining waves instead of teleporting.
@@ -1133,7 +1090,7 @@ function resolveBossStrike(boss) {
         (a.toX !== boss.x || a.toY !== boss.y) &&
         (at(b, a.toX, a.toY) || moveReserved(b, a.toX, a.toY))
     ) {
-        transitionAction(boss, a, null);
+        boss.act = null;
         return;
     }
     // One presentation event per strike, even if every unit evades.
@@ -1142,7 +1099,7 @@ function resolveBossStrike(boss) {
     Object.assign(S.fx.at(-1), {
         sourceType: boss.t,
         sourceId: boss.id,
-        ...(a.shot && { shot: a.shot }),
+        ...(a.projectile && { projectile: a.projectile }),
         sourceStar: boss.star,
         fromX: a.fromX,
         fromY: a.fromY,
@@ -1150,28 +1107,24 @@ function resolveBossStrike(boss) {
         dx: a.dx,
         dy: a.dy,
         cells: a.cells,
-        ...(a.upcoming && { waves: true, waveIndex: a.waveIndex }),
+        ...(timedWarning(a) && { waves: true }),
     });
     const struck = [];
     let hitId;
     for (const [index, [x, y]] of a.cells.entries()) {
         const target = at(b, x, y);
         if (target && target.raidFor == null && target.s === boss.raidFor && exposed(target)) {
-            if (a.shot?.visited.includes(target.id)) continue;
+            if (a.sequence?.visited?.includes(target.id)) continue;
             hitId = target.id;
-            damage(boss, target, x, y, 'hit', rangedDamage(a.shot, index));
+            damage(boss, target, x, y, 'hit', rangedDamage(a, index));
             if (onBoard(target)) struck.push(target);
         }
         if (!battleActive(boss)) return;
     }
     const fresh = occFor(boss);
-    if (
-        (!at(fresh, a.toX, a.toY) && !moveReserved(fresh, a.toX, a.toY)) ||
-        (a.toX === boss.x && a.toY === boss.y)
-    ) {
-        boss.x = a.toX;
-        boss.y = a.toY;
-    }
+    const moving = a.toX !== boss.x || a.toY !== boss.y;
+    const landed = moving && !at(fresh, a.toX, a.toY) && !moveReserved(fresh, a.toX, a.toY);
+    resolveStrike(boss, a, landed ? 'land' : 'stay');
     // Damage is resolved once on the original board, before the physical step.
     for (const target of struck)
         applyImpulse(
@@ -1179,10 +1132,12 @@ function resolveBossStrike(boss) {
             strikeImpulse(raidAttack(TYPES[boss.t], a.pattern).impact, a, target),
             S.timeMs,
         );
-    if (TYPES[boss.t].tactics && (boss.x !== a.toX || boss.y !== a.toY))
-        transitionAction(boss, a, null);
-    else if (a.shot) continueShot(boss, a, hitId);
-    else continueStrike(boss, a);
+    if (moving && !landed) return;
+    // A continuation is part of the original spend. Do not restart the gauge.
+    const next = followStrike(boss, a, hitId);
+    if (!next) return;
+    boss.act = next;
+    if (!next.projectile && next.toX !== boss.x) boss.artFace = Math.sign(next.toX - boss.x);
 }
 function advanceBoss(boss) {
     if (!boss || !onBoard(boss) || !battleActive(boss)) return;
@@ -1212,27 +1167,19 @@ function advanceBoss(boss) {
         return;
     }
     const def = raidAttack(TYPES[boss.t], plan.pattern);
-    const endMs = boundaryMs(now + def.windupMs);
-    const impactMs = endMs + (def.strikeMs ?? 0);
-    if (!fitsRound(impactMs)) return;
-    const started = startAction(boss, {
-        kind: 'windup',
-        windupStartMs: now,
-        startMs: now,
-        endMs,
-        impactMs,
-        fromX: boss.x,
-        fromY: boss.y,
-        toX: plan.x,
-        toY: plan.y,
-        ...(plan.shot && { shot: plan.shot, waveIndex: 0, upcoming: [] }),
-        pattern: plan.pattern,
-        cells: plan.cells,
-        ...(plan.waves && scheduleWaves(plan, impactMs)),
-        dx: plan.dx ?? 0,
-        dy: plan.dy ?? 0,
-    });
-    if (started && TYPES[boss.t].ranged) boss.rangedReady = !plan.shot;
+    const launchMs = boundaryMs(now + def.windupMs);
+    const hitMs = launchMs + def.strikeMs;
+    if (!fitsRound(hitMs)) return;
+    const action = areaStrike(
+        boss,
+        plan,
+        now,
+        launchMs,
+        hitMs,
+        warningFor(TYPES[boss.t], plan.pattern),
+        sequenceFor(plan, hitMs),
+    );
+    if (startAction(boss, action) && TYPES[boss.t].ranged) boss.rangedReady = !action.projectile;
 }
 // Follow actual solver contacts in order. Keep each hit's visited set in
 // the match snapshot, including allies which can relay momentum without taking HP damage.
@@ -1332,12 +1279,7 @@ function step() {
     if (S.raid)
         for (const side of S.raid.keys()) {
             const boss = bossFor(side);
-            if (
-                boss?.act?.kind === 'attack' &&
-                battleActive(boss) &&
-                boss.act.impactMs <= S.timeMs + EPS
-            )
-                resolveBossStrike(boss);
+            if (pending(boss?.act, 'area') && battleActive(boss)) impact(boss);
         }
     arrive(active);
     for (const id of priority) {

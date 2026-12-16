@@ -190,7 +190,7 @@ export function soloStrike(type, context) {
         dx: Math.sign(target.x - origin.x),
         dy: Math.sign(target.y - origin.y),
     });
-    const commit = (waves) => ({ kind: 'strike', ...waves[0], waves });
+    const commit = (plan, follow) => ({ kind: 'strike', ...plan, ...(follow && { follow }) });
     const safety = (p) => incoming(p) * 20 + crowd(p);
     const local = (p, target, tactic) => {
         if (tactic === 'slam')
@@ -326,12 +326,12 @@ export function soloStrike(type, context) {
             if (plan) {
                 const [x, y] = plan.cells[0];
                 const next = melee(tactic, plan, boss, { x, y });
-                if (next) return commit([plan, { ...next, delayMs: 500 }]);
+                if (next) return commit(plan, [{ ...next, delayMs: 500 }]);
             }
         } else if (tactic !== 'evade' && tactic !== 'space') {
             plan = melee(tactic);
         }
-        if (plan) return commit([plan]);
+        if (plan) return commit(plan);
     }
 
     // Close distance instead of casting a remote area attack or fleeing forever.
@@ -341,7 +341,7 @@ export function soloStrike(type, context) {
     );
     if (approach) return move(approach);
     const fallback = melee('approach');
-    if (fallback) return commit([fallback]);
+    if (fallback) return commit(fallback);
     const reposition = best(moves(boss, 1), (p) => -nearest(p) * 10 - safety(p));
     return reposition ? move(reposition) : null;
 }
