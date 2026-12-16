@@ -8,6 +8,10 @@ import { verifyRoundReport } from './round-report.e2e.mjs';
 import { verifyAudio } from './audio.e2e.mjs';
 import { verifyRaidRender } from './raid-render.e2e.mjs';
 import { rmSync, utimesSync, writeFileSync } from 'node:fs';
+// Remote authoring step; removed once the generated PNGs are committed.
+process.argv.push('--export');
+await import('./unit-atlas.mjs');
+process.argv.pop();
 const port = await new Promise((resolve, reject) => {
     const s = createServer();
     s.on('error', reject);
