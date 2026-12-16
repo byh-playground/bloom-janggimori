@@ -265,7 +265,6 @@ export function drawRaidWarning(world, boss, timeMs) {
                 urgent * 0.25 * throb,
             );
         }
-    if (a.waveIndex > 0 && pattern === 'slam') return;
     const origin = proj(a.fromX, a.fromY);
     const landing = proj(a.toX, a.toY);
     if (pattern === 'sweep') {
@@ -274,7 +273,14 @@ export function drawRaidWarning(world, boss, timeMs) {
         if (a.fromX !== a.toX || a.fromY !== a.toY)
             world.line(origin, landing, '#fff1ce', 2, [5, 5], 0.65);
         if (pattern === 'shot')
-            world.line(landing, proj(...a.cells[0]), '#ffbd61', 2, [5, 5], 0.65);
+            world.line(
+                a.shot ? proj(...a.shot.origin) : landing,
+                proj(...(a.shot?.aim ?? a.cells[0])),
+                '#ffbd61',
+                2,
+                [5, 5],
+                0.65,
+            );
     } else if (pattern === 'charge') {
         const angle = Math.atan2(landing.y - origin.y, landing.x - origin.x);
         const length = Math.hypot(landing.x - origin.x, landing.y - origin.y);
@@ -313,7 +319,6 @@ export function drawRaidWarning(world, boss, timeMs) {
 function drawRaidMotion(world, u, pos, timeMs) {
     const a = u.act;
     const pattern = a.pattern;
-    if (a.waveIndex > 0 && pattern === 'slam') return;
     const st = styleFor(u.t);
     const t = actionPhase(a, timeMs);
     const pulse = Math.sin(t * Math.PI);
@@ -360,12 +365,20 @@ function drawRaidMotion(world, u, pos, timeMs) {
         }
     } else if (a.kind === 'attack') {
         if (pattern === 'shot') {
-            const target = proj(...a.cells[0]);
+            const target = proj(...(a.shot?.aim ?? a.cells[0]));
+            const source = a.shot ? proj(...a.shot.origin) : p;
+            const mode = a.shot?.mode;
+            const height = mode === 'bounce' && a.shot.index ? 0 : 24;
             const flight = sat((t - 0.2) / 0.8);
-            const x = p.x + (target.x - p.x) * flight;
-            const y = p.y - 24 + (target.y - p.y + 24) * flight;
-            const aim = Math.atan2(target.y - p.y + 24, target.x - p.x);
-            fx(world, 'spark', st.color, x, y, 36, 12, aim, 0.9, 1.5);
+            const x = source.x + (target.x - source.x) * flight;
+            const y = source.y - height + (target.y - source.y + height) * flight;
+            const aim = Math.atan2(target.y - source.y + height, target.x - source.x);
+            if (mode === 'pierce') world.line(source, { x, y }, '#ffbd61', 5, null, 0.8);
+            if (mode === 'blast' || mode === 'bounce') {
+                const lift = Math.sin(Math.PI * flight) * (mode === 'blast' ? 42 : 16);
+                fx(world, 'flare', st.color, x, y - lift, 34, 34, aim, 1, 1.5);
+                fx(world, 'ring', st.color, x, y - lift, 20, 20, aim, 0.95, 1);
+            } else fx(world, 'spark', st.color, x, y, 36, 12, aim, 0.9, 1.5);
         } else if (pattern === 'melee') {
             const target = proj(...a.cells[0]);
             const aim = Math.atan2(target.y - p.y, target.x - p.x);
@@ -801,7 +814,11 @@ export function collectImpactLights(world, events, timeMs) {
         }
         if (e.kind === 'raidImpact') {
             const st = styleFor(e.sourceType);
-            const p = e.waves ? proj(...e.cells[Math.floor(e.cells.length / 2)]) : proj(e.x, e.y);
+            const p = e.shot
+                ? proj(...e.shot.aim)
+                : e.waves
+                  ? proj(...e.cells[Math.floor(e.cells.length / 2)])
+                  : proj(e.x, e.y);
             const fall = (1 - sat((timeMs - e.timeMs) / 380)) ** 2;
             world.pointLight(p.x, p.y - 12, 40, 142, RGB[st.color], 2.1 * fall);
             continue;
@@ -933,7 +950,6 @@ function drawRaidImpact(world, e, age, layer) {
     const p = proj(e.x, e.y);
     const from = proj(e.fromX, e.fromY);
     const compact = pattern !== 'sweep' && !!BOSS_TYPES[e.sourceType]?.tactics;
-    const stationaryWave = e.waves && pattern === 'slam';
     const f = sat(age / 650);
     const wave = 1 - (1 - sat(age / 480)) ** 2;
     const flash = (1 - sat(age / 120)) ** 2;
@@ -959,7 +975,7 @@ function drawRaidImpact(world, e, age, layer) {
             );
             shape(world, 'raid-crack', q.x, q.y, 53, 34, (x + y) * 0.7, fade * 0.38);
         }
-        if (compact || stationaryWave || pattern === 'sweep') return;
+        if (compact || pattern === 'sweep') return;
         const radius = pattern === 'slam' ? 155 : pattern === 'pounce' ? 115 : 94;
         fx(
             world,
@@ -1000,7 +1016,7 @@ function drawRaidImpact(world, e, age, layer) {
             );
         }
     } else {
-        if (compact || stationaryWave) {
+        if (compact) {
             // A travelling line or a ring hits its cells, not the caster's feet.
             const pop = 1 - sat(age / 200);
             if (pop > 0) {

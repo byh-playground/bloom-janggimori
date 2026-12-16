@@ -150,11 +150,59 @@ export async function verifyRaidRender(page) {
             capture(type, 'sweep impact');
             sweeps.push(type);
         }
+        const ranged = [];
+        const expected = {
+            pierce: [200, 200, 200],
+            blast: [220, 200, 220],
+            bounce: [200, 215, 225],
+            burst: [180, 250, 250],
+        };
+        for (const { type, seed } of reports) {
+            g.reset(seed, false, 2, true);
+            const boss = bossFor(0);
+            const s = g.state;
+            const line = [5, 6, 7].map((y) => g.unit('e', 0, 1, 4, y, 'fire'));
+            s.units.push(...line);
+            g.startBattle();
+            for (const u of s.units) if (u !== boss) u.readyAtMs = 40000;
+            boss.readyAtMs = s.timeMs;
+            boss.rangedReady = true;
+            g.step();
+            const mode = BOSS_TYPES[type].ranged;
+            const count = { pierce: 1, blast: 1, bounce: 3, burst: 2 }[mode];
+            capture(type, mode + ' warning');
+            for (let i = 0; i < count; i++) {
+                const a = boss.act;
+                if (
+                    a?.shot?.mode !== mode ||
+                    a.shot.index !== i ||
+                    a.impactMs - s.timeMs !== (i ? 500 : 1000)
+                )
+                    throw Error(type + ' ranged timing');
+                const cells = JSON.stringify(a.cells);
+                while (s.timeMs < a.impactMs - 200) g.step();
+                capture(type, mode + ' flight');
+                while (s.timeMs < a.impactMs) g.step();
+                const hit = s.fx.find(
+                    (e) =>
+                        e.kind === 'raidImpact' &&
+                        e.sourceId === boss.id &&
+                        e.timeMs === a.impactMs,
+                );
+                if (!hit || JSON.stringify(hit.cells) !== cells || boss.x !== 4 || boss.y !== 3)
+                    throw Error(type + ' ranged impact');
+                capture(type, mode + ' impact');
+            }
+            const hp = line.map((u) => u.hp);
+            if (JSON.stringify(hp) !== JSON.stringify(expected[mode]) || boss.act?.shot)
+                throw Error(type + ' ranged damage ' + hp);
+            ranged.push({ type, mode, hp });
+        }
         // Resume the real requestAnimationFrame / simloop path on the reported boss.
         const { s, seed } = setup('b05');
         const frame = g.renderStats().frame;
         viewState.offsetMs = 0;
-        return { standard, reports, sweeps, live: { seed, tick: s.tick, frame } };
+        return { standard, reports, sweeps, ranged, live: { seed, tick: s.tick, frame } };
     });
     assert.equal(result.standard.length, 3);
     assert.equal(result.sweeps.length, 12);

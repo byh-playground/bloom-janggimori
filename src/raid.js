@@ -1,4 +1,5 @@
 // Deterministic raid definitions and board-pattern selection. All times are ms.
+import { RANGED } from './raid-ranged.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import { SOLO_PATTERNS, soloStrike } from './raid-patterns.js';
 
@@ -95,7 +96,9 @@ export const BOSS_TYPES = Object.freeze({
                 melee: SWEEP,
                 movement:
                     SOLO_PATTERNS[id].movement +
-                    ' 가까이 붙으면 제자리에서 주변 5칸을 반원 모양으로 휩쓸어요.',
+                    ' 가까이 붙으면 주변 5칸을 휩쓸고, 떨어지면 ' +
+                    RANGED[SOLO_PATTERNS[id].ranged].name +
+                    ' 기술을 써요.',
             },
         ]),
     ),
