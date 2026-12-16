@@ -138,7 +138,7 @@ dialog#roundReport {
 }
 .report-stats {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: 1fr 1fr 1.34fr 1.05fr;
     background: #fffdfa;
     border: 2px solid #deb383;
     border-radius: 9px;
@@ -199,6 +199,8 @@ dialog#roundReport {
 }
 .report-subline {
     display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
     align-items: baseline;
     justify-content: space-between;
     padding: 0 2px 7px;
@@ -225,7 +227,7 @@ dialog#roundReport {
 }
 .report-row summary {
     display: grid;
-    grid-template-columns: 36px minmax(88px, auto) 1fr 46px 10px;
+    grid-template-columns: 36px minmax(88px, auto) minmax(0, 1fr) minmax(46px, auto) 18px;
     align-items: center;
     gap: 7px;
     cursor: pointer;
@@ -237,6 +239,8 @@ dialog#roundReport {
 }
 .report-row summary::after {
     content: '›';
+    text-align: center;
+    line-height: 18px;
     font-size: 20px;
     color: #86575c;
 }
@@ -355,6 +359,9 @@ dialog#roundReport {
         font-size: 11px;
     }
 }
+.report-note p {
+    margin: 0 0 6px;
+}
 .report-note {
     color: #755560;
     font-size: 11px;
@@ -384,7 +391,7 @@ dialog#roundReport {
         font-size: 10px;
     }
     .report-row summary {
-        grid-template-columns: 30px minmax(75px, auto) 1fr 39px 9px;
+        grid-template-columns: 30px minmax(75px, auto) minmax(0, 1fr) minmax(39px, auto) 18px;
         gap: 4px;
     }
     .report-row .art-token,

@@ -1,5 +1,5 @@
 import { $ } from './view-state.js';
-import { titleMark } from './title-mark.js';
+import { MOTTO, titleMark } from './title-mark.js';
 
 function valley() {
     return `<svg class="m-scenery" viewBox="0 0 390 844" preserveAspectRatio="none" aria-hidden="true">
@@ -39,6 +39,7 @@ export function initHome() {
     menu.querySelector('.menu-stage').insertAdjacentHTML('afterbegin', valley());
     menu.querySelector('h1').setAttribute('aria-label', '장기모리');
     menu.querySelector('h1').innerHTML = titleMark();
+    menu.querySelector('.menu-brand p').textContent = MOTTO;
     $('menuStart').insertAdjacentHTML(
         'afterbegin',
         icon('<path d="M8 6Q8 2 12 5L27 14Q30 16 27 18L12 27Q8 30 8 26Z" fill="#fff"/>'),

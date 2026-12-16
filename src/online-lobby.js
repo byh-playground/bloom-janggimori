@@ -9,6 +9,8 @@ import {
 import { $, viewState } from './view-state.js';
 import { startOnlineRuntime } from './online-runtime.js';
 
+const versionMismatch = '게임 버전이 서로 달라요. 두 분 모두 새로고침해 주세요.';
+const retryMatch = '상대를 찾지 못했어요. 다시 시도해 주세요.';
 const queue = { url: MATCHMAKING_URL, gameCode: GAME_CODE, version: NETWORK_VERSION };
 
 export function createOnlineLobby() {
@@ -30,14 +32,14 @@ export function createOnlineLobby() {
             if (!controller.signal.aborted)
                 $('queuePresence').textContent = {
                     waiting: '대기 중인 상대가 있어요.',
-                    empty: '아직 대기자가 없어요. 검색할 수 있어요.',
-                    unknown: '대기열 상태를 확인할 수 없어요.',
+                    empty: '지금은 대기 중인 사람이 없어요. ‘자동 매칭’으로 상대를 찾아보세요.',
+                    unknown: '지금은 대기 중인 사람이 있는지 알 수 없어요.',
                 }[state];
         } catch {
             // Cancellation is not a queue result.
         }
     }
-    function showIdle(message = '자동 매칭 또는 친구 대전을 선택하세요.') {
+    function showIdle(message = '상대를 자동으로 찾거나 친구와 대전해 보세요.') {
         $('onlineLobbyStatus').textContent = message;
         $('onlineChoices').hidden = false;
         $('onlineInvite').hidden = true;
@@ -110,8 +112,7 @@ export function createOnlineLobby() {
                 onStatus(event) {
                     if (attempt !== current) return;
                     if (event.type === 'version-mismatch')
-                        $('onlineLobbyStatus').textContent =
-                            '게임 버전이 달라요. 최신 버전으로 새로고침하세요.';
+                        $('onlineLobbyStatus').textContent = versionMismatch;
                 },
             });
             if (attempt !== current) {
@@ -121,7 +122,7 @@ export function createOnlineLobby() {
             current.room = room;
             if (kind === 'host') {
                 showInvite(room.room);
-                $('onlineLobbyStatus').textContent = '친구의 참가를 기다리고 있어요.';
+                $('onlineLobbyStatus').textContent = '친구가 들어오기를 기다리고 있어요.';
             }
             await room.opened;
             if (attempt !== current) return;
@@ -142,15 +143,18 @@ export function createOnlineLobby() {
             attempt = null;
             if (!dialog.open) dialog.showModal();
             const message = {
-                'queue-timeout': '상대를 찾지 못했어요. 다시 찾아보세요.',
-                'client-timeout': '상대를 찾지 못했어요. 다시 찾아보세요.',
-                'version-mismatch': '게임 버전이 달라요. 양쪽 모두 새로고침하세요.',
-                'room-in-use': '이미 사용 중인 코드예요. 다시 방을 만들어 주세요.',
-                'peer-left': '상대가 나갔어요. 다시 찾아보세요.',
-                timeout: '상대와 연결하지 못했어요. 방 코드와 네트워크를 확인하세요.',
+                'queue-timeout': retryMatch,
+                'client-timeout': retryMatch,
+                'version-mismatch': versionMismatch,
+                'room-in-use': '이미 사용 중인 방 코드예요. 방을 다시 만들어 주세요.',
+                'peer-left': '상대가 나갔어요. 다른 상대를 찾아보세요.',
+                timeout:
+                    kind === 'join'
+                        ? '상대와 연결하지 못했어요. 방 코드와 인터넷 연결을 확인해 주세요.'
+                        : '상대와 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
             }[error?.code];
             showIdle(
-                message ?? '온라인 연결을 시작하지 못했어요. 다시 시도하거나 AI 대전을 이용하세요.',
+                message ?? '온라인 대전을 시작할 수 없어요. 다시 시도하거나 AI와 대전해 보세요.',
             );
             console.warn('Online connection failed:', error?.code ?? error?.name);
         }

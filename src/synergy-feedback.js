@@ -56,7 +56,7 @@ export function updateSynergyFeedback(counts) {
         e.name +
         ' ' +
         SYNERGY_THRESHOLDS[level - 1] +
-        ' 달성 · ' +
+        '기 달성 · ' +
         describeEffect(e.effect, e.values[level - 1]);
     notice.style.setProperty('--element-color', e.color);
     notice.hidden = false;

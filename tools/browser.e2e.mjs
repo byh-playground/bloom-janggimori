@@ -64,6 +64,11 @@ try {
     await splash.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#bootProgress').evaluate((bar) => bar.position), 1);
     await page.locator('#mainMenu').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('.menu-brand p').innerText(), '한 수로 뒤집는 승부');
+    assert.equal(
+        await page.locator('#splashBrand').getAttribute('data-motto'),
+        '한 수로 뒤집는 승부',
+    );
     await page.locator('#pwaInstall').waitFor({ state: 'visible' });
     const preview = await page.locator('#showcaseHost #board').elementHandle();
     const showcaseFrame = () => page.evaluate(() => window.__game.renderStats().frame);
@@ -1311,7 +1316,7 @@ try {
         ['income', 6],
     ]);
     assert.equal(raid.incomeFx.chip, '수입 +6G');
-    assert.equal(raid.incomeFx.wallet, '17 G');
+    assert.equal(raid.incomeFx.wallet, '17G');
     assert.equal(raid.incomeFx.battleWalletHidden, true);
     assert.deepEqual(raid.timeout, {
         survivors: [5, 105, 465],

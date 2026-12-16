@@ -52,25 +52,29 @@ export const AUGMENTS = Object.freeze({
         name: '수호의 빛',
         condition: '아군을 보호하며 반격할 때',
         tiers: { 2: { guardHealPct: 10 }, 3: { guardHealPct: 20 } },
-        describe: (a) => '보호 대상 최대 HP의 ' + a.guardHealPct + '% 회복',
+        describe: (a) => '보호받은 아군이 최대 체력의 ' + a.guardHealPct + '%를 회복해요.',
     },
     steppingStone: {
         unit: 'h',
         name: '징검다리',
-        condition: '아군 한 기를 밟고 공격 범위 확장',
+        condition: '아군 한 기를 발판 삼아 더 멀리 공격해요.',
         tiers: {
             2: { steppingStone: true, viaCritPct: 0 },
             3: { steppingStone: true, viaCritPct: 50, critMultiplier: 2 },
         },
         describe: (a) =>
             a.viaCritPct
-                ? '경유 공격 ' + a.viaCritPct + '% 확률로 ' + a.critMultiplier + '배 피해'
-                : '경유 공격 가능 · 치명타 없음',
+                ? '아군을 거쳐 공격하면 ' +
+                  a.viaCritPct +
+                  '% 확률로 ' +
+                  a.critMultiplier +
+                  '배 피해'
+                : '아군을 거쳐 공격 가능 · 치명타 없음',
     },
     quake: {
         unit: 'e',
         name: '대지 강타',
-        condition: '빗나가도 착지 시 주변 피해와 에어본',
+        condition: '공격이 빗나가도 착지할 때 주변 적에게 피해를 주고 공중에 띄워요.',
         tiers: {
             2: { quakePct: 50, diagonal: false, shock: { push: 4, lift: 7 } },
             3: { quakePct: 100, diagonal: true, shock: { push: 6, lift: 9 } },
@@ -83,12 +87,13 @@ export const AUGMENTS = Object.freeze({
         name: '관통 포격',
         condition: '포격이 명중하면',
         tiers: { 2: { pierceCount: 1, piercePct: 50 }, 3: { pierceCount: 2, piercePct: 50 } },
-        describe: (a) => '뒤쪽 적 ' + a.pierceCount + '기에 공격력의 ' + a.piercePct + '% 피해',
+        describe: (a) =>
+            '표적 뒤의 적 최대 ' + a.pierceCount + '기에게 공격력의 ' + a.piercePct + '% 피해',
     },
     breakthrough: {
         unit: 'r',
         name: '연속 돌파',
-        condition: '처치 즉시 충전 · 연속 공격 시',
+        condition: '적을 처치하면 게이지가 가득 차요. 바로 다음 공격에만 치명타 확률이 적용돼요.',
         tiers: {
             2: { killReset: true, followCritPct: 50, critMultiplier: 2 },
             3: { killReset: true, followCritPct: 100, critMultiplier: 2 },
@@ -102,32 +107,37 @@ export const AUGMENTS = Object.freeze({
         tiers: { 2: { locomotive: RAM }, 3: { locomotive: RAM, chainPct: 50 } },
         describe: (a) =>
             a.chainPct
-                ? '충돌한 추가 적마다 공격력 ' + a.chainPct + '% 피해 1회'
+                ? '연쇄 충돌한 적마다 공격력의 ' + a.chainPct + '% 피해 1회 · 첫 표적 제외'
                 : '보스도 밀어내고 띄우기',
     },
     reinforcements: {
         unit: 'p',
         name: '최후의 지원군',
-        condition: '사망 시 주변 빈칸에 이번 전투용 졸 소환',
+        condition: '쓰러지면 주변 빈칸에 이번 전투에서만 싸울 졸을 불러요.',
         tiers: { 2: { reinforcementCount: 2 }, 3: { reinforcementCount: 2 } },
         describe: (a, star) =>
             star -
             1 +
-            '성 졸 ' +
+            '성 졸 최대 ' +
             a.reinforcementCount +
             '기' +
-            (Number(star) === 3 ? ' · 사망 시 다시 소환' : ''),
+            (Number(star) === 3
+                ? ` · 각각 쓰러지면 1성 졸 최대 ${AUGMENTS.reinforcements.tiers[2].reinforcementCount}기씩 소환`
+                : ''),
     },
     judgment: {
         unit: 'g',
         name: '천상의 심판',
-        condition: '반격 ' + JUDGMENT_DELAY_MS / 1000 + '초 후 예고한 칸에 낙뢰와 에어본',
+        condition:
+            '반격하고 ' +
+            JUDGMENT_DELAY_MS / 1000 +
+            '초 뒤에 표시된 칸에 번개가 떨어져 적을 공중에 띄워요.',
         tiers: {
             2: { judgmentPct: 100, cross: false, shock: { push: 0, lift: 9 } },
             3: { judgmentPct: 150, cross: true, shock: { push: 0, lift: 9 } },
         },
         describe: (a) =>
-            (a.cross ? '중심과 십자 4칸' : '중심 1칸') +
+            (a.cross ? '중앙과 상하좌우 총 5칸' : '중심 1칸') +
             ' · 공격력의 ' +
             a.judgmentPct +
             '% 추가 피해',
@@ -135,12 +145,13 @@ export const AUGMENTS = Object.freeze({
     fragmentation: {
         unit: 'c',
         name: '분열탄',
-        condition: '명중과 무관하게 주변 8칸에 분열 · 주 표적 제외',
+        condition: '빗나가도 포탄이 떨어진 칸 주위 8칸으로 파편이 튀어요. 처음 노린 적은 제외해요.',
         tiers: {
             2: { fragmentCount: 2, fragmentPct: 50 },
             3: { fragmentCount: 5, fragmentPct: 50 },
         },
-        describe: (a) => a.fragmentCount + '발 · 각각 공격력의 ' + a.fragmentPct + '% 피해',
+        describe: (a) =>
+            '최대 ' + a.fragmentCount + '발 · 한 발당 공격력의 ' + a.fragmentPct + '% 피해',
     },
 });
 export const STAR_MULTIPLIERS = Object.freeze({ hp: 2.5, atk: 2 });
@@ -201,15 +212,20 @@ export function describeEffect(effect, value) {
     if (effect === 'attackPct') return `공격 피해 +${value}%`;
     if (effect === 'guardPct') return `받는 피해 −${value}%`;
     if (effect === 'hastePct') return `행동 속도 +${value}%`;
-    if (effect === 'regenPctPerSec') return `초당 최대 HP ${value}% 회복`;
+    if (effect === 'regenPctPerSec') return `매초 최대 체력의 ${value}% 회복`;
     if (effect === 'counterPct') return `반격 피해 +${value}%`;
-    if (effect === 'spawnShieldPct') return `신규 1성 최대 HP ${value}% 보호막 · 첫 행동 시 소멸`;
+    if (effect === 'spawnShieldPct')
+        return `새로 배치한 1성 기물은 최대 체력의 ${value}%만큼 보호막을 얻어요. 첫 행동을 시작하면 사라져요.`;
     if (effect === 'mergeReroll') return '매 라운드 첫 합성 시 무료 리롤 1회';
-    if (effect === 'recruitElementCount') return `첫 리롤 시 주력 오행 최소 ${value}개`;
-    if (effect === 'eliteChargePct') return `첫 2성 이상 처치 시 인접 아군 게이지 +${value}%p`;
-    if (effect === 'freeRecruit') return '매 라운드 첫 1G 기물 무료 구매';
-    if (effect === 'rescue') return '매 라운드 첫 사망 1성 기물 HP 1로 대기석 복귀';
-    if (effect === 'openingReset') return '신규 배치 기물 첫 행동 완료 시 즉시 충전';
+    if (effect === 'recruitElementCount')
+        return `매 라운드 첫 리롤 때, 내가 가장 많이 배치한 속성의 기물이 최소 ${value}기 나와요.`;
+    if (effect === 'eliteChargePct')
+        return `2성 이상 아군이 적을 처치하면 상하좌우로 한 칸 떨어진 아군의 게이지가 ${value}%p 차요. 라운드당 한 번만 발동해요.`;
+    if (effect === 'freeRecruit') return '매 라운드 1G짜리 기물을 처음 살 때는 무료예요.';
+    if (effect === 'rescue')
+        return '라운드당 한 번, 1성 기물이 쓰러지면 체력 1로 대기석에 돌아와요. 대기석에 빈자리가 있어야 해요.';
+    if (effect === 'openingReset')
+        return '새로 배치한 기물은 첫 행동이 끝나면 행동 게이지가 바로 가득 차요.';
     throw new Error('Unknown progression effect: ' + effect);
 }
 export function describeAugment(id) {

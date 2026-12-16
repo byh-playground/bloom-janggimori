@@ -12,7 +12,7 @@ import { movementDiagram } from './movement-guide.js';
 import { ELEMENTS, SYNERGY_THRESHOLDS, describeEffect, synergyValue } from './progression.js';
 
 function placementSummary(u, index) {
-    if (shopMerges(u.s, index)) return '구매 시 합성 · 남는 기물의 속성 유지';
+    if (shopMerges(u.s, index)) return '구매하면 합성돼요. 남긴 기물의 속성은 그대로예요.';
     const trait = ELEMENTS[u.element];
     const count = synergyCounts(u.s)[u.element] + 1;
     const bonus = synergyValue(u.element, count);
@@ -41,7 +41,7 @@ export function showShopTip(index, rect) {
         <div class="shop-tip-body">
             ${movementDiagram(u.t)}
             <div>
-                <div class="shop-tip-stats">체력 <b>${type.hp}</b> · 공격력 <b>${type.atk}</b> · 행동 <b>${formatCooldown(u.t)}</b></div>
+                <div class="shop-tip-stats">체력 <b>${type.hp}</b> · 공격력 <b>${type.atk}</b> · 게이지 100% 충전 <b>${formatCooldown(u.t)}</b></div>
                 <div class="shop-tip-range">이동·공격 범위</div>
                 ${type.movement}
             </div>

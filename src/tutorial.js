@@ -19,7 +19,7 @@ function finishTutorial() {
     }
     clearCoach();
     invalidate();
-    $('boardHint').textContent = '병력을 보충하고 상대 장군을 처치하세요.';
+    $('boardHint').textContent = '기물을 더 모아 상대 장군을 쓰러뜨려요.';
 }
 function clearCoach() {
     document.querySelectorAll('[data-coach]').forEach((el) => delete el.dataset.coach);
@@ -37,25 +37,25 @@ export function renderTutorial() {
     const done = S.round > 1 || S.phase === 'end';
     if (done) {
         target = S.phase === 'end' ? 'again' : 'shop';
-        label = '5/5 병력 보충! 4R부터 대전';
+        label = '5/5 기물을 더 모아요. 4라운드부터 대전이에요.';
     } else if (S.phase === 'deploy') {
         label = '4/5 새 기물이 합류해요';
     } else if (S.phase === 'battle') {
         if (S.raid?.[0].done) {
-            label = '4/5 상대 전투 대기 중';
+            label = '4/5 상대 전투가 끝나길 기다려요';
         } else {
             target = 'cdHud';
             label = `4/5 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`;
         }
     } else if (own.some((u) => u.x !== null)) {
         target = 'start';
-        label = '3/5 레이드를 시작하세요';
+        label = '3/5 보스전을 시작해요';
     } else if (own.length) {
         target = 'board';
-        label = '2/5 빈 교차점에 배치하세요';
+        label = '2/5 내 진영의 빈칸을 눌러요';
     } else {
         target = 'shop';
-        label = '1/5 기물을 구매하세요';
+        label = '1/5 기물을 구매해요';
     }
     if ($('boardHint').textContent !== label) $('boardHint').textContent = label;
     document.querySelectorAll('[data-coach]').forEach((el) => {

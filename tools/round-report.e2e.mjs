@@ -40,7 +40,7 @@ export async function verifyRoundReport(page) {
     await page
         .locator('#augmentChoices [data-augment="judgment"] .augment-stock[data-state="empty"]')
         .waitFor();
-    assert.match(await page.locator('#augmentRecap').innerText(), /MVP 상 2성 · 피해 100/);
+    assert.match(await page.locator('#augmentRecap').innerText(), /MVP 상 2성 · 가한 피해 100/);
     await page.locator('#augmentRecap').click();
     await page.locator('#roundReport').waitFor({ state: 'visible' });
     assert.match(await page.locator('#reportTotal').textContent(), /100/);
@@ -161,6 +161,6 @@ export async function verifyRoundReport(page) {
     const defense = await page.locator('.defense-report').innerText();
     assert.match(defense, /적 차 3성 .*E6.*160/);
     assert.match(defense, /장군 피격 2회/);
-    assert.match(defense, /장군 HP 185 → 0/);
+    assert.match(defense, /장군 체력 185 → 0/);
     await page.locator('#closeReport').click();
 }

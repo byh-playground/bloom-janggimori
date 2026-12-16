@@ -44,7 +44,7 @@ export const W = 9,
     MERGE_COUNT = 3,
     MAX_STAR = 3;
 export const roundDurationMs = (round) => (isRaidRound(round) ? RAID_ROUND_MS : ROUND_MS);
-const palaceMovement = '궁성의 선을 따라 한 칸. 궁성 밖으로 이동 불가.';
+const palaceMovement = '궁성 안에서 선을 따라 한 칸씩 움직여요.';
 const TYPES = {
     ...BOSS_TYPES,
     p: {
@@ -57,7 +57,7 @@ const TYPES = {
         hp: 100,
         atk: 30,
         role: '전선',
-        movement: '앞·좌우 한 칸. 적 궁성의 전방 대각선도 가능.',
+        movement: '앞이나 양옆으로 한 칸 가요. 적 궁성에선 대각선을 따라 앞으로도 갈 수 있어요.',
     },
     g: {
         cooldownMs: 1200,
@@ -82,7 +82,7 @@ const TYPES = {
         hp: 150,
         atk: 25,
         role: '기동',
-        movement: '직선 한 칸 후 대각선 한 칸. 길이 막히면 불가.',
+        movement: '상하좌우로 한 칸 간 뒤 대각선으로 한 칸 가요. 길이 막히면 갈 수 없어요.',
     },
     e: {
         cooldownMs: 1500,
@@ -94,7 +94,7 @@ const TYPES = {
         hp: 250,
         atk: 40,
         role: '우회',
-        movement: '직선 한 칸 후 대각선 두 칸. 길이 막히면 불가.',
+        movement: '상하좌우로 한 칸 간 뒤 대각선으로 두 칸 가요. 길이 막히면 갈 수 없어요.',
     },
     c: {
         cooldownMs: 2000,
@@ -106,7 +106,8 @@ const TYPES = {
         hp: 200,
         atk: 100,
         role: '화력',
-        movement: '기물 하나를 넘어 이동·공격. 포는 넘거나 잡지 못함.',
+        movement:
+            '기물 하나를 뛰어넘어 이동하거나 공격해요. 다른 포는 넘을 수도, 잡을 수도 없어요.',
     },
     r: {
         cooldownMs: 1000,
@@ -118,7 +119,7 @@ const TYPES = {
         hp: 175,
         atk: 40,
         role: '돌파',
-        movement: '막히기 전까지 직선 이동. 궁성 대각선도 가능.',
+        movement: '가로세로로 움직여요. 궁성에서는 대각선도 따라가요. 기물은 넘을 수 없어요.',
     },
     k: {
         cooldownMs: 2000,
@@ -130,7 +131,7 @@ const TYPES = {
         cost: 0,
         hp: 500,
         atk: 25,
-        role: '생존 · 사망하면 패배',
+        role: '장군이 쓰러지면 대전에서는 패배해요. 보스전에서는 다음 라운드에 체력 1로 돌아와요.',
         movement: palaceMovement,
     },
 };
@@ -872,7 +873,7 @@ function commitPlacement(u, x, y) {
         say(
             placementId === null
                 ? `${TYPES[u.t].name} 배치 완료 · 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`
-                : `${TYPES[u.t].name} 배치 완료 · 다음 ${TYPES[get(placementId).t].name} 배치`,
+                : `${TYPES[u.t].name} 배치 완료 · 다음은 ${TYPES[get(placementId).t].name}`,
         );
     }
     emitPresentation({ kind: 'place', side: u.s, x });
@@ -1009,7 +1010,7 @@ function purchase(s, i, spot) {
     if (spot && !merge) {
         commitPlacement(u, spot.x, spot.y);
     } else {
-        if (s === localSide) say(`${TYPES[t].name} 구매 · 대기석 앞부터 배치`);
+        if (s === localSide) say(`${TYPES[t].name} 구매 완료 · 맨 앞 기물부터 놓아요`);
         resolveMerges(s);
     }
     dirty = true;
@@ -1024,7 +1025,7 @@ function sell(id = selection, s = localSide) {
     u.act = null;
     if (s === localSide) {
         focusBench();
-        say(`${TYPES[u.t].name} 판매 · +${price(u)} G`);
+        say(`${TYPES[u.t].name} 판매 · +${price(u)}G`);
     }
     dirty = true;
     return true;
@@ -1178,7 +1179,7 @@ function reset(useSeed = 1, { online = false, round = 1 } = {}) {
     msg = '';
     prepareAugments();
     if (!S.online) aiShop();
-    say('첫 상점에서 병력을 구매하고 배치하세요.');
+    say('상점에서 기물을 사서 내 진영에 놓아 보세요.');
     emitPresentation({ kind: 'reset' });
     dirty = true;
 }
@@ -1196,9 +1197,7 @@ function beginDeployment() {
     S.deployElapsedMs = 0;
     placementId = selection = null;
     say(
-        isRaidRound(S.round)
-            ? '레이드에 내 신규 병력이 합류합니다.'
-            : '양쪽의 신규 병력이 전장에 합류합니다.',
+        isRaidRound(S.round) ? '새 기물이 보스전에 합류해요.' : '양쪽의 새 기물이 전장에 합류해요.',
     );
     return true;
 }
@@ -1224,11 +1223,7 @@ function startBattle() {
     if (S.raid) beginRaid();
     placementId = null;
     if (!get(selection) || !onBoard(get(selection))) selection = null;
-    say(
-        S.raid
-            ? '보스 레이드 · 위험 범위를 피하며 공격합니다.'
-            : '전투 중 · 모든 기물이 자동으로 행동합니다.',
-    );
+    say(S.raid ? '기물이 보스의 공격을 피해 싸워요.' : '기물들이 자동으로 싸워요.');
     event(`라운드 ${S.round} 전투 시작`);
     dirty = true;
 }
@@ -1266,8 +1261,8 @@ function endRound() {
     focusBench(selection);
     say(
         wasRaid
-            ? '레이드 종료 · 남은 체력을 유지한 채 원래 위치로 돌아갑니다.'
-            : '전투 종료 · 생존 기물의 위치와 체력이 유지됩니다.',
+            ? '보스전 종료 · 남은 체력 그대로 원래 자리로 돌아가요.'
+            : '살아남은 기물은 위치와 체력을 유지해요.',
     );
     event(`라운드 ${S.round} · 병력 보충`);
     dirty = true;
@@ -1420,13 +1415,13 @@ export function applyShopCommand(side, command) {
     if (kind === 'buyPlace') return buyPlace(side, index, x, y);
     if (kind === 'reroll') {
         const applied = reroll(side);
-        if (applied && side === localSide) say('새 기물 5개가 등장했습니다.');
+        if (applied && side === localSide) say('상점에 새 기물 5기가 나왔어요.');
         return applied;
     }
     if (kind === 'lock') {
         const applied = toggleLock(side);
         if (applied && side === localSide)
-            say(S.lock[side] ? '다음 라운드까지 현재 상점을 유지합니다.' : '상점 잠금 해제');
+            say(S.lock[side] ? '남은 기물은 다음 라운드에도 살 수 있어요.' : '상점 잠금 해제');
         return applied;
     }
     if (kind === 'sell') return Number.isInteger(id) && sell(id, side);

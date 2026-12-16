@@ -4,15 +4,6 @@ const ART_PALETTES = [
     { team: '#4f86d2', shade: '#3562a6', light: '#84adea', flag: '#78a8e6' },
     { team: '#db6258', shade: '#af4548', light: '#ef9b82', flag: '#ea7766' },
 ];
-const ART_NAMES = {
-    p: 'Soldier',
-    g: 'Guard',
-    h: 'Knight',
-    e: 'Elephant',
-    c: 'Cannon',
-    r: 'Chariot',
-    k: 'General',
-};
 // Root coordinates are x=0, y=0 at the feet. Rig order = back to front.
 function part(name, x, y, s = 1, r = 0, tag = name) {
     return { name, x, y, s, r, tag };
@@ -282,7 +273,6 @@ async function loadRigArt(world, boot) {
         }
 }
 export {
-    ART_NAMES,
     ART_RIGS,
     ART_PARTS,
     ART_PALETTES,

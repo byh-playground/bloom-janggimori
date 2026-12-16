@@ -114,7 +114,7 @@ body:not(.showcase-mode) #gameScreen {
     font-size: 0;
 }
 #gameScreen #roundLabel:before {
-    content: 'ROUND ' attr(data-round);
+    content: attr(data-round) '라운드';
     font-size: 11px;
     letter-spacing: -0.3px;
     color: #fff584;
@@ -804,7 +804,10 @@ body.battle-mode #gameScreen .arena-camera #board,
     flex: 1;
     text-align: left;
     font-size: 11px;
-    line-height: 1.4;
+    line-height: 1.18;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
 }
 #gameScreen .bench-count {
     display: none;
@@ -1040,6 +1043,9 @@ body.battle-mode #gameScreen #infoBtn {
 }
 #gameScreen #clock {
     font-size: clamp(13px, 4.2vw, 16px);
+}
+body:not(.battle-mode) #gameScreen #clock {
+    font-size: clamp(11px, 3.45vw, 15px);
 }
 #gameScreen .arena-head .team.right:has(.raid-hpbar) .team-name {
     font-size: clamp(9px, 2.6vw, 12px);

@@ -20,7 +20,7 @@ export function initPwa() {
         onError(error) {
             console.warn('PWA registration failed:', error);
             if (!installed())
-                setNotice('앱 설치를 사용할 수 없어요. 브라우저에서 계속 플레이할 수 있어요.');
+                setNotice('지금은 앱을 설치할 수 없어요. 브라우저에서 계속 즐겨 주세요.');
         },
         onInstallable() {
             sync();
@@ -34,7 +34,9 @@ export function initPwa() {
     });
     button.onclick = async () => {
         if (!pwa.installable) {
-            setNotice('브라우저 메뉴의 앱 설치 또는 공유 메뉴의 홈 화면에 추가를 선택하세요.');
+            setNotice(
+                '브라우저 메뉴에서 ‘앱 설치’를 누르거나 공유 메뉴에서 ‘홈 화면에 추가’를 눌러 주세요.',
+            );
             return;
         }
         button.disabled = true;
@@ -46,7 +48,7 @@ export function initPwa() {
             }
         } catch (error) {
             console.warn('PWA install failed:', error);
-            setNotice('브라우저 메뉴에서 홈 화면에 추가를 선택하세요.');
+            setNotice('브라우저 메뉴에서 ‘홈 화면에 추가’를 눌러 주세요.');
         } finally {
             button.disabled = false;
         }

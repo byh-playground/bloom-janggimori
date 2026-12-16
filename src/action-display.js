@@ -43,7 +43,7 @@ export function actionDisplay(u, timeMs = S.timeMs) {
                     ? '반원 휩쓸기'
                     : a.kind === 'windup'
                       ? '공격 준비'
-                      : '공격 발동',
+                      : '공격 중',
             cast: true,
             progress: clamp(1 - remainingMs / durationMs, 0, 1),
             remainingMs,

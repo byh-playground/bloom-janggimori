@@ -12,7 +12,7 @@ observePresentation((event) => {
         collectRank(event);
     }
     if (event.kind === 'effect' && event.effect.kind === 'rescue' && event.effect.s === localSide)
-        pendingRecovery = '긴급 구조 · HP 1로 대기석 복귀';
+        pendingRecovery = '긴급 구조 · 체력 1로 대기석 복귀';
 });
 let seen = 0;
 let walletPulse = null;
@@ -164,7 +164,7 @@ function renderRerollGrant(noticeOffset) {
         return;
     }
     if (!grant) return;
-    showNotice('합성 보급 · 무료 리롤 +1', 'reroll', noticeOffset);
+    showNotice('합성 보급 · 무료 리롤 1회 획득', 'reroll', noticeOffset);
     if (reducedMotion()) return;
     const benchUnit = $('bench').querySelector('[data-u="' + grant.id + '"]');
     const destination = center($('reroll').getBoundingClientRect());
@@ -229,7 +229,8 @@ export function renderGoldFeedback() {
         const combined = { ...latest, source: 'combined', amount: total };
         gainChip(combined, destination);
     } else gainChip(latest, destination);
-    $('goldStatus').textContent = `골드 ${total} 획득, 현재 ${S.gold[localSide]}G`;
+    $('goldStatus').textContent =
+        `${total}골드를 얻었어요. 현재 ${S.gold[localSide]}골드가 있어요.`;
     walletPulse?.cancel();
     walletPulse = pulse(target, reducedMotion() ? 0 : 220);
     if (receipts.some((r) => r.source === 'raid') && S.raid) {
