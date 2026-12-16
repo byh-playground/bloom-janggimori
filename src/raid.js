@@ -1,6 +1,8 @@
 // Deterministic raid definitions and board-pattern selection. All times are ms.
 import { statelessRandom } from '../vendor/deterministic.js';
+import { SOLO_PATTERNS, soloStrike } from './raid-patterns.js';
 
+export const RAID_URGENT_MS = 500;
 export const RAID_ROUND_MS = 30_000;
 export const RAID_REWARD_GOLD = 5;
 export function raidRewardGold(maxHp, hp) {
@@ -72,25 +74,11 @@ const STANDARD = {
     },
 };
 const STANDARD_ORDER = Object.keys(STANDARD);
-const ROSTER = {
-    b01: { name: '복쥐', glyph: '鼠' },
-    b02: { name: '대력우', glyph: '牛' },
-    b03: { name: '아기 산군', glyph: '虎' },
-    b05: { name: '아기용', glyph: '龍' },
-    b06: { name: '백사', glyph: '蛇' },
-    b08: { name: '복슬양', glyph: '羊' },
-    b09: { name: '제천대성', glyph: '猴' },
-    b10: { name: '금계', glyph: '鷄' },
-    b11: { name: '불개', glyph: '犬' },
-    b14: { name: '백호', glyph: '白' },
-    b15: { name: '주작', glyph: '朱' },
-    b16: { name: '현무', glyph: '玄' },
-};
-const ROSTER_IDS = Object.keys(ROSTER);
+const ROSTER_IDS = Object.keys(SOLO_PATTERNS);
 export const BOSS_COUNT = ROSTER_IDS.length;
 export const BOSS_TYPES = Object.freeze({
     ...STANDARD,
-    ...Object.fromEntries(ROSTER_IDS.map((id) => [id, { ...STANDARD.bt, ...ROSTER[id] }])),
+    ...Object.fromEntries(ROSTER_IDS.map((id) => [id, { ...STANDARD.bt, ...SOLO_PATTERNS[id] }])),
 });
 
 // Reconstruct the same permutation for the solo board and reports without
@@ -182,6 +170,17 @@ export function raidPlan(boss, players, board, width, height) {
         .slice()
         .sort((a, b) => dist(boss, a) - dist(boss, b) || relative(a.x, a.y) - relative(b.x, b.y));
     if (!targets.length) return null;
+    function approach() {
+        const target = targets[0];
+        const moves = DIRS.map(([dx, dy]) => ({ x: boss.x + dx, y: boss.y + dy })).filter(
+            ({ x, y }) => inside(x, y) && !at(x, y),
+        );
+        moves.sort(
+            (a, b) => dist(a, target) - dist(b, target) || relative(a.x, a.y) - relative(b.x, b.y),
+        );
+        return moves.length ? { kind: 'move', ...moves[0] } : null;
+    }
+
     const around = (x, y, diagonal) => {
         const cells = [];
         for (let dy = -1; dy <= 1; dy++)
@@ -190,6 +189,21 @@ export function raidPlan(boss, players, board, width, height) {
                     cells.push([x + dx, y + dy]);
         return cells;
     };
+    if (type.shape) {
+        return (
+            soloStrike(type, {
+                boss,
+                targets,
+                width,
+                height,
+                inside,
+                at,
+                around,
+                dirs: DIRS,
+                ring: RING,
+            }) ?? approach()
+        );
+    }
     // Add the two cells perpendicular to a cardinal direction.
     const addFlanks = (cells, x, y, dx, dy) => {
         if (inside(x - dy, y + dx)) cells.push([x - dy, y + dx]);
@@ -264,12 +278,5 @@ export function raidPlan(boss, players, board, width, height) {
             if (pounce) return pounce;
         }
     }
-    const target = targets[0];
-    const moves = DIRS.map(([dx, dy]) => ({ x: boss.x + dx, y: boss.y + dy })).filter(
-        ({ x, y }) => inside(x, y) && !at(x, y),
-    );
-    moves.sort(
-        (a, b) => dist(a, target) - dist(b, target) || relative(a.x, a.y) - relative(b.x, b.y),
-    );
-    return moves.length ? { kind: 'move', ...moves[0] } : null;
+    return approach();
 }

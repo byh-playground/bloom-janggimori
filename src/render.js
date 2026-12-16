@@ -1230,7 +1230,10 @@ function drawBoard() {
     if (boss?.act?.cells) drawRaidWarning(world, boss, time);
     const impact =
         boss && effects.findLast((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
-    const recovery = impact ? (1 - clamp((time - impact.timeMs) / 300, 0, 1)) ** 2 : 0;
+    const recovery =
+        impact && !(impact.waveIndex > 0 && impact.pattern === 'slam')
+            ? (1 - clamp((time - impact.timeMs) / 300, 0, 1)) ** 2
+            : 0;
     // Team identity is displayed in the header; reserve the entire canvas for the board.
     const picked = viewState.shopDrag?.unit ?? get(selection),
         selected = isVisible(picked) ? picked : null,

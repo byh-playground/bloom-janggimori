@@ -92,6 +92,9 @@ const pulse = (v) => Math.sin(Math.PI * clamp01(v));
 export function bossVisualMotion(u, action, phase) {
     if (action.kind !== 'attack') return null;
     const pattern = action.pattern;
+    // A stationary sequence is a single cast, not another full jump on each tick.
+    if (action.waveIndex > 0 && pattern === 'slam')
+        return { x: action.fromX, y: action.fromY, z: 0 };
     const travel = pattern === 'charge' ? phase ** 1.35 : smooth(phase);
     const lift =
         pattern === 'pounce'
@@ -118,8 +121,9 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const sweep = pattern === 'sweep';
     const profile = PROFILES[pattern];
     const move = pose.kind === 'move';
-    const strike = pose.kind === 'attack';
-    const windup = pose.kind === 'windup';
+    const channeling = action?.waveIndex > 0 && pattern === 'slam';
+    const strike = !channeling && pose.kind === 'attack';
+    const windup = !channeling && pose.kind === 'windup';
     const phase = pose.phase;
     const swing = pulse(phase);
     const charge = windup ? phase : strike ? 1 - smooth(phase / 0.35) : 0;

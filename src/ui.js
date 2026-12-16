@@ -132,6 +132,7 @@ function resetGame(seed = Date.now() >>> 0, online = false, round = 1, bossMode 
     $('guideTime').textContent = S.bossMode
         ? '보스마다 30초 · 시간 초과 시 도전 종료'
         : '대전 최대 10초 · 보스전 최대 30초';
+    document.body.classList.toggle('boss-run', S.bossMode);
     resetGoldFeedback();
     viewState.speed = 1;
     viewState.offsetMs = 0;
@@ -350,7 +351,9 @@ HP ${u.hp}/${unitStat(u, 'hp')}`
     chip.setAttribute('aria-label', chip.title);
     const movement = $('selectedMove');
     movement.hidden = !u || S.phase !== 'shop';
-    const description = movement.hidden ? '' : movementSummary[TYPES[u.t].pattern ?? u.t];
+    const description = movement.hidden
+        ? ''
+        : (TYPES[u.t].summary ?? movementSummary[TYPES[u.t].pattern ?? u.t]);
     if (movement.textContent !== description) movement.textContent = description;
     movement.title = movement.hidden ? '' : TYPES[u.t].movement;
 }

@@ -173,6 +173,34 @@ export function prepareVfx(world, rasterSurface) {
         false,
         { surface: 'part', emissiveColor: [1, 0.68, 0.18] },
     );
+    // Solo raid tiles stay distinguishable by edge pattern as well as by colour.
+    for (const urgent of [false, true]) {
+        world.register(
+            urgent ? 'fx:raid-urgent' : 'fx:raid-later',
+            rasterSurface(size, size, (ctx) => {
+                const fill = ctx.createLinearGradient(0, 0, 0, size);
+                fill.addColorStop(0, urgent ? '#ff183ad6' : '#ffb228b5');
+                fill.addColorStop(1, urgent ? '#cc0528fa' : '#f76b00e8');
+                ctx.beginPath();
+                ctx.roundRect(5, 5, size - 10, size - 10, 14);
+                ctx.fillStyle = fill;
+                ctx.fill();
+                ctx.lineWidth = 8;
+                ctx.strokeStyle = urgent ? '#931129' : '#ae4608';
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.roundRect(10, 10, size - 20, size - 20, 10);
+                if (!urgent) ctx.setLineDash([14, 10]);
+                ctx.strokeStyle = urgent ? '#fff4ea' : '#fff2a3';
+                ctx.lineWidth = urgent ? 5 : 4;
+                ctx.stroke();
+            }),
+            mid,
+            mid,
+            false,
+            { emissiveColor: urgent ? [1, 0.01, 0.04] : [1, 0.3, 0.01] },
+        );
+    }
     // Shared atlas decals; no per-frame rasterization or material creation.
     world.register(
         'fx:raid-cell',

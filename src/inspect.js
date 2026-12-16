@@ -54,7 +54,7 @@ export function pieceSummary(u, portrait, cost = null) {
         ${stat('ready', '공격 준비', type.melee ? secondsLeft(type.melee.windupMs) + ' / ' + secondsLeft(type.windupMs) : secondsLeft(type.windupMs))}
     </div>
     <div class="piece-range">${boss ? '' : movementDiagram(u.t)}
-        <div><b>${boss ? '보스 공격 패턴' : '이동과 공격'}</b>
+        <div><b>${boss ? (type.summary ? type.role : '보스 공격 패턴') : '이동과 공격'}</b>
         ${type.movement}${prep ? '<br>' + prep : ''}${u.t === 'k' ? '<br>' + type.role : ''}</div></div>`;
 }
 function abilities(u) {
