@@ -78,7 +78,7 @@ function bake(part) {
             const r = data[k],
                 g = data[k + 1],
                 b = data[k + 2];
-            const warm = r > 158 && g > 84 && r > b * 1.35 && g > b * 1.14;
+            const warm = b < 105 && r > 158 && g > r * 0.56 && r > b * 1.65 && g > b * 1.45;
             const trim = warm && /등껍질|망토|복주머니|목줄|b09\.머리|b15\.머리/.test(part.name);
             const material = trim ? 'gold' : family === 'gold' && !warm ? 'glaze' : family;
             const [matte, metallic] = finishes[material];
