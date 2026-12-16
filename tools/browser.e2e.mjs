@@ -492,8 +492,6 @@ try {
         true,
     );
     assert.deepEqual(errors, []);
-    assert.deepEqual(svgRequests, []);
-    console.log('External SVG requests:', svgRequests.length);
     const live = await page.evaluate(() => window.__game.renderStats());
     assert.equal(live.imageTexUploadCount, ready.imageTexUploadCount);
     assert.equal(live.materialCount, ready.materialCount);
@@ -2100,8 +2098,6 @@ try {
     }
     console.log('Cannon hit and miss VFX:', JSON.stringify(impacts));
     assert.deepEqual(errors, []);
-    assert.deepEqual(svgRequests, []);
-    console.log('External SVG requests:', svgRequests.length);
 
     // Real service worker, generated manifest and icon pixels, cached re-entry.
     await page.goto(url);

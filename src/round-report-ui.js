@@ -1,4 +1,4 @@
-import { artSVG } from './rig-art.js';
+import { ART_ICONS } from './rig-art.js';
 import { S, localSide, TYPES, H, W, raidSpec } from './game.js';
 import { AUGMENTS, ELEMENTS } from './progression.js';
 import { $, viewState } from './view-state.js';
@@ -195,7 +195,7 @@ function defenseDetails(report, side) {
 
 function mountResult() {
     const card = $('endOverlay').querySelector('.result');
-    const king = artSVG('k', 0);
+    const king = ART_ICONS.k0;
     const shine = (x, y, scale) =>
         `<path transform="translate(${x} ${y}) scale(${scale})" d="M0-9 Q1-1 7 0 Q1 1 0 9 Q-1 1-7 0 Q-1-1 0-9" fill="#fff79c" stroke="#844122" stroke-width="1.5"/>`;
     const star = (x, angle) =>
@@ -212,7 +212,7 @@ function mountResult() {
     <path d="M94 66A48 48 0 0 1 174 42" stroke="white" stroke-width="4" stroke-linecap="round" opacity=".75"/>
     <g class="result-stars">${star(75, -22)}${star(205, 22)}${shine(33, 76, 0.8)}${shine(247, 68, 1.2)}${shine(183, 17, 0.73)}${shine(109, 20, 0.9)}${shine(224, 109, 0.63)}</g>
     <g class="result-drops" fill="#8bdcff" stroke="#503247" stroke-width="2.5"><path d="M68 27Q47 48 65 50Q82 51 68 27Z"/><path d="M214 36Q203 52 213 53Q225 53 214 36Z"/></g>
-  </svg><div class="result-general">${king}</div>`;
+  </svg><div class="result-general"><img src="${king}" alt="" draggable="false"></div>`;
     card.prepend(medal);
     const sash = document.createElement('div');
     sash.className = 'result-ribbon';
