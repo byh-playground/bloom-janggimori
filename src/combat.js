@@ -1,5 +1,5 @@
 import {
-    strikeResult,
+    captureResult,
     directStrike,
     counterStrike,
     resolveStrike,
@@ -962,7 +962,7 @@ function counterHit(guard, attacker, target, lunge, ability) {
         capture && lunge.hitMs === lunge.startMs
             ? S.timeMs + travelMs(guard, lunge.toX, lunge.toY)
             : lunge.endMs;
-    resolveStrike(guard, lunge, strikeResult(lunge, capture), endMs);
+    resolveStrike(guard, lunge, capture ? 'capture' : 'return', endMs);
 }
 
 function resolveJudgments() {
@@ -1039,7 +1039,7 @@ function impact(u) {
         ram(u, target, b, S.timeMs, ability.locomotive);
     if (displaced && ability.chainPct && !S.raid)
         S.ramChains.push({ sourceId: u.id, touched: [target.id] });
-    const result = strikeResult(a, vacated, displaced);
+    const result = displaced ? 'push' : vacated ? captureResult(a) : 'return';
     resolveStrike(
         u,
         a,

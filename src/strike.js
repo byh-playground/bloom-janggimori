@@ -39,13 +39,27 @@ export const pending = (a, mode) =>
     a?.kind === 'strike' && a.result === undefined && (!mode || a.mode === mode);
 
 // Board outcome is exclusive. A kill can also come from splash or a collision.
-export function strikeResult(a, vacated, displaced = false) {
-    if (displaced && a.effect === 'locomotive') return 'push';
-    return vacated && a.effect !== 'quake' && !a.via ? 'capture' : 'return';
+function allows(a, result) {
+    switch (result) {
+        case 'return':
+            return true;
+        case 'capture':
+            return a.effect !== 'quake' && !a.via;
+        case 'push':
+            return a.effect === 'locomotive';
+        default:
+            return false;
+    }
+}
+
+export function captureResult(a) {
+    return allows(a, 'capture') ? 'capture' : 'return';
 }
 
 export function resolveStrike(u, a, result, endMs = a.endMs, resumeMs = null) {
     if (u.act !== a || !pending(a)) return;
+    if (!allows(a, result) || !Number.isFinite(endMs) || endMs <= a.hitMs)
+        throw Error('Invalid strike resolution');
     if (result === 'return' && resumeMs != null) a.resumeMs = resumeMs;
     a.result = result;
     a.endMs = endMs;
@@ -78,7 +92,25 @@ export function motion(a) {
     return { ...a, kind: 'settle', startMs: a.hitMs, fromX: a.toX, fromY: a.toY };
 }
 
-// Network snapshots must represent one legal mode at one point in its lifetime.
+// Closed records prevent alternate flags or clocks from entering a saved strike.
+const shared = [
+    'kind',
+    'mode',
+    'targetId',
+    'fromX',
+    'fromY',
+    'toX',
+    'toY',
+    'startMs',
+    'hitMs',
+    'endMs',
+    'result',
+    'openingReset',
+    'killed',
+];
+const directFields = new Set([...shared, 'effect', 'critical', 'via', 'resumeMs']);
+const counterFields = new Set([...shared, 'protectedId', 'screen']);
+
 export function validStrike(u, byId, now, inside, ability) {
     const a = u.act;
     if (!a || u.raidFor != null) return true;
@@ -99,26 +131,18 @@ export function validStrike(u, byId, now, inside, ability) {
         !Number.isSafeInteger(a.hitMs) ||
         a.hitMs < a.startMs ||
         pending(a) !== beforeContact ||
-        (!beforeContact &&
-            a.result !== strikeResult(a, a.result === 'capture', a.result === 'push')) ||
-        [
-            'attackerId',
-            'contactMs',
-            'impactMs',
-            'windupStartMs',
-            'target',
-            'quake',
-            'locomotive',
-        ].some((key) => Object.hasOwn(a, key))
+        (!beforeContact && !allows(a, a.result)) ||
+        typeof a.openingReset !== 'boolean' ||
+        (a.killed !== undefined && a.killed !== true) ||
+        !Object.keys(a).every((key) =>
+            (a.mode === 'counter' ? counterFields : directFields).has(key),
+        )
     )
         return false;
     const hasDeadline = Number.isFinite(a.endMs) && a.endMs > Math.max(now, a.hitMs);
     if (a.mode === 'counter') {
         return (
-            hasDeadline &&
-            byId.get(a.protectedId)?.s === u.s &&
-            delayed === !!ability.judgmentPct &&
-            !('effect' in a || 'critical' in a || 'via' in a || 'resumeMs' in a)
+            hasDeadline && byId.get(a.protectedId)?.s === u.s && delayed === !!ability.judgmentPct
         );
     }
     return (
@@ -126,7 +150,7 @@ export function validStrike(u, byId, now, inside, ability) {
         a.hitMs > a.startMs &&
         a.effect === effectFor(ability) &&
         typeof a.critical === 'boolean' &&
-        !('protectedId' in a || 'screen' in a) &&
+        (!a.via || (ability.steppingStone && byId.get(a.via.id)?.s === u.s)) &&
         (pending(a) ? a.endMs === undefined : hasDeadline) &&
         (a.resumeMs === undefined ||
             (a.result === 'return' &&
