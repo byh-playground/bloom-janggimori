@@ -1,4 +1,5 @@
-import { rasterSurface } from './sprite-world.js';
+import { loadPbrMaps } from '../vendor/rendering.js';
+import { authorSurface } from './material-art.js';
 import { BOSS_TYPES } from './raid.js';
 import { viewProj } from './board-art.js';
 
@@ -6,15 +7,13 @@ let rigs;
 const portraits = new Map();
 export const isBoss = (u) => Object.hasOwn(BOSS_TYPES, u.t || u);
 export async function loadBossArt(world) {
-    const image = new Image();
-    image.src = new URL('../assets/raid/boss-atlas.png', import.meta.url).href;
-    const [response] = await Promise.all([
+    const [response, { image, textures }] = await Promise.all([
         fetch(new URL('../assets/raid/boss-atlas.json', import.meta.url)),
-        image.decode(),
+        loadPbrMaps({ albedo: new URL('../assets/raid/boss-atlas.png', import.meta.url) }),
     ]);
     if (!response.ok) throw new Error('Missing boss atlas mapping');
     const data = await response.json();
-    if (image.width !== data.width || image.height !== data.height)
+    if (textures.albedo.width !== data.width || textures.albedo.height !== data.height)
         throw new Error('Boss atlas size mismatch');
     const parts = [];
     for (const type of Object.keys(BOSS_TYPES)) {
@@ -30,7 +29,7 @@ export async function loadBossArt(world) {
         for (const part of rig.parts) {
             if (
                 !part.name.startsWith(type + '.') ||
-                ![part.pivot, part.offset, part.scale].every(
+                ![part.offset, part.scale].every(
                     (pair) =>
                         Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite),
                 ) ||
@@ -40,15 +39,24 @@ export async function loadBossArt(world) {
             parts.push(part);
         }
     }
-    world.registerAtlas(
-        rasterSurface(data.width, data.height, (ctx) => ctx.drawImage(image, 0, 0)),
-        parts,
+    const frames = Object.fromEntries(
+        parts.map(({ name, frame, pivot }) => [name, { frame, pivot }]),
+    );
+    if (Object.keys(frames).length !== parts.length) throw new Error('Duplicate boss part');
+    const atlas = world.registerAtlas(
+        {
+            image,
+            textures: authorSurface(textures.albedo, 'boss', parts),
+            mapping: { width: data.width, height: data.height, frames },
+            factors: { normalStrength: 1.1, emissiveColor: [1, 0.85, 0.63], emissiveIntensity: 1 },
+        },
+        'boss:',
     );
     rigs = data.rigs;
     for (const [type, rig] of Object.entries(rigs)) {
         const portrait = document.createElement('canvas');
         portrait.width = portrait.height = 128;
-        drawPortrait(image, rig, portrait);
+        drawPortrait(atlas, rig, portrait);
         portraits.set(type, portrait);
     }
     document.getElementById('raidPortrait').getContext('2d').drawImage(portraits.get('b03'), 0, 0);
@@ -61,7 +69,7 @@ export function showRaidPortrait(type) {
     if (type) avatar.append(portraits.get(type));
 }
 // Reuse the decoded atlas once on the mode picker, before the splash closes.
-function drawPortrait(image, rig, canvas) {
+function drawPortrait(atlas, rig, canvas) {
     const ctx = canvas.getContext('2d');
     const scale = (canvas.height * 0.76) / rig.baseHeight;
     for (const part of rig.parts) {
@@ -71,13 +79,14 @@ function drawPortrait(image, rig, canvas) {
         ctx.translate(...part.offset);
         ctx.rotate(part.rotation ?? 0);
         ctx.scale(...part.scale);
+        const sprite = atlas.get(part.name);
         ctx.drawImage(
-            image,
-            ...part.frame,
-            -part.pivot[0],
-            -part.pivot[1],
-            part.frame[2],
-            part.frame[3],
+            atlas.image,
+            ...sprite.frame,
+            sprite.x,
+            sprite.y,
+            sprite.width,
+            sprite.height,
         );
         ctx.restore();
     }

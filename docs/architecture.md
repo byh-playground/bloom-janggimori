@@ -2,7 +2,7 @@
 
 - 기준: 초기 목업 v0.12 이관 커밋 12c42cbacc97978d6c51471d15874d7a1a2f82d8. 제품 버전 v0.1.0 유지(PM-001). 규칙·수치·기물 파츠를 바꾸지 않는 내부 이관.
 - game.js: 상태·장기 규칙·경제의 소유자, UI에 대한 DOM 의존 없음. combat.js: 행동 전이 및 계획. render.js/ui.js: 표시 및 입력. runtime.js: GameKit 로컬 세션 연결. view-state.js: 표시 전용 상태.
-- GameKit v0.67.77 (불변 커밋 c6fd70c7ac0505f60be46ad5db4c053b49f7059e) simloop·deterministic·rendering을 사용. manifest의 SHA-256 기록. 20 TPS, 시간 설정 단위 ms, 경과 시각은 tickTime과 절대 틱에서 파생. 기존 LCG 난수열은 회귀 호환을 위해 유지. 1·2·4배속은 시뮬레이션 시간 자체가 아닌 simloop pace로 제어.
+- GameKit v0.68.1 (불변 커밋 5013b1acea4d471ccc3595c40c6cd484f269425e) simloop·deterministic·rendering을 사용. manifest의 SHA-256 기록. 20 TPS, 시간 설정 단위 ms, 경과 시각은 tickTime과 절대 틱에서 파생. 기존 LCG 난수열은 회귀 호환을 위해 유지. 1·2·4배속은 시뮬레이션 시간 자체가 아닌 simloop pace로 제어.
 - 장기 고유 합법수와 발판/길막 기반 BFS는 일반 지형 탐색과 계약이 달라 게임 코드에 둔다. 전장과 캐릭터는 GameKit WebGL 2로 제출한다. 멀티플레이·PWA·3D는 추가하지 않는다.
 - 렌더의 예상 배치는 원본 기물을 변경하지 않고 가상 기물로 평가한다. 게임 종료 DOM 처리는 UI에서 읽는다.
 
@@ -14,7 +14,7 @@
 
 ## WebGL 2 스프라이트 렌더링
 
-- GameKit v0.67.77의 `Pbr2DRenderer`와 `PostProcess2D`를 사용한다. 일반 VectorContext는 화면 HUD만 담당한다. 벡터 메시와 SVG 컴파일러는 전장에 쓰지 않는다.
+- GameKit v0.68.1의 `Pbr2DRenderer`와 `PostProcess2D`를 사용한다. 일반 VectorContext는 화면 HUD만 담당한다. 벡터 메시와 SVG 컴파일러는 전장에 쓰지 않는다.
 - 기물은 PNG 파츠 아틀라스를 초기화 때 등록하고 장기판·토큰의 저작된 도형만 알베도 텍스처로 래스터화한다. 아틀라스 재질을 선등록하고 색이 동일한 파츠를 공유한다. 전투 중 이미지 생성·업로드는 하지 않는다.
 - 공용 정점 4개·인덱스 6개 Quad, Material ID(56B/instance), 최대 4,096 인스턴스/chunk. 장기판·선택 표시·유닛의 독립 파츠·현재 타격 이펙트를 기존 painter 순서로 한 PBR 장면 pass에 제출한다. 개체별 메시나 재질별 draw는 없다.
 - v0.1.0 기준 컬러 아틀라스 2,048² 1 layer, Unlit 및 선형 RGBA8 scene target, sRGB resolve 1 pass로 검증했다. 현재 재질과 후처리 설정은 아래 v0.1.1 절을 따른다.
@@ -25,7 +25,7 @@
 
 ## v0.1.1 VFX · 재질
 
-- GameKit v0.67.77 PBR sprite relief 모델, 방향광 2개 및 실제 hit/counter/death에서 최대 8개 점광원. 동시 광원 초과 시 강도가 높은 것을 우선한다. 파츠·장기판·토큰의 원본 알베도, procedural Normal 및 ORMH를 로딩 시에만 생성하며 material ID를 공유한다. 원본 SVG, 기존 파츠 모양 및 논리 판정 유지. 나무결·베벨·금속/천/피부 재질 분리, 부드러운 접지 그림자.
+- GameKit v0.68.1 PBR sprite relief 모델, 방향광 2개 및 실제 hit/counter/death에서 최대 8개 점광원. 동시 광원 초과 시 강도가 높은 것을 우선한다. 파츠·장기판·토큰의 원본 알베도, procedural Normal 및 ORMH를 로딩 시에만 생성하며 material ID를 공유한다. 원본 SVG, 기존 파츠 모양 및 논리 판정 유지. 나무결·베벨·금속/천/피부 재질 분리, 부드러운 접지 그림자.
 - HDR 가능 장치에서 RGBA16F, 1/2 해상도 Bloom, filmic tone mapping, sRGB resolve. HDR 미지원 장치는 RGBA8 + filmic으로 명시적 품질 저하, Bloom 미실행. 전장 외 UI 및 게이지는 후처리 밖이다.
 - 공격 동작의 실제 진행 위상과 명중 이벤트에 동기화된 무기별 타격 형태, 포의 폭발/연기, 돌진 먼지, 반격, 사망 소멸, hit flash. 실제 빗나감에는 피해 섬광/광원을 내지 않는다. statelessRandom은 표시 입자에만 사용한다. 물리, HP, AI, 행동 쿨, 히트스톱 변경 없음.
 - 모든 세계 효과는 동일한 PBR 배치의 공용 Quad이며 이미지·재질 등록은 시작 시 완료된다. 광원과 Bloom은 정해진 렌더 상태/pass만 추가하고 기물 종류별 draw를 생성하지 않는다. GPU pose 및 월드 height shadow는 이번 범위에서 미사용. 성능 실측과 별개로 기능/시각 검수한다.
@@ -65,13 +65,13 @@
 ## v0.1.6 PWA
 
 - 기준 main bceeb6b840a8212659e97181fe67deed0dc142c6. 승인된 대각선 청·홍 장군과 將 기물 일러스트를 512px AVIF로 보관하고, tools/pwa.mjs에서 단일 원본으로부터 SVG 입력을 만들어 GameKit 공통 생성기로 192/512/maskable/Apple 아이콘, 공유 이미지, manifest, head 및 sw.js를 생성한다. `npm run generate:pwa`로 생성하고 `npm run check:pwa`로 같은 Playwright 환경에서 검증한다. 생성 결과를 커밋한다.
-- 기존 고정 GameKit v0.67.77의 pwa.js와 pwa-build.mjs를 SHA-256 검증 목록에 추가한다. 게임 origin의 서비스 워커는 공통 네트워크 우선·HTTP 캐시 재검증 정책을 그대로 사용하고 시연 iframe은 등록하지 않는다. 설치 버튼은 네이티브 prompt를 우선하며 사용할 수 없는 브라우저에는 홈 화면 추가 안내를 제공한다. 설치 상태는 브라우저 display-mode를 따른다.
+- 기존 고정 GameKit v0.68.1의 pwa.js와 pwa-build.mjs를 SHA-256 검증 목록에 추가한다. 게임 origin의 서비스 워커는 공통 네트워크 우선·HTTP 캐시 재검증 정책을 그대로 사용하고 시연 iframe은 등록하지 않는다. 설치 버튼은 네이티브 prompt를 우선하며 사용할 수 없는 브라우저에는 홈 화면 추가 안내를 제공한다. 설치 상태는 브라우저 display-mode를 따른다.
 - Pages에는 생성 결과와 runtime만 배포하며 Node 생성 도구는 배포에서 제외한다. 오프라인 사용은 서비스 워커 제어 후 필요한 파일을 읽은 방문부터 지원한다. 저장하지 않은 진행 중 매치는 복원하지 않는다.
 - 검수: 실제 Chromium에서 manifest와 아이콘 규격/내용, 서비스 워커 제어, 메인 및 플레이 오프라인 재진입, 네트워크 재검증, 기존 E2E. 실제 설치 프롬프트와 iOS/Android 실기기는 별도 검수다.
 
 ## v0.1.7 온라인 1대1
 
-- 기준 main 7e5097727cd236f4b09474eabc5d430da91eb3a2. 공용 매칭 Worker의 장기모리 등록은 rally-frontier PR #556에서 담당한다. 매처는 gameCode/version/mode에 따른 방 배정만 한다. 실제 전투는 고정 GameKit v0.67.77의 transport 및 MultiplayerController peer-lockstep 20 TPS를 사용한다. 새 전투 서버는 없다.
+- 기준 main 7e5097727cd236f4b09474eabc5d430da91eb3a2. 공용 매칭 Worker의 장기모리 등록은 rally-frontier PR #556에서 담당한다. 매처는 gameCode/version/mode에 따른 방 배정만 한다. 실제 전투는 고정 GameKit v0.68.1의 transport 및 MultiplayerController peer-lockstep 20 TPS를 사용한다. 새 전투 서버는 없다.
 - 양측은 같은 room.sessionId로부터 seed를 얻으며, game.js 상태와 RNG/UID/양측 pending/ready를 같은 순서의 확정 명령으로 변경한다. 로컬 UI 선택과 카메라, 피부색은 권위 snapshot에서 제외한다. 온라인 모델은 AI 상점을 호출하지 않는다. 배치 명령은 발신자 쪽 소유권·라운드·좌표·준비/합성 상태를 검사한다. 정규 20 TPS 세션은 상점에서도 계속되지만 게임 전투 tick은 배치/등장 중 멈춘다. 등장 시간은 공통 700ms 계약을 확정 틱으로 적용한다.
 - GameKit value codec으로 전체 상태를 저장·복구하고 주기적 상태 hash 검사를 사용한다. 상대 신규 배치는 전송 가능하며 표시만 가린다. 기존 피어와 같은 신뢰 모델이므로 치트 방지 서버를 의미하지 않는다. guest는 동일한 canonical 보드를 표시/피킹에서만 180도 회전한다. 온라인 일시 단절은 SDK reconnect와 상태 확인으로 처리하며 장시간 실패는 별도 연결 종료로 표시한다. 브라우저 새로고침 후 경기 복원은 지원하지 않는다.
 - 자동 매칭과 친구 방 코드는 기존 SDK 기능을 사용한다. 다시 대전은 자동 매칭의 새 검색이며 친구 대전은 메인에서 새 초대를 만든다. 진단 복사에는 공개 방 코드, 프로토콜, 틱/상태 및 제한된 이벤트만 포함한다.
@@ -118,7 +118,7 @@
 ## v0.5.1 사운드 · A안
 
 - 승인한 A안 비교 시안의 원본 MP3 30종과 BGM 1곡을 그대로 보관한다. 합계 650,755B. 외부 샘플이나 네트워크 음악 서비스 없음.
-- 기존 GameKit v0.67.77의 audio.js와 save.js를 불변 dist에서 가져오고 manifest SHA-256을 추가한다. 소리 재생·동시 voice 제한·컴프레서·볼륨·수명·설정 저장은 GameKit이 담당한다.
+- 기존 GameKit v0.68.1의 audio.js와 save.js를 불변 dist에서 가져오고 manifest SHA-256을 추가한다. 소리 재생·동시 voice 제한·컴프레서·볼륨·수명·설정 저장은 GameKit이 담당한다.
 - 장기모리 sound-config.js는 이벤트별 원본 버퍼·카테고리·믹스와 전투 좌우 패닝 기준을 정한다. sound.js는 표현 경계에서 확정 사건만 소비한다. 상대 비밀 상점·상대 PvE·재시뮬레이션 및 유지보수 복원 중에는 소리를 내지 않는다. 모델 snapshot과 온라인 호환 식별자는 변경하지 않는다.
 - 16개 one-shot 상한, 이동/명중/UI/보상/보스별 예산 및 간격, 피치 변주를 적용한다. BGM은 동일 승인 곡의 메뉴/배치/전투/종료 레벨 전환과 주요 이벤트 ducking을 사용한다. 현재 단계는 여러 곡을 추가한 편곡 시스템이 아니다.
 - 첫 진입에서 오디오 파일을 fetch/decode하고 AudioPlayer의 버퍼를 등록한다. 오디오 장치 잠금은 실제 제스처로 풀고, 미준비·차단된 사건은 나중에 몰아 재생하지 않는다. 시연 iframe은 오디오 자원·저장을 생성하지 않는다. 음원 준비 실패는 표시하고 게임은 계속한다.
@@ -169,7 +169,7 @@
 
 ## v0.12.0 레이드 충격과 에어본
 
-- 쌀콩팡(rally-frontier 8c7b979)의 Knockback·UnitMotion·ImpactPoise를 참고한다. GameKit 0.67.77의 geometry와 contact-solver를 같은 배포 커밋으로 고정한다. 보스 타격 HP 판정 후 생존자에게 충격을 준다. PvP는 기존 규칙을 유지한다.
+- 쌀콩팡(rally-frontier 8c7b979)의 Knockback·UnitMotion·ImpactPoise를 참고한다. GameKit 0.68.1의 geometry와 contact-solver를 같은 배포 커밋으로 고정한다. 보스 타격 HP 판정 후 생존자에게 충격을 준다. PvP는 기존 규칙을 유지한다.
 - impact.js는 충격량을 질량으로 나눠 초기 속도를 정한다. 속력 3칸/s 이상에서 띄우며 공격 준비·발동 중에는 6칸/s 이상이어야 한다. 수직 운동은 중력 24칸/s²를 사용한다. 착지와 복귀 시각은 tickTime으로 결정한다.
 - 충격이 있는 전장만 논리 틱 구간을 최대 25ms 단위로 나눈다. ContactSolver가 높이 차이를 검사하고 원형 몸체와 벽의 접촉 순서·반사·운동량 교환을 계산한다. 지면 밀림은 속도에 따라 감속하고 충돌로 바뀐 속도로 정지 시간을 다시 정한다. 보스와 복귀 중인 기물, 약한 충격을 버티는 공격자는 밀리지 않는다.
 - 행동 판정은 기존 정수 좌표를 유지한다. 물리 상태는 고정소수점 위치·속도·잔여 변위와 해당 틱의 보간 경로로 저장한다. 착지 또는 정지 시 가장 가까운 빈 교차점을 확보하고 recover가 끝나면 일반 행동을 허용한다. 거리 동률은 진영 상대 좌표순이다.
@@ -261,7 +261,7 @@ readyAtMs는 100% 시점이다. 이 시각을 지난 뒤의 충전량도 135%까
 
 ## v0.24.2 단일 스플래시와 전장 수명
 
-GameKit 0.67.77의 boot 모듈로 게임 코드·사운드 디코드·기물 PNG 아틀라스·스프라이트·보스 아틀라스·첫 장면 준비를 집계한다. 스플래시는 첫 장면이 그려진 뒤 닫힌다. 오디오는 브라우저 재생 권한과 별개로 디코드하며 재생은 사용자 입력 이후에 시작한다.
+GameKit 0.68.1의 boot 모듈로 게임 코드·사운드 디코드·기물 PNG 아틀라스·스프라이트·보스 아틀라스·첫 장면 준비를 집계한다. 스플래시는 첫 장면이 그려진 뒤 닫힌다. 오디오는 브라우저 재생 권한과 별개로 디코드하며 재생은 사용자 입력 이후에 시작한다.
 
 메인의 자동 시연과 실전은 같은 gameScreen, WebGL 컨텍스트, 오디오 뱅크를 사용한다. 시연에서 별도 문서를 열지 않는다. 화면 전환 시 로컬 루프를 멈추고 전장 위치와 카메라를 바꾼 다음 경기 상태를 초기화한다. 온라인에서는 피어 루프만 실행하고, 종료 시 세션과 구독을 해제한 뒤 로컬 시연으로 돌아온다. 메인 시연 중에는 효과음을 무시하고 다이얼로그가 열리면 시연을 정지한다. AI 대전과 튜토리얼은 History API로 주소와 뒤로 가기를 유지한다.
 
@@ -270,3 +270,9 @@ GameKit 0.67.77의 boot 모듈로 게임 코드·사운드 디코드·기물 PNG
 - `assets/atlases/units/atlas.json`은 파츠별 프레임, 피벗, 진영 키를 정의한다. 알베도, 노멀, ORM, 높이 PNG는 같은 좌표를 사용한다. 높이는 로딩 시 ORMH의 A 채널로 결합한다.
 - 기존 7종 기물의 리그와 팀색·표정·실루엣을 보존한다. 상점·장군 초상과 상징 아이콘도 동일 PNG 원본으로 조립한다. 전투 중 생성 및 업로드는 없다.
 - `npm run generate:units`는 `tools/art-source/units/`의 SVG 원본으로 재질 표현을 저작하는 개발 도구다. 원본은 Pages 배포에 포함하지 않으며 게임은 SVG 원본을 읽거나 래스터화하지 않는다. 상점·메인·장군 초상·전투 결과는 PNG를 직접 표시하고 SVG 래퍼는 사용하지 않는다. UI 아이콘과 배경의 벡터 표현은 별개로 유지한다. 기물 재질은 공유 아틀라스 한 개이며 기존 보스와 프레임 등록 경로를 공유한다.
+
+### GameKit 공통 PNG 아틀라스 로딩
+
+- 기물은 `Pbr2DRenderer.loadAtlas`로 PNG 맵과 JSON을 병렬 로딩하고 프레임·피벗·별칭 검증 및 단일 재질 등록을 맡긴다. 기존 ORM/Height 분리 PNG는 원본을 유지하며 GameKit이 ORMH로 결합한다. `boot` 진행률은 완료 파일 수를 그대로 집계한다.
+- 보스는 `loadPbrMaps`로 알베도 이미지·평면을 읽고 게임 고유 표면 저작을 수행한 뒤 `Pbr2DRenderer.createAtlas`로 같은 프레임 계약을 사용한다. 보스별 리그와 UI 초상 조립은 장기모리가 소유한다.
+- `SpriteWorld`는 게임의 이름 공간 및 기존 Quad 제출만 담당한다. PNG 디코딩·데이터 채널·프레임 검증·재질 등록을 별도로 구현하지 않는다.
