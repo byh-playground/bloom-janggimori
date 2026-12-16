@@ -1,3 +1,4 @@
+import { RANGED } from './raid-ranged.js';
 import { S, clamp, raidSide, ATTACK_COST, MOVE_COST } from './game.js';
 import { actionLabel, boundaryMs, cdState } from './combat.js';
 
@@ -38,18 +39,19 @@ export function actionDisplay(u, timeMs = S.timeMs) {
         const durationMs = endMs - a.windupStartMs;
         const remainingMs = Math.max(0, endMs - timeMs);
         return {
-            label:
-                a.upcoming && (a.upcoming.length || a.waveIndex)
-                    ? a.waveIndex + 1 + '/' + (a.waveIndex + a.upcoming.length + 1) + '타'
-                    : a.pattern === 'sweep'
-                      ? '반원 휩쓸기'
-                      : a.pattern === 'shot'
-                        ? '이동 사격'
-                        : a.pattern === 'melee'
-                          ? '근접 타격'
-                          : a.kind === 'windup'
-                            ? '공격 준비'
-                            : '공격 중',
+            label: a.shot
+                ? RANGED[a.shot.mode].name
+                : a.upcoming && (a.upcoming.length || a.waveIndex)
+                  ? a.waveIndex + 1 + '/' + (a.waveIndex + a.upcoming.length + 1) + '타'
+                  : a.pattern === 'sweep'
+                    ? '반원 휩쓸기'
+                    : a.pattern === 'shot'
+                      ? '이동 사격'
+                      : a.pattern === 'melee'
+                        ? '근접 타격'
+                        : a.kind === 'windup'
+                          ? '공격 준비'
+                          : '공격 중',
             cast: true,
             progress: clamp(1 - remainingMs / durationMs, 0, 1),
             remainingMs,

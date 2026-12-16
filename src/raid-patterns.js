@@ -1,7 +1,8 @@
-// Live solo raid tactics. The previous stationary patterns are reference-only.
-// Choose all movement endpoints, hit cells and deadlines before committing.
+import { rangedStrike } from './raid-ranged.js';
+
 export const SOLO_PATTERNS = {
     b01: {
+        ranged: 'burst',
         name: '복쥐',
         glyph: '鼠',
         role: '치고 빠지기',
@@ -11,6 +12,7 @@ export const SOLO_PATTERNS = {
         tactics: ['approach', 'evade'],
     },
     b02: {
+        ranged: 'pierce',
         name: '황소',
         glyph: '牛',
         role: '정면 돌파',
@@ -21,6 +23,7 @@ export const SOLO_PATTERNS = {
         heavy: true,
     },
     b03: {
+        ranged: 'blast',
         name: '아기 산군',
         glyph: '虎',
         role: '기동형 근접전',
@@ -30,6 +33,7 @@ export const SOLO_PATTERNS = {
         tactics: ['doubleLeap', 'flank'],
     },
     b05: {
+        ranged: 'blast',
         name: '아기용',
         glyph: '龍',
         role: '거리 유지',
@@ -39,6 +43,7 @@ export const SOLO_PATTERNS = {
         tactics: ['retreatShot', 'strafeShot'],
     },
     b06: {
+        ranged: 'bounce',
         name: '백사',
         glyph: '蛇',
         role: '우회 습격',
@@ -48,6 +53,7 @@ export const SOLO_PATTERNS = {
         tactics: ['flank', 'approach'],
     },
     b08: {
+        ranged: 'bounce',
         name: '복슬양',
         glyph: '羊',
         role: '진형 붕괴',
@@ -57,6 +63,7 @@ export const SOLO_PATTERNS = {
         tactics: ['roll', 'space'],
     },
     b09: {
+        ranged: 'bounce',
         name: '제천대성',
         glyph: '猴',
         role: '근접 기술전',
@@ -66,6 +73,7 @@ export const SOLO_PATTERNS = {
         tactics: ['sweep', 'evade'],
     },
     b10: {
+        ranged: 'burst',
         name: '금계',
         glyph: '鷄',
         role: '치고 빠지기',
@@ -75,6 +83,7 @@ export const SOLO_PATTERNS = {
         tactics: ['approach', 'space'],
     },
     b11: {
+        ranged: 'blast',
         name: '불개',
         glyph: '犬',
         role: '지속 추격',
@@ -84,6 +93,7 @@ export const SOLO_PATTERNS = {
         tactics: ['rush', 'approach'],
     },
     b14: {
+        ranged: 'pierce',
         name: '백호',
         glyph: '白',
         role: '후방 습격',
@@ -93,6 +103,7 @@ export const SOLO_PATTERNS = {
         tactics: ['flank', 'leap'],
     },
     b15: {
+        ranged: 'burst',
         name: '주작',
         glyph: '朱',
         role: '근원거리 혼합',
@@ -102,6 +113,7 @@ export const SOLO_PATTERNS = {
         tactics: ['strafeShot', 'leap'],
     },
     b16: {
+        ranged: 'pierce',
         name: '현무',
         glyph: '玄',
         role: '중량형 전진 압박',
@@ -298,6 +310,10 @@ export function soloStrike(type, context) {
 
     // Defensive moves keep priority. Otherwise punish adjacent units before chasing.
     if (context.sweep) return context.sweep;
+    if (boss.rangedReady) {
+        const ranged = rangedStrike(type.ranged, context, dirs);
+        if (ranged) return ranged;
+    }
     for (const tactic of type.tactics) {
         let plan = null;
         if (tactic === 'rush' || tactic === 'roll') {

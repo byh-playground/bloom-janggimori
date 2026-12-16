@@ -60,6 +60,7 @@ import {
     ramDestination,
     strikeImpulse,
 } from './impact.js';
+import { RANGED, nextShot, rangedDamage } from './raid-ranged.js';
 import { raidPlan, raidAttack } from './raid.js';
 // Battle decisions use board geometry only; purchases / unit IDs do not grant priority.
 const EPS = 1e-4;
@@ -90,7 +91,11 @@ function startAction(u, act) {
     act.openingReset = u.openingPending;
     u.openingPending = false;
     u.act = act;
-    const dx = act.pattern === 'sweep' ? act.dx : act.toX - act.fromX;
+    const dx = act.shot
+        ? act.shot.aim[0] - act.fromX
+        : act.pattern === 'sweep'
+          ? act.dx
+          : act.toX - act.fromX;
     if (dx && act.kind !== 'return') u.artFace = Math.sign(dx);
     emitAction(u, act);
     return true;
@@ -1155,9 +1160,6 @@ function continueStrike(boss, action) {
     const preparing = launchMs > now;
     const follow = {
         ...next,
-        // A stationary hit never retries a landing that became occupied.
-        toX: next.pattern === 'slam' ? boss.x : next.toX,
-        toY: next.pattern === 'slam' ? boss.y : next.toY,
         kind: preparing ? 'windup' : 'attack',
         windupStartMs: now,
         startMs: now,
@@ -1169,6 +1171,35 @@ function continueStrike(boss, action) {
     };
     if (transitionAction(boss, action, follow) && follow.toX !== boss.x)
         boss.artFace = Math.sign(follow.toX - boss.x);
+}
+function continueShot(boss, action, hitId) {
+    if (action.shot.index + 1 >= RANGED[action.shot.mode].damage.length)
+        return transitionAction(boss, action, null);
+    const now = S.timeMs;
+    const impactMs = now + raidAttack(TYPES[boss.t], 'shot').strikeMs;
+    if (!fitsRound({ impactMs })) return transitionAction(boss, action, null);
+    const targets = occFor(boss).filter(
+        (u) => u && u.raidFor == null && u.s === boss.raidFor && onBoard(u),
+    );
+    const shot = nextShot(boss, action.shot, hitId, targets);
+    if (!shot) return transitionAction(boss, action, null);
+    const follow = {
+        kind: 'attack',
+        pattern: 'shot',
+        shot,
+        cells: [shot.aim],
+        upcoming: [],
+        waveIndex: shot.index,
+        fromX: boss.x,
+        fromY: boss.y,
+        toX: boss.x,
+        toY: boss.y,
+        windupStartMs: now,
+        startMs: now,
+        endMs: impactMs,
+        impactMs,
+    };
+    transitionAction(boss, action, follow);
 }
 function resolveBossStrike(boss) {
     const a = boss.act;
@@ -1189,6 +1220,7 @@ function resolveBossStrike(boss) {
     Object.assign(S.fx.at(-1), {
         sourceType: boss.t,
         sourceId: boss.id,
+        ...(a.shot && { shot: a.shot }),
         sourceStar: boss.star,
         fromX: a.fromX,
         fromY: a.fromY,
@@ -1199,10 +1231,13 @@ function resolveBossStrike(boss) {
         ...(a.upcoming && { waves: true, waveIndex: a.waveIndex }),
     });
     const struck = [];
-    for (const [x, y] of a.cells) {
+    let hitId;
+    for (const [index, [x, y]] of a.cells.entries()) {
         const target = at(b, x, y);
         if (target && target.raidFor == null && target.s === boss.raidFor && onBoard(target)) {
-            damage(boss, target, x, y);
+            if (a.shot?.visited.includes(target.id)) continue;
+            hitId = target.id;
+            damage(boss, target, x, y, 'hit', rangedDamage(a.shot, index));
             if (onBoard(target)) struck.push(target);
         }
         if (!battleActive(boss)) return;
@@ -1224,6 +1259,7 @@ function resolveBossStrike(boss) {
         );
     if (TYPES[boss.t].tactics && (boss.x !== a.toX || boss.y !== a.toY))
         transitionAction(boss, a, null);
+    else if (a.shot) continueShot(boss, a, hitId);
     else continueStrike(boss, a);
 }
 function advanceBoss(boss) {
@@ -1240,27 +1276,30 @@ function advanceBoss(boss) {
     const plan = raidPlan(boss, players, b, W, H, now);
     if (!plan) return;
     if (plan.kind === 'move') {
-        if (!moveReserved(b, plan.x, plan.y))
-            startAction(boss, {
-                kind: 'move',
-                startMs: now,
-                endMs: now + (plan.durationMs ?? 300),
-                fromX: boss.x,
-                fromY: boss.y,
-                toX: plan.x,
-                toY: plan.y,
-            });
+        if (moveReserved(b, plan.x, plan.y)) return;
+        const moved = startAction(boss, {
+            kind: 'move',
+            startMs: now,
+            endMs: now + (plan.durationMs ?? 300),
+            fromX: boss.x,
+            fromY: boss.y,
+            toX: plan.x,
+            toY: plan.y,
+        });
+        if (moved && TYPES[boss.t].ranged) boss.rangedReady = true;
         return;
     }
     const timing = attackTiming(boss, now, raidAttack(TYPES[boss.t], plan.pattern));
     if (!fitsRound(timing)) return;
-    startStrike(boss, plan.x, plan.y, timing, {
+    const started = startStrike(boss, plan.x, plan.y, timing, {
+        ...(plan.shot && { shot: plan.shot, waveIndex: 0, upcoming: [] }),
         pattern: plan.pattern,
         cells: plan.cells,
         ...(plan.waves && scheduleWaves(plan, timing.impactMs)),
         dx: plan.dx ?? 0,
         dy: plan.dy ?? 0,
     });
+    if (started && TYPES[boss.t].ranged) boss.rangedReady = !plan.shot;
 }
 // Follow actual solver contacts in order. Keep each hit's visited set in
 // the match snapshot, including allies which can relay momentum without taking HP damage.

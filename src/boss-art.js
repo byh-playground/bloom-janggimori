@@ -104,9 +104,6 @@ const pulse = (v) => Math.sin(Math.PI * clamp01(v));
 export function bossVisualMotion(u, action, phase) {
     if (action.kind !== 'attack') return null;
     const pattern = action.pattern;
-    // A stationary sequence is a single cast, not another full jump on each tick.
-    if (action.waveIndex > 0 && pattern === 'slam')
-        return { x: action.fromX, y: action.fromY, z: 0 };
     const travel = pattern === 'charge' ? phase ** 1.35 : smooth(phase);
     const lift =
         pattern === 'pounce'
@@ -135,24 +132,31 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const sweep = pattern === 'sweep';
     const profile = PROFILES[pattern];
     const move = pose.kind === 'move';
-    const channeling = action?.waveIndex > 0 && pattern === 'slam';
-    const strike = !channeling && pose.kind === 'attack';
-    const windup = !channeling && pose.kind === 'windup';
+    const strike = pose.kind === 'attack';
+    const windup = pose.kind === 'windup';
     const phase = pose.phase;
     const swing = pulse(phase);
     const charge = windup ? phase : strike ? 1 - smooth(phase / 0.35) : 0;
     const landing = strike ? smooth((phase - 0.78) / 0.22) : recovery;
     const from = action ? viewProj(action.fromX, action.fromY) : p;
-    const to = sweep
-        ? viewProj(action.fromX + action.dx, action.fromY + action.dy)
-        : action
-          ? viewProj(action.toX, action.toY)
-          : p;
+    const to = action?.shot
+        ? viewProj(...action.shot.aim)
+        : sweep
+          ? viewProj(action.fromX + action.dx, action.fromY + action.dy)
+          : action
+            ? viewProj(action.toX, action.toY)
+            : p;
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const distance = Math.hypot(dx, dy);
     const lateral = distance ? Math.abs(dx) / distance : 1;
-    const boardDx = sweep ? action.dx : action ? action.toX - action.fromX : 0;
+    const boardDx = action?.shot
+        ? action.shot.aim[0] - action.fromX
+        : sweep
+          ? action.dx
+          : action
+            ? action.toX - action.fromX
+            : 0;
     const face = (boardDx ? Math.sign(dx) : pose.face) * (rig.facing ?? 1);
     // Foreshorten a vertical charge; a 2D side-view sprite cannot be turned into a rear view.
     const foreshorten = pattern === 'charge' && (windup || strike) ? 0.84 + 0.16 * lateral : 1;
