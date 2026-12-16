@@ -268,13 +268,13 @@ export function drawRaidWarning(world, boss, timeMs) {
     if (a.waveIndex > 0 && pattern === 'slam') return;
     const origin = proj(a.fromX, a.fromY);
     const landing = proj(a.toX, a.toY);
-    if (BOSS_TYPES[boss.t].tactics) {
+    if (pattern === 'sweep') {
+        sweepArc(world, a, st.color, 1.22, 7, 0.3 + urgent * 0.35);
+    } else if (BOSS_TYPES[boss.t].tactics) {
         if (a.fromX !== a.toX || a.fromY !== a.toY)
             world.line(origin, landing, '#fff1ce', 2, [5, 5], 0.65);
         if (pattern === 'shot')
             world.line(landing, proj(...a.cells[0]), '#ffbd61', 2, [5, 5], 0.65);
-    } else if (pattern === 'sweep') {
-        sweepArc(world, a, st.color, 1.22, 7, 0.3 + urgent * 0.35);
     } else if (pattern === 'charge') {
         const angle = Math.atan2(landing.y - origin.y, landing.x - origin.x);
         const length = Math.hypot(landing.x - origin.x, landing.y - origin.y);
@@ -932,7 +932,7 @@ function drawRaidImpact(world, e, age, layer) {
     const st = styleFor(e.sourceType);
     const p = proj(e.x, e.y);
     const from = proj(e.fromX, e.fromY);
-    const compact = !!BOSS_TYPES[e.sourceType]?.tactics;
+    const compact = pattern !== 'sweep' && !!BOSS_TYPES[e.sourceType]?.tactics;
     const stationaryWave = e.waves && pattern === 'slam';
     const f = sat(age / 650);
     const wave = 1 - (1 - sat(age / 480)) ** 2;

@@ -296,6 +296,8 @@ export function soloStrike(type, context) {
         if (escape) return move(escape);
     }
 
+    // Defensive moves keep priority. Otherwise punish adjacent units before chasing.
+    if (context.sweep) return context.sweep;
     for (const tactic of type.tactics) {
         let plan = null;
         if (tactic === 'rush' || tactic === 'roll') {

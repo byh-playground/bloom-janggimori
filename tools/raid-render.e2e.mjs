@@ -106,13 +106,58 @@ export async function verifyRaidRender(page) {
             frames.push(capture(type, 'impact'));
             reports.push({ type, seed, frames });
         }
+        // Each solo rig can sweep a diagonal attacker without moving or hitting the rear.
+        const sweeps = [];
+        for (const { type, seed } of reports) {
+            g.reset(seed, false, 2, true);
+            const boss = bossFor(0);
+            const target = g.unit('e', 0, 1, boss.x + 1, boss.y + 1, 'fire');
+            const rear = g.unit('e', 0, 1, boss.x - 2, boss.y - 2, 'fire');
+            g.state.units.push(target, rear);
+            g.startBattle();
+            for (const u of g.state.units) if (u !== boss) u.readyAtMs = 40000;
+            boss.readyAtMs = g.state.timeMs;
+            g.step();
+            const a = boss.act;
+            if (
+                a?.pattern !== 'sweep' ||
+                a.kind !== 'windup' ||
+                a.cells.length !== 5 ||
+                a.endMs - a.startMs !== 500 ||
+                a.impactMs - a.endMs !== 200
+            )
+                throw Error(type + ' missing common sweep');
+            const cells = JSON.stringify(a.cells);
+            const hp = target.hp,
+                rearHp = rear.hp;
+            capture(type, 'sweep warning');
+            while (g.state.timeMs < a.endMs) g.step();
+            capture(type, 'sweep arc');
+            while (g.state.timeMs < a.impactMs) g.step();
+            const impact = g.state.fx.find(
+                (e) => e.kind === 'raidImpact' && e.sourceId === boss.id,
+            );
+            if (
+                impact?.pattern !== 'sweep' ||
+                JSON.stringify(impact.cells) !== cells ||
+                boss.x !== a.fromX ||
+                boss.y !== a.fromY ||
+                target.hp >= hp ||
+                rear.hp !== rearHp ||
+                target.act?.kind !== 'airborne'
+            )
+                throw Error(type + ' invalid stationary sweep');
+            capture(type, 'sweep impact');
+            sweeps.push(type);
+        }
         // Resume the real requestAnimationFrame / simloop path on the reported boss.
         const { s, seed } = setup('b05');
         const frame = g.renderStats().frame;
         viewState.offsetMs = 0;
-        return { standard, reports, live: { seed, tick: s.tick, frame } };
+        return { standard, reports, sweeps, live: { seed, tick: s.tick, frame } };
     });
     assert.equal(result.standard.length, 3);
+    assert.equal(result.sweeps.length, 12);
     assert.equal(result.reports.length, 12);
     assert.equal(result.reports.flatMap((r) => r.frames).length, 36);
     await page.waitForFunction(
