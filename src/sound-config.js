@@ -74,7 +74,13 @@ export const PIECE_CUE = {
     r: 'chariot',
     k: 'general',
 };
-const patternCue = { slam: 'turtle', charge: 'boar', pounce: 'tiger' };
+const patternCue = {
+    slam: 'turtle',
+    charge: 'boar',
+    pounce: 'tiger',
+    melee: 'soldier',
+    shot: 'cannon',
+};
 export const BOSS_CUE = Object.fromEntries(
     Object.entries(BOSS_TYPES).map(([id, boss]) => [id, patternCue[boss.pattern]]),
 );

@@ -270,9 +270,9 @@ export function drawRaidWarning(world, boss, timeMs) {
     const landing = proj(a.toX, a.toY);
     if (BOSS_TYPES[boss.t].tactics) {
         if (a.fromX !== a.toX || a.fromY !== a.toY)
-            world.line(origin, landing, '#ffe0a1', 2, [5, 5], 0.65);
+            world.line(origin, landing, '#fff1ce', 2, [5, 5], 0.65);
         if (pattern === 'shot')
-            world.line(landing, proj(...a.cells[0]), '#ffb85e', 2, [5, 5], 0.65);
+            world.line(landing, proj(...a.cells[0]), '#ffbd61', 2, [5, 5], 0.65);
     } else if (pattern === 'sweep') {
         sweepArc(world, a, st.color, 1.22, 7, 0.3 + urgent * 0.35);
     } else if (pattern === 'charge') {
