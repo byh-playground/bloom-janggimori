@@ -127,7 +127,6 @@ const ART_EMBLEMS = {
     k: ['crown', 0.86, 0, 24],
 };
 
-const ART_PARTS = Object.create(null);
 const ART_ICONS = {};
 const SYMBOL_ICONS = {};
 
@@ -135,31 +134,11 @@ const PIVOT = 64;
 const SIZE = PIVOT * 2;
 let atlasImage;
 let mapping;
-const partMarkup = new Map();
 
 function drawPart(ctx, name, side) {
     const key = mapping.keys[name + side];
     const { frame, pivot } = mapping.frames[key];
     ctx.drawImage(atlasImage, ...frame, -pivot[0], -pivot[1], frame[2], frame[3]);
-}
-
-function artPartSVG(name, side) {
-    const key = name + side;
-    if (!partMarkup.has(key)) {
-        const part = rasterSurface(SIZE, SIZE, (ctx) => {
-            ctx.translate(PIVOT, PIVOT);
-            drawPart(ctx, name, side);
-        });
-        partMarkup.set(
-            key,
-            `<image x="-64" y="-64" width="128" height="128" href="${part.toDataURL()}"/>`,
-        );
-    }
-    return partMarkup.get(key);
-}
-
-function artSVG(type, side) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-65 -112 136 120"><image x="-65" y="-112" width="136" height="120" href="${ART_ICONS[type + side]}"/></svg>`;
 }
 
 function portrait(type, side, symbol) {
@@ -291,10 +270,6 @@ async function loadRigArt(world, boot) {
             if (!Object.hasOwn(frames, keys[key])) throw new Error('Missing unit part ' + key);
             if (keys[key] !== key) world.alias(key, world.get(keys[key]));
         }
-        Object.defineProperty(ART_PARTS, name, {
-            enumerable: true,
-            get: () => artPartSVG(name, 0),
-        });
         silhouettes.push(
             rasterSurface(SIZE, SIZE, (ctx) => {
                 ctx.translate(PIVOT, PIVOT);
@@ -313,13 +288,10 @@ async function loadRigArt(world, boot) {
 }
 export {
     ART_RIGS,
-    ART_PARTS,
     ART_PALETTES,
     ART_SCALE,
     ART_ICONS,
     ART_EMBLEMS,
     SYMBOL_ICONS,
-    artSVG,
-    artPartSVG,
     loadRigArt,
 };

@@ -17,12 +17,6 @@ export function rasterSurface(width, height, paint) {
     paint(ctx);
     return canvas;
 }
-export async function rasterSvg(markup, size) {
-    const image = new Image();
-    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
-    await image.decode();
-    return rasterSurface(size, size, (ctx) => ctx.drawImage(image, 0, 0, size, size));
-}
 function rasterPlane(canvas, trim) {
     const ctx = canvas.getContext('2d');
     let x = 0,

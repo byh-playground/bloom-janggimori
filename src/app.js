@@ -3,7 +3,8 @@ import { $, viewState } from './view-state.js';
 import { tutorialCompleted } from './tutorial.js';
 import { initPwa } from './pwa-ui.js';
 import { initSound } from './sound.js';
-import { initRenderer, artSVG } from './render.js';
+import { initRenderer } from './render.js';
+import { ART_ICONS } from './rig-art.js';
 import { initUI } from './ui.js';
 import { startLocal } from './runtime.js';
 import { createOnlineLobby } from './online-lobby.js';
@@ -32,7 +33,7 @@ export async function prepareGame(boot) {
     $('menuVersion').textContent = $('version').textContent.trim();
     await Promise.all([initSound(boot), initRenderer(boot)]);
     boot.begin('scene');
-    showCast(artSVG);
+    showCast(ART_ICONS);
     initUI();
     viewState.returnHome = home;
     lobby = createOnlineLobby();

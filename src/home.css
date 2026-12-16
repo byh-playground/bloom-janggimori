@@ -241,7 +241,7 @@
 #mainMenu .m-cloud {
     animation: m-wander 9s ease-in-out infinite alternate;
 }
-#mainMenu .m-cast svg {
+#mainMenu .m-cast .cast-piece {
     animation: m-hop 2.6s ease-in-out infinite;
 }
 @keyframes m-wander {
@@ -261,7 +261,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
     #mainMenu .m-cloud,
-    #mainMenu .m-cast svg {
+    #mainMenu .m-cast .cast-piece {
         animation: none;
     }
 }
@@ -298,17 +298,28 @@
     box-shadow: 0 4px #754844;
     font-weight: 800;
 }
-#mainMenu .m-cast svg {
+#mainMenu .m-cast .cast-piece {
     height: 100%;
     width: 34%;
-    overflow: visible;
+    position: relative;
     filter: drop-shadow(0 5px #78462342);
 }
-#mainMenu .m-cast svg:last-child {
+/* Preserve the former cast viewport and overflow using the full portrait bounds. */
+#mainMenu .cast-piece img {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: calc(100% * 136 / 94);
+    height: calc(100% * 120 / 117);
+    object-fit: contain;
+    object-position: calc(100% * 65 / 136) calc(100% * 62.5 / 120);
+    translate: calc(-100% * 65 / 136) calc(-100% * 62.5 / 120);
+}
+#mainMenu .m-cast .cast-piece:last-child {
     transform: scaleX(-1);
     animation-delay: -1.3s;
 }
-#mainMenu .m-cast svg:first-child {
+#mainMenu .m-cast .cast-piece:first-child {
     transform: rotate(-5deg);
 }
 @media (max-height: 650px) {

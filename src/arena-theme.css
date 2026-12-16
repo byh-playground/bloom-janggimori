@@ -50,17 +50,18 @@ body:not(.showcase-mode) #gameScreen {
     left: auto;
     right: -5px;
 }
-.king-avatar:has(canvas) svg {
+.king-avatar:has(canvas) img {
     display: none;
 }
 .king-avatar canvas {
     width: 100%;
     height: 100%;
 }
-.king-avatar svg {
+.king-avatar img {
     width: 150%;
     height: 150%;
     margin: -10% -25%;
+    object-fit: contain;
 }
 #gameScreen .team .team-name {
     font-size: 11px;

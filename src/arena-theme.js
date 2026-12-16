@@ -1,5 +1,5 @@
 import { $ } from './view-state.js';
-export function initArenaTheme(artSVG) {
+export function initArenaTheme(portraits) {
     const root = $('gameScreen');
     const icon = (content, fill = '#fff') =>
         'url("data:image/svg+xml,' +
@@ -33,7 +33,11 @@ export function initArenaTheme(artSVG) {
         const avatar = document.createElement('span');
         avatar.className = 'king-avatar';
         avatar.setAttribute('aria-hidden', 'true');
-        avatar.innerHTML = artSVG('k', side);
+        const portrait = document.createElement('img');
+        portrait.src = portraits['k' + side];
+        portrait.alt = '';
+        portrait.draggable = false;
+        avatar.append(portrait);
         team.append(avatar);
     }
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 540" preserveAspectRatio="none">

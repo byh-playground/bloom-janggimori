@@ -9,4 +9,4 @@
 - 소스는 정적 HTML/CSS/JS로 실행하고 배포에 번들 빌드를 요구하지 않습니다. GameKit은 `vendor/gamekit.json`에 기록한 불변 배포 버전을 사용합니다. 배포 번들을 직접 수정하지 않습니다.
 - 검증 결과와 미실행 범위를 기록하고, 실제 플레이·화면 관찰과 원격 배포 결과를 구분합니다.
 
-- 전장과 파츠는 GameKit PBR 공용 Quad 스프라이트 인스턴싱을 사용합니다. 기물은 PNG 파츠 아틀라스와 사전 저작한 Normal·ORM·Height 맵을 초기화 때 등록하고, 전투 중 이미지 업로드·기물별 메시·Canvas2D 전장 fallback을 두지 않습니다. HUD는 후처리 이후에 표시합니다.
+- 전장과 파츠는 GameKit PBR 공용 Quad 스프라이트 인스턴싱을 사용합니다. 기물은 PNG 파츠 아틀라스와 사전 저작한 Normal·ORM·Height 맵을 초기화 때 등록한다. 기물 SVG 원본은 `tools/art-source/units/`에만 두며 배포·런타임 로딩·SVG 래퍼를 금지한다. 전투 중 이미지 업로드·기물별 메시·Canvas2D 전장 fallback을 두지 않습니다. HUD는 후처리 이후에 표시합니다.

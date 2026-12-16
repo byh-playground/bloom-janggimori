@@ -10,7 +10,7 @@ const source = Object.fromEntries(
     await Promise.all(
         PART_NAMES.map(async (name) => [
             name,
-            await readFile('assets/parts/' + name + '.svg', 'utf8'),
+            await readFile('tools/art-source/units/' + name + '.svg', 'utf8'),
         ]),
     ),
 );
