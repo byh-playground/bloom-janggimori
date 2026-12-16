@@ -2,8 +2,9 @@ import { MultiplayerController } from '../vendor/multiplayer.js';
 import { hashBytes } from '../vendor/deterministic.js';
 import { S, TICK_RATE, TIME, dirty, invalidate, withoutPresentation } from './game.js';
 import { flushSound, resetSoundPresentation } from './sound.js';
-import { drawBoard, initRenderer } from './render.js';
-import { initUI, renderUI } from './ui.js';
+import { switchArena } from './runtime.js';
+import { drawBoard } from './render.js';
+import { startSession, renderUI } from './ui.js';
 import { $, viewState } from './view-state.js';
 import { NETWORK_VERSION, RECONNECT_MS } from './online-config.js';
 import {
@@ -19,19 +20,7 @@ const neutral = Uint8Array.of(0);
 
 export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
     const screen = $('gameScreen');
-    $('showcaseHost').replaceChildren();
-    $('mainMenu').hidden = true;
-    screen.hidden = false;
-    screen.inert = false;
-    try {
-        await initRenderer();
-    } catch (error) {
-        room.close();
-        screen.hidden = true;
-        $('mainMenu').hidden = false;
-        throw error;
-    }
-
+    switchArena(false);
     const role = room.localPlayerId === 'a' ? 'host' : 'guest';
     const seed = hashBytes(encoder.encode(room.sessionId)) || 1;
     const controller = new MultiplayerController({
@@ -85,10 +74,9 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         // Reliable app channel carries intentional leave, not a fabricated battle win.
         room.app.send(encoder.encode('leave'));
         screen.inert = true;
-        const destination = location.pathname + (again && autoMatch ? '?match=1' : '');
         setTimeout(() => {
             dispose();
-            location.assign(destination);
+            viewState.returnHome(again && autoMatch);
         }, 150);
     }
     const controls = {
@@ -110,7 +98,11 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
 
     let unsubscribeRoom;
     let unsubscribeApp;
-    initUI(() => loop?.resetTiming(), { seed, side: role === 'host' ? 0 : 1, online: controls });
+    startSession(() => loop?.resetTiming(), {
+        seed,
+        side: role === 'host' ? 0 : 1,
+        online: controls,
+    });
     session = controller.createPeerSession({
         localPlayerId: role,
         sessionId: room.sessionId,
@@ -147,7 +139,9 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
             fail('상대가 대전에서 나갔어요.');
     });
     window.addEventListener('pagehide', dispose, { once: true });
-    dialog.addEventListener('cancel', (event) => event.preventDefault());
+    dialog.oncancel = (event) => event.preventDefault();
+    $('connectionCopy').textContent = '연결 진단 복사';
+    $('connectionDiagnostics').hidden = true;
     $('connectionExit').onclick = () => leave();
     $('connectionRetry').onclick = () => leave(true);
     $('connectionCopy').onclick = async () => {

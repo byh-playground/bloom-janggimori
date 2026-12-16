@@ -1,11 +1,11 @@
 import { createLoop } from '../vendor/simloop.js';
 import { S, TICK_RATE, TIME, dirty } from './game.js';
 import { step } from './combat.js';
-import { drawBoard, initRenderer } from './render.js';
-import { initUI, renderUI, updateDeployment } from './ui.js';
+import { drawBoard, configureArenaCamera } from './render.js';
+import { startSession, renderUI, updateDeployment } from './ui.js';
 import { initShowcase, updateShowcase, showcasePaused } from './showcase.js';
-import { viewState } from './view-state.js';
-import { flushSound } from './sound.js';
+import { $, viewState } from './view-state.js';
+import { flushSound, resetSoundPresentation } from './sound.js';
 
 // GameKit owns wall-clock scheduling. This local session only advances the game model.
 const session = {
@@ -24,7 +24,7 @@ const session = {
         return { status: 'advanced', tick: S.tick };
     },
 };
-const showcase = new URLSearchParams(location.search).has('showcase');
+let showcase = false;
 const loop = createLoop({
     session,
     canAdvance: () =>
@@ -52,16 +52,25 @@ const loop = createLoop({
         if (dirty) renderUI();
     },
 });
-try {
-    await initRenderer();
-    initUI(() => loop.resetTiming());
-    if (showcase) initShowcase(() => loop.resetTiming());
+// The menu preview and every match share the same canvas and GPU resources.
+export function switchArena(preview) {
+    loop.stop();
+    showcase = preview;
+    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    const screen = $('gameScreen');
+    document.body.classList.toggle('showcase-mode', preview);
+    $('mainMenu').hidden = !preview;
+    if (preview) $('showcaseHost').append(screen);
+    else $('mainMenu').after(screen);
+    screen.hidden = false;
+    screen.inert = preview;
+    configureArenaCamera(preview);
+}
+export function startLocal(preview) {
+    switchArena(preview);
+    if (preview) resetSoundPresentation();
+    startSession(() => loop.resetTiming());
+    if (preview) initShowcase(() => loop.resetTiming());
+    drawBoard();
     loop.start();
-} catch (error) {
-    const status = document.getElementById('renderStatus');
-    status.textContent =
-        'WebGL 2 그래픽을 시작할 수 없습니다. 그래픽 가속을 확인한 뒤 다시 열어 주세요.';
-    status.hidden = false;
-    document.getElementById('start').disabled = true;
-    console.error(error);
 }

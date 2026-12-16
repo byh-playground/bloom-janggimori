@@ -1,0 +1,182 @@
+#splash {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    isolation: isolate;
+    overflow: hidden auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    gap: clamp(15px, 4dvh, 36px);
+    padding: max(10px, env(safe-area-inset-top)) 10px max(14px, env(safe-area-inset-bottom));
+    color: var(--plum);
+    background:
+        radial-gradient(
+            circle at 79% 18%,
+            #fff392 0 5vmin,
+            #fffdc261 5.1vmin 6.5vmin,
+            transparent 6.6vmin
+        ),
+        linear-gradient(#62c5ff, #c5f8ff 49%, #fff5b9 86%);
+}
+#splash::before,
+#splash::after {
+    content: '';
+    position: absolute;
+    z-index: -2;
+    top: 18%;
+    width: min(39vw, 220px);
+    aspect-ratio: 3;
+    background:
+        radial-gradient(ellipse 25% 85% at 48% 87%, white 98%, transparent),
+        radial-gradient(ellipse 18% 54% at 72% 92%, white 98%, transparent),
+        radial-gradient(ellipse 21% 49% at 28% 96%, white 98%, transparent),
+        radial-gradient(ellipse 47% 27% at 50% 100%, white 98%, transparent);
+}
+#splash::before {
+    left: 0;
+}
+#splash::after {
+    right: 0;
+    top: 21%;
+    transform: scaleX(-1);
+}
+.splash-valley {
+    position: absolute;
+    z-index: -1;
+    bottom: 0;
+    width: 100%;
+    height: min(38dvh, 95vw);
+    pointer-events: none;
+}
+.splash-hedge {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    bottom: 0;
+    left: 0;
+    width: min(49vw, 23dvh);
+}
+.splash-hedge + .splash-hedge {
+    left: auto;
+    right: 0;
+    transform: scaleX(-1);
+}
+#splashBrand {
+    position: relative;
+    width: min(90vw, 90dvh, 428px);
+    margin-top: -9dvh;
+    flex: none;
+    aspect-ratio: 366 / 151;
+    container-type: inline-size;
+}
+#splashBrand svg {
+    width: 100%;
+    overflow: visible;
+}
+#splashBrand::after {
+    content: attr(data-motto);
+    position: absolute;
+    inset: 76% 0 auto;
+    font-size: 3.85cqw;
+    text-align: center;
+    line-height: 1.2;
+    font-weight: 1000;
+    color: white;
+    text-shadow: 0 2px #aa3848;
+    letter-spacing: -0.04em;
+}
+#splashBrand:empty::after {
+    content: none;
+}
+.splash-meter {
+    width: min(74vw, 340px);
+    text-align: center;
+}
+#bootProgress {
+    display: block;
+    appearance: none;
+    width: 100%;
+    height: 22px;
+    padding: 3px;
+    border: 2.5px solid var(--plum);
+    border-radius: 999px;
+    background: #fffdf1;
+    box-shadow:
+        0 3px #7e4c49,
+        0 6px #4695b532;
+    --fill:
+        repeating-linear-gradient(-55deg, #ffffff40 0 10px, transparent 10px 20px), var(--honey);
+}
+#bootProgress::-webkit-progress-bar {
+    background: #edd4c0;
+    border-radius: 999px;
+}
+#bootProgress::-webkit-progress-value {
+    background: var(--fill);
+    border-radius: 999px;
+}
+#bootProgress::-moz-progress-bar {
+    background: var(--fill);
+    border-radius: 999px;
+}
+#bootStatus {
+    display: block;
+    margin-top: 13px;
+    font-size: clamp(13px, 3.6vw, 16px);
+    font-weight: 850;
+    line-height: 1.45;
+    letter-spacing: -0.025em;
+    text-shadow: 0 1px #fff;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+    font-variant-numeric: tabular-nums;
+}
+#bootRetry {
+    flex: none;
+    min-width: 148px;
+    min-height: 46px;
+    color: var(--plum);
+    font-size: 17px;
+    font-weight: 900;
+    background: var(--honey);
+    border: 2.5px solid var(--edge);
+    border-radius: 16px;
+    box-shadow: var(--press);
+}
+@media (orientation: landscape) {
+    .splash-valley {
+        height: 28dvh;
+    }
+    #splashBrand {
+        width: min(57vw, 71dvh, 390px);
+        margin-top: 0;
+    }
+    #splash::before,
+    #splash::after {
+        width: 24vw;
+        top: 17%;
+    }
+    #splash:has(#bootRetry:not([hidden])) #splashBrand {
+        width: min(46vw, 50dvh, 280px);
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    #splashBrand svg > use {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: splash-spark 900ms ease-in-out infinite alternate;
+    }
+    #splashBrand svg > use:last-child {
+        animation-delay: -900ms;
+    }
+    @keyframes splash-spark {
+        from {
+            transform: scale(0.72);
+        }
+        to {
+            transform: scale(1.17);
+        }
+    }
+}

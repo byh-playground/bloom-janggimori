@@ -229,27 +229,31 @@ let world;
 let frameStats = null;
 const ARENA_SIDE_INSET = 30;
 let cameraInset = 0;
-function configureArenaCamera() {
+let arenaObserver;
+export function configureArenaCamera(showcase) {
+    arenaObserver?.disconnect();
     const field = $('arenaCamera').parentElement;
-    const showcase = document.body.classList.contains('showcase-mode');
     cameraInset = showcase ? 0 : ARENA_SIDE_INSET;
     const width = CW - cameraInset * 2;
     field.style.setProperty('--source-width', String(CW));
     field.style.setProperty('--camera-width', String(width));
     field.style.setProperty('--source-height', String(BOARD_HEIGHT));
-    if (showcase) return;
+    if (showcase) {
+        fitArena(BOARD_HEIGHT);
+        $('boardLabels').setAttribute('viewBox', '0 0 ' + CW + ' ' + CH);
+        return;
+    }
     // Observe only the content box, so a horizontal synergy rail costs no playable area.
-    const resize = new ResizeObserver(([entry]) => {
+    arenaObserver = new ResizeObserver(([entry]) => {
         const box = entry.contentRect;
         if (!box.width || !box.height) return;
         fitArena((width * box.height) / box.width);
         field.style.setProperty('--source-height', String(CH));
         $('boardLabels').setAttribute('viewBox', '0 0 ' + CW + ' ' + CH);
     });
-    resize.observe(field);
+    arenaObserver.observe(field);
 }
-async function initRenderer() {
-    configureArenaCamera();
+async function initRenderer(boot) {
     device = new WebGLDevice(cv, { alpha: false, antialias: true, depth: false, stencil: false });
     ctx = new VectorContext(device);
     world = new SpriteWorld(device);
@@ -262,8 +266,9 @@ async function initRenderer() {
     cv.addEventListener('webglcontextrestored', () => {
         $('renderStatus').hidden = false;
     });
-    await loadRigArt(world);
-    await loadBossArt(world);
+    boot.begin('boss');
+    const bosses = loadBossArt(world).then(() => boot.finish('boss'));
+    await Promise.all([loadRigArt(world, boot), bosses]);
 
     $('renderStatus').hidden = true;
 }

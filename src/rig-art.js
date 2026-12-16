@@ -234,7 +234,8 @@ function prepareGoldRims(world, sources) {
             y: -cell / 2,
         });
 }
-async function loadRigArt(world) {
+async function loadRigArt(world, boot) {
+    boot.begin('parts', PART_NAMES.length);
     // Same authored SVG source supplies the shop portrait and the albedo sprite.
     // Browser rasterization occurs once, before starting the game.
     await Promise.all(
@@ -246,9 +247,11 @@ async function loadRigArt(world) {
             const group = svg.getElementById('part');
             if (!group) throw new Error('Invalid part SVG: ' + name);
             ART_PARTS[name] = group.innerHTML;
+            boot.advance('parts');
         }),
     );
     // Deterministic atlas registration order, independent of network timing.
+    boot.begin('sprites', PART_NAMES.length);
     const silhouettes = [];
     for (const name of PART_NAMES) {
         const first = artPartSVG(name, 0);
@@ -266,6 +269,7 @@ async function loadRigArt(world) {
                 surface: 'part',
             });
         }
+        boot.advance('sprites');
     }
     prepareGoldRims(world, silhouettes);
     for (const type of Object.keys(ART_RIGS))
