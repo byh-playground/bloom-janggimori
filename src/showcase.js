@@ -3,7 +3,7 @@ import { ELEMENT_IDS } from './progression.js';
 import { startRound } from './ui.js';
 import { viewState } from './view-state.js';
 
-// Isolated iframe: the same game model, fixed tick loop and PBR renderer as play.
+// Reset the simulation when switching between a demo and a player match.
 const SCENES = [
     {
         seed: 11,
@@ -79,7 +79,7 @@ export function initShowcase(resetClock) {
     loadScene(reducedMotion ? 1 : current);
 }
 export function showcasePaused() {
-    return !!window.frameElement?.ownerDocument.querySelector('dialog[open]');
+    return !!document.querySelector('dialog[open]');
 }
 export function updateShowcase(nowMs, paused) {
     if (current < 0) return;

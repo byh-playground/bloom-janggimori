@@ -46,6 +46,10 @@
         {
             "file": "geometry.js",
             "sha256": "27312d0997f521340ae2a49daee7dc22e4a8c3e5d6563df0b20fb9d6af1484fa"
+        },
+        {
+            "file": "boot.js",
+            "sha256": "9352ec017b633be6fbdefc0a98b6cdf47f47ac99385b0277da96964215c874d9"
         }
     ]
 }

@@ -75,6 +75,7 @@ function play(id, strength = 1, x = null, variant = 0) {
 }
 
 function receive(event) {
+    if (document.body.classList.contains('showcase-mode')) return;
     if (event.kind === 'reset') pending = [];
     if (event.kind === 'effect' || event.kind === 'action') {
         const arena = event.effect?.arena ?? event.arena ?? null;
@@ -106,11 +107,7 @@ function effectCue(event) {
 
 function present(event) {
     if (event.kind === 'reset') {
-        player?.stopAll();
-        clearTimeout(duckTimer);
-        duckUntil = 0;
-        phase = S?.phase ?? 'menu';
-        syncMusic();
+        resetSoundPresentation();
         return;
     }
     if (event.kind === 'phase') {
@@ -162,7 +159,7 @@ export function flushSound(confirmed = true) {
 export function resetSoundPresentation() {
     pending = [];
     player?.stopAll();
-    phase = S?.phase ?? 'menu';
+    phase = document.body.classList.contains('showcase-mode') ? 'menu' : (S?.phase ?? 'menu');
     clearTimeout(duckTimer);
     duckUntil = 0;
     syncMusic();
@@ -184,7 +181,7 @@ async function loadSettings() {
     }
 }
 
-async function preloadBuffers() {
+async function preloadBuffers(onDecoded) {
     // Decode before gameplay with an offline context. The actual output context
     // is still created/resumed exclusively by GameKit on a real gesture.
     const Decoder = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
@@ -195,7 +192,9 @@ async function preloadBuffers() {
             const url = new URL('../assets/audio/' + id + '.mp3', import.meta.url);
             const response = await fetch(url, { signal: abort.signal });
             if (!response.ok) throw new Error('Audio asset ' + id + ': ' + response.status);
-            return [id, await decoder.decodeAudioData(await response.arrayBuffer())];
+            const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
+            if (!abort.signal.aborted) onDecoded();
+            return [id, buffer];
         }),
     );
     if (disposed) return;
@@ -270,8 +269,10 @@ export function audioStats() {
     };
 }
 
-export function initSound() {
+export function initSound(boot) {
     if (loading) return loading;
+    let remaining = AUDIO_ASSETS.length;
+    boot.begin('audio', remaining);
     abort = new AbortController();
     unsubscribe = observePresentation(receive);
     bindControls();
@@ -292,10 +293,16 @@ export function initSound() {
             onSaveError: (error) => report('소리 설정 저장 실패', error),
         });
         refreshControls();
-        await preloadBuffers();
+        await preloadBuffers(() => {
+            remaining--;
+            boot.advance('audio');
+        });
     })().catch((error) => {
         if (!disposed) {
+            // The bank is optional. Cancel outstanding requests and stop counting late decodes.
+            abort.abort();
             report('소리를 준비하지 못했습니다. 게임은 계속할 수 있어요.', error);
+            if (remaining) boot.advance('audio', remaining);
         }
     });
     return loading;

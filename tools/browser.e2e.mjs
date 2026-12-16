@@ -58,21 +58,19 @@ try {
         errors.push(e.message);
         console.error('Browser error:', e.message);
     });
-    await page.goto(url);
+    await page.goto(url, { waitUntil: 'commit' });
+    const splash = page.locator('#splash');
+    await splash.waitFor({ state: 'visible' });
+    await splash.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#bootProgress').evaluate((bar) => bar.position), 1);
     await page.locator('#mainMenu').waitFor({ state: 'visible' });
     await page.locator('#pwaInstall').waitFor({ state: 'visible' });
-    await page.locator('#showcaseHost iframe').waitFor({ state: 'attached' });
-    const showcaseFrame = () =>
-        page.evaluate(
-            () =>
-                document.querySelector('#showcaseHost iframe').contentWindow.__game?.renderStats()
-                    .frame,
-        );
-    await page.waitForFunction(
-        () =>
-            document.querySelector('#showcaseHost iframe').contentWindow.__game?.renderStats()
-                .frame > 0,
-    );
+    const preview = await page.locator('#showcaseHost #board').elementHandle();
+    const showcaseFrame = () => page.evaluate(() => window.__game.renderStats().frame);
+    await page.waitForFunction(() => window.__game?.renderStats().frame > 0);
+    assert.equal(await page.evaluate(() => window.__game.audioStats().ready), true);
+    const uploads = await page.evaluate(() => window.__game.renderStats().imageTexUploadCount);
+    assert.ok(uploads > 0);
     for (const [width, height] of [
         [320, 568],
         [667, 375],
@@ -119,14 +117,17 @@ try {
         await page.waitForFunction(
             () => document.activeElement === document.getElementById('menuSettings'),
         );
-        await page.waitForFunction(
-            (frame) =>
-                document.querySelector('#showcaseHost iframe').contentWindow.__game?.renderStats()
-                    .frame > frame,
-            frame,
-        );
+        await page.waitForFunction((frame) => window.__game.renderStats().frame > frame, frame);
         console.log('FTUE settings geometry:', JSON.stringify({ width, height, layout, dialog }));
     }
+    // One document and one loaded board from the live menu preview through deployment.
+    const gameRequests = [];
+    const captureRequest = (request) => {
+        const path = new URL(request.url()).pathname;
+        if (request.isNavigationRequest() || /^\/(assets|vendor|src)\//.test(path))
+            gameRequests.push(path);
+    };
+    page.on('request', captureRequest);
     await page.locator('#menuStart').click();
     await page.locator('#modeSolo').click();
     await page.waitForURL('**/?tutorial=1');
@@ -156,6 +157,21 @@ try {
     assert.equal(await page.locator('#augmentChoices [data-augment]').count(), 3);
     await page.locator('#augmentChoices [data-augment]').first().click();
     await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
+    page.off('request', captureRequest);
+    assert.deepEqual(gameRequests, []);
+    assert.ok(
+        await preview.evaluate(
+            (canvas) =>
+                canvas.isConnected &&
+                canvas === document.getElementById('board') &&
+                !canvas.closest('#showcaseHost'),
+        ),
+    );
+    assert.equal(await splash.isVisible(), false);
+    assert.equal(
+        await page.evaluate(() => window.__game.renderStats().imageTexUploadCount),
+        uploads,
+    );
     await verifyAudio(page);
     const ready = await page.evaluate(() => window.__game.renderStats());
     assert.equal(ready.backend, 'webgl2-pbr-sprites');

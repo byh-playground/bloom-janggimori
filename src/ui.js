@@ -908,8 +908,7 @@ $('speed').onclick = () => {
     renderUI();
 };
 $('again').onclick = () => (S.online ? viewState.online.again() : resetGame());
-$('resetBtn').onclick = () =>
-    S.online ? viewState.online.exit() : location.assign(location.pathname);
+$('resetBtn').onclick = () => (S.online ? viewState.online.exit() : viewState.returnHome());
 document.addEventListener('pointerdown', (event) => {
     const menu = $('gameMenu');
     if (menu.open && !menu.contains(event.target)) menu.open = false;
@@ -1007,10 +1006,8 @@ window.__game = {
         return ART_PALETTES;
     },
 };
-export function initUI(resetTiming, { seed, side = 0, online = null } = {}) {
-    resetClock = resetTiming;
-    if (!document.body.classList.contains('showcase-mode')) initArenaTheme(artSVG);
-    viewState.online = online;
+export function initUI() {
+    initArenaTheme(artSVG);
     initProgressionUI({
         glyph,
         canInput,
@@ -1020,12 +1017,18 @@ export function initUI(resetTiming, { seed, side = 0, online = null } = {}) {
         },
         exit: () => $('resetBtn').click(),
     });
-    setLocalSide(side);
     $('cdHud').setAttribute('aria-label', gaugeRule);
     $('gaugeGuide').textContent =
         `공격·반격은 ${ATTACK_COST}%, 이동은 ${MOVE_COST}%를 써요. ${MOVE_COST}%에서 공격하면 ${MOVE_COST - ATTACK_COST}%가 남아요. 첫 배치는 0~${ATTACK_COST}%로 시작하고 생존자는 충전량을 유지해요. 이동이 끝나야 피할 수 있어요.`;
+}
+export function startSession(resetTiming, { seed, side = 0, online = null } = {}) {
+    cancelDrag();
+    resetClock = resetTiming;
+    viewState.online = online;
+    setLocalSide(side);
     initTutorial();
-    if (online) viewState.tutorialActive = false;
+    if (online || document.body.classList.contains('showcase-mode'))
+        viewState.tutorialActive = false;
     resetGame(seed, !!online);
     setSkin(skinMode);
     renderUI();

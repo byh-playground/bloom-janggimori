@@ -6,7 +6,8 @@ import {
     FRIEND_NAMESPACE,
     ROOM_OPTIONS,
 } from './online-config.js';
-import { $ } from './view-state.js';
+import { $, viewState } from './view-state.js';
+import { startOnlineRuntime } from './online-runtime.js';
 
 const queue = { url: MATCHMAKING_URL, gameCode: GAME_CODE, version: NETWORK_VERSION };
 
@@ -127,12 +128,11 @@ export function createOnlineLobby() {
             attempt = null;
             stopPresence();
             dialog.close();
-            const { startOnlineRuntime } = await import('./online-runtime.js');
             try {
                 await startOnlineRuntime(room, { autoMatch: kind === 'auto' });
             } catch (error) {
                 room.close();
-                location.assign(location.pathname);
+                viewState.returnHome();
                 throw error;
             }
         } catch (error) {

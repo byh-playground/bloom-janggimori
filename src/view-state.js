@@ -15,4 +15,5 @@ export const viewState = {
     deployment: null,
     tutorialActive: false,
     online: null,
+    returnHome: null,
 };
