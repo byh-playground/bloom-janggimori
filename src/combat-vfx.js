@@ -220,11 +220,13 @@ function drawWaveCells(world, action, timeMs) {
                 emission,
             );
             if (!numbered && (action.waveIndex || action.upcoming.length)) {
-                // Keep one stable number per group, away from the feet and HP bars.
+                // Place adjacent ordinals on the outside edge, clear of the boss timer.
+                const besideBoss = y === action.fromY && Math.abs(x - action.fromX) <= 1;
+                const right = besideBoss && x > action.fromX;
                 drawLabel(
                     action.waveIndex + i + 1,
-                    p.x - size * 0.24,
-                    p.y - size * 0.23,
+                    p.x + size * (right ? 0.24 : -0.24),
+                    p.y + size * (besideBoss ? 0.23 : -0.23),
                     17 * sc,
                     '#fffbe8',
                     { weight: 900, stroke: urgent ? '#7b092c' : '#873304', strokeWidth: 5 },
