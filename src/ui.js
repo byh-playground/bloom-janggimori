@@ -93,12 +93,9 @@ import {
     visual,
     ART_SCALE,
     ART_RIGS,
-    ART_PARTS,
     ART_PALETTES,
     ART_ICONS,
     SYMBOL_ICONS,
-    artSVG,
-    artPartSVG,
     artPose,
     skinMode,
     setSkin,
@@ -1003,10 +1000,7 @@ window.__game = {
     actionCooldownMs,
     chooseAugment,
     synergyCounts,
-    artSVG,
-    artPartSVG,
     artRigs: ART_RIGS,
-    artParts: ART_PARTS,
     artScale: ART_SCALE,
     artPose,
     renderStats,
@@ -1019,7 +1013,7 @@ window.__game = {
     },
 };
 export function initUI() {
-    initArenaTheme(artSVG);
+    initArenaTheme(ART_ICONS);
     initInspect((id) => {
         if (id === selection && command('sell', { id })) toggleDetail(false);
         renderUI();

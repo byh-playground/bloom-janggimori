@@ -55,6 +55,12 @@ try {
     });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
+    const svgRequests = [];
+    page.on('request', (request) => {
+        const address = new URL(request.url());
+        if (address.protocol === 'http:' && address.pathname.endsWith('.svg'))
+            svgRequests.push(address.pathname);
+    });
     page.on('pageerror', (e) => {
         errors.push(e.message);
         console.error('Browser error:', e.message);
@@ -65,6 +71,19 @@ try {
     await splash.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#bootProgress').evaluate((bar) => bar.position), 1);
     await page.locator('#mainMenu').waitFor({ state: 'visible' });
+    const portraits = await page.evaluate(async () => {
+        const cast = [...document.querySelectorAll('#mainMenu .m-cast img')];
+        const kings = [...document.querySelectorAll('.king-avatar img')];
+        const svg = document.querySelectorAll('.m-cast svg, .king-avatar svg').length;
+        for (const image of [...cast, ...kings]) {
+            if (!image.src.startsWith('data:image/png;')) throw new Error('Non-PNG portrait');
+            await image.decode();
+        }
+        return { cast: cast.length, kings: kings.length, svg };
+    });
+    assert.deepEqual(portraits, { cast: 2, kings: 2, svg: 0 });
+    assert.deepEqual(svgRequests, []);
+    console.log('PNG-only unit portraits:', JSON.stringify(portraits));
     assert.equal(await page.locator('.menu-brand p').innerText(), '한 수로 뒤집는 승부');
     assert.equal(
         await page.locator('#splashBrand').getAttribute('data-motto'),
@@ -2147,6 +2166,8 @@ try {
     await page.context().setOffline(false);
     console.log('PWA manifest, network revalidation and offline game:', JSON.stringify(pwa));
     assert.deepEqual(errors, []);
+    assert.deepEqual(svgRequests, []);
+    console.log('External SVG requests:', svgRequests.length);
     await page.close();
     await verifyOnlineDuel(browser, url);
 } finally {

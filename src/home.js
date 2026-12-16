@@ -62,11 +62,17 @@ export function initHome() {
     );
 }
 
-export function showCast(artSVG) {
+export function showCast(portraits) {
     const menu = $('mainMenu');
     if (menu.querySelector('.m-cast')) return;
+    const cast = [0, 1]
+        .map(
+            (side) =>
+                `<span class="cast-piece"><img src="${portraits['k' + side]}" alt="" draggable="false"></span>`,
+        )
+        .join('');
     menu.querySelector('.menu-stage').insertAdjacentHTML(
         'beforeend',
-        `<div aria-hidden="true" class="m-cast">${[0, 1].map((side) => artSVG('k', side).replace('-65 -112 136 120', '-47 -108 94 117')).join('')}</div>`,
+        `<div aria-hidden="true" class="m-cast">${cast}</div>`,
     );
 }

@@ -176,6 +176,17 @@ export async function verifyRoundReport(page) {
     });
     assert.equal(await page.evaluate(() => window.__game.state.lastRound.finish.amount), 25);
     await page.locator('#resultDefense').waitFor({ state: 'visible' });
+    const portrait = page.locator('.result-general img');
+    assert.equal(await portrait.count(), 1);
+    assert.equal(await page.locator('.result-general svg').count(), 0);
+    assert.equal(
+        await portrait.evaluate(async (image) => {
+            await image.decode();
+            return image.src.startsWith('data:image/png;');
+        }),
+        true,
+    );
+    console.log('PNG-only result portrait: 1, SVG: 0');
     assert.match(await page.locator('#resultDefense').innerText(), /결정타 · 적 차 1성 .*I2/);
     await page.locator('#endReport').click();
     const defense = await page.locator('.defense-report').innerText();
