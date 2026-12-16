@@ -11,7 +11,7 @@ export const SOLO_PATTERNS = {
         tactics: ['approach', 'evade'],
     },
     b02: {
-        name: '대력우',
+        name: '황소',
         glyph: '牛',
         role: '정면 돌파',
         summary: '돌진 · 이동 휩쓸기',
