@@ -15,6 +15,19 @@ export async function verifyRaidRender(page) {
         const gl = document.getElementById('board').getContext('webgl2');
         const uploads = g.renderStats().imageTexUploadCount;
         const reports = [];
+        const standard = [];
+        const sheet = document.createElement('canvas');
+        sheet.width = 600;
+        sheet.height = 570;
+        let panel = 0;
+        const maps = performance
+            .getEntriesByType('resource')
+            .map((entry) => new URL(entry.name).pathname)
+            .filter((path) => path.startsWith('/assets/raid/boss-'));
+        for (const name of ['boss-normal.png', 'boss-ormh.png']) {
+            if (!maps.includes('/assets/raid/' + name))
+                throw Error('Boss map not preloaded: ' + name);
+        }
         function setup(type) {
             let seed = 1;
             while (raidSpec(2, true, seed).type !== type) seed++;
@@ -38,6 +51,23 @@ export async function verifyRaidRender(page) {
             const before = g.renderStats().frame;
             viewState.offsetMs = 50;
             drawBoard();
+            if (phase !== 'attack' && phase !== 'impact') {
+                const c = gl.canvas;
+                sheet
+                    .getContext('2d')
+                    .drawImage(
+                        c,
+                        c.width * 0.2,
+                        c.height * 0.08,
+                        c.width * 0.6,
+                        c.height * 0.56,
+                        (panel % 5) * 120,
+                        Math.floor(panel / 5) * 190,
+                        120,
+                        190,
+                    );
+                panel++;
+            }
             const stats = g.renderStats();
             const samples = [];
             for (const { x, y } of [proj(1.5, 3.65), proj(6.5, 3.65)]) {
@@ -66,7 +96,15 @@ export async function verifyRaidRender(page) {
             return { phase, tick: g.state.tick, frame: stats.frame, samples };
         }
         for (const [type, def] of Object.entries(BOSS_TYPES)) {
-            if (!def.tactics) continue;
+            if (!def.tactics) {
+                const round = standard.length + 1;
+                g.reset(1, false, round, false);
+                g.setSkin('cute');
+                g.startBattle();
+                if (bossFor(0)?.t !== type) throw Error('Unexpected raid boss ' + type);
+                standard.push({ type, frame: capture(type, 'standard') });
+                continue;
+            }
             const { s, boss, seed } = setup(type);
             if (!BOSS_CUE[type]) throw Error(type + ' missing boss audio cue');
             g.step();
@@ -93,8 +131,16 @@ export async function verifyRaidRender(page) {
         const { s, seed } = setup('b05');
         const frame = g.renderStats().frame;
         viewState.offsetMs = 0;
-        return { reports, live: { seed, tick: s.tick, frame } };
+        return {
+            preview: sheet.toDataURL('image/jpeg', 0.86),
+            standard,
+            reports,
+            live: { seed, tick: s.tick, frame },
+        };
     });
+    console.log('BOSSPREVIEW' + result.preview.split(',')[1] + 'ENDPREVIEW');
+    delete result.preview;
+    assert.equal(result.standard.length, 3);
     assert.equal(result.reports.length, 12);
     assert.equal(result.reports.flatMap((r) => r.frames).length, 36);
     await page.waitForFunction(

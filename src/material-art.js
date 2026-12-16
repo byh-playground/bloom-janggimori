@@ -36,7 +36,7 @@ const PALETTES = [
 );
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const byte = (x) => Math.round(clamp(x, 0, 1) * 255);
-function smooth(x) {
+export function smooth(x) {
     x = clamp(x, 0, 1);
     return x * x * (3 - 2 * x);
 }
@@ -52,7 +52,7 @@ function paletteAt(r, g, b) {
     }
     return best;
 }
-function distances(mask, w, h) {
+export function distances(mask, w, h) {
     const d = Float32Array.from(mask, (v) => (v ? 1e4 : 0));
     for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
@@ -184,84 +184,14 @@ function boardSurface(plane) {
 }
 // The PNG guardian parts do not share the soldier SVG palette. Treat the outline,
 // shell, ivory and fur as dielectrics, keeping authored hue and alpha intact.
-function bossSurface(plane, parts) {
-    const { width: w, height: h, data } = plane;
-    const n = w * h;
-    const heights = new Float32Array(n);
-    const rough = new Float32Array(n);
-    const metal = new Float32Array(n);
-    const aoValues = new Float32Array(n).fill(1);
-    rough.fill(1);
-    for (const part of parts) {
-        const [px, py, pw, ph] = part.frame;
-        const mask = new Uint8Array(pw * ph);
-        const labels = new Uint8Array(mask.length);
-        for (let y = 0; y < ph; y++) {
-            for (let x = 0; x < pw; x++) {
-                const i = y * pw + x;
-                const at = ((py + y) * w + px + x) * 4;
-                const r = data[at];
-                const g = data[at + 1];
-                const b = data[at + 2];
-                const alpha = data[at + 3];
-                if (alpha < 64) continue;
-                const dark = Math.max(r, g, b) < 104;
-                const shell = part.tag === 'shell' || (g > r * 1.05 && g > b * 1.1);
-                const ivory = r > 178 && g > 150 && b > 120 && r - b < 100;
-                labels[i] = dark ? 1 : shell ? 2 : ivory ? 3 : 4;
-                mask[i] = alpha > 127 && !dark ? 1 : 0;
-            }
-        }
-        const d = distances(mask, pw, ph);
-        for (let y = 0; y < ph; y++) {
-            for (let x = 0; x < pw; x++) {
-                const i = y * pw + x;
-                const j = (py + y) * w + px + x;
-                const at = j * 4;
-                const alpha = data[at + 3] / 255;
-                const kind = labels[i];
-                if (!alpha || !kind) continue;
-                const bevel = smooth(d[i] / 8);
-                const dome = smooth(d[i] / Math.max(12, Math.min(pw, ph) * 0.22));
-                const texture =
-                    kind === 2
-                        ? 0.009 * Math.sin(x * 0.38 + Math.sin(y * 0.19)) * Math.sin(y * 0.41)
-                        : kind === 4
-                          ? 0.007 * Math.sin(x * 0.72 + y * 0.37) * Math.sin(y * 0.28)
-                          : 0;
-                const grain = texture * bevel;
-                heights[j] =
-                    alpha * (kind === 1 ? 0.035 : 0.1 + 0.38 * bevel + 0.37 * dome + grain);
-                rough[j] =
-                    kind === 1
-                        ? 0.92
-                        : kind === 2
-                          ? 0.47 + grain
-                          : kind === 3
-                            ? 0.55
-                            : 0.82 + grain;
-                aoValues[j] = kind === 1 ? 0.9 : 0.84 + 0.16 * bevel;
-                if (kind !== 1) {
-                    const shade = 0.95 + 0.045 * bevel + 0.02 * dome + grain * 0.6;
-                    for (let c = 0; c < 3; c++)
-                        data[at + c] = Math.round(clamp(data[at + c] * shade, 0, 255));
-                }
-            }
-        }
-    }
-    return { heights, rough, metal, ao: (i) => aoValues[i] };
+export function authorSurface(plane, kind) {
+    const surface = kind === 'board' ? boardSurface(plane) : partSurface(plane, kind);
+    return encodeSurface(plane, surface, kind === 'board' ? 2.8 : 3.8);
 }
-export function authorSurface(plane, kind, parts = []) {
+export function encodeSurface(plane, { heights, rough, metal, ao }, strength) {
     const { width: w, height: h, data } = plane;
-    const { heights, rough, metal, ao } =
-        kind === 'board'
-            ? boardSurface(plane)
-            : kind === 'boss'
-              ? bossSurface(plane, parts)
-              : partSurface(plane, kind);
     const normal = new Uint8Array(w * h * 4),
         ormh = new Uint8Array(w * h * 4);
-    const strength = kind === 'board' ? 2.8 : kind === 'boss' ? 5.2 : 3.8;
     for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
             const i = y * w + x,

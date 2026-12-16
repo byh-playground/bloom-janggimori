@@ -1,5 +1,4 @@
 import { loadPbrMaps } from '../vendor/rendering.js';
-import { authorSurface } from './material-art.js';
 import { BOSS_TYPES } from './raid.js';
 import { viewProj } from './board-art.js';
 
@@ -9,7 +8,11 @@ export const isBoss = (u) => Object.hasOwn(BOSS_TYPES, u.t || u);
 export async function loadBossArt(world) {
     const [response, { image, textures }] = await Promise.all([
         fetch(new URL('../assets/raid/boss-atlas.json', import.meta.url)),
-        loadPbrMaps({ albedo: new URL('../assets/raid/boss-atlas.png', import.meta.url) }),
+        loadPbrMaps({
+            albedo: new URL('../assets/raid/boss-atlas.png', import.meta.url),
+            normal: new URL('../assets/raid/boss-normal.png', import.meta.url),
+            ormh: new URL('../assets/raid/boss-ormh.png', import.meta.url),
+        }),
     ]);
     if (!response.ok) throw new Error('Missing boss atlas mapping');
     const data = await response.json();
@@ -46,7 +49,7 @@ export async function loadBossArt(world) {
     const atlas = world.registerAtlas(
         {
             image,
-            textures: authorSurface(textures.albedo, 'boss', parts),
+            textures,
             mapping: { width: data.width, height: data.height, frames },
             factors: { normalStrength: 1.1, emissiveColor: [1, 0.85, 0.63], emissiveIntensity: 1 },
         },
