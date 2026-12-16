@@ -132,16 +132,12 @@ const SYMBOL_ICONS = {};
 
 const PIVOT = 64;
 const SIZE = PIVOT * 2;
-let atlasImage;
-let mapping;
-
-function drawPart(ctx, name, side) {
-    const key = mapping.keys[name + side];
-    const { frame, pivot } = mapping.frames[key];
-    ctx.drawImage(atlasImage, ...frame, -pivot[0], -pivot[1], frame[2], frame[3]);
+function drawPart(ctx, atlas, name, side) {
+    const part = atlas.get(name + side);
+    ctx.drawImage(atlas.image, ...part.frame, part.x, part.y, part.width, part.height);
 }
 
-function portrait(type, side, symbol) {
+function portrait(atlas, type, side, symbol) {
     const w = symbol ? 72 : 136;
     const h = symbol ? 72 : 120;
     return rasterSurface(w * 2, h * 2, (ctx) => {
@@ -158,7 +154,7 @@ function portrait(type, side, symbol) {
             const [name, scale, x, y] = ART_EMBLEMS[type];
             ctx.translate(x, y);
             ctx.scale(scale, scale);
-            drawPart(ctx, name, side);
+            drawPart(ctx, atlas, name, side);
         } else {
             ctx.translate(65, 112);
             for (const p of ART_RIGS[type]) {
@@ -166,26 +162,11 @@ function portrait(type, side, symbol) {
                 ctx.translate(p.x, p.y);
                 ctx.rotate(p.r);
                 ctx.scale(p.s, p.s);
-                drawPart(ctx, p.name, side);
+                drawPart(ctx, atlas, p.name, side);
                 ctx.restore();
             }
         }
     }).toDataURL('image/png');
-}
-
-async function loadAtlasImage(name) {
-    const image = new Image();
-    image.src = new URL('../assets/atlases/units/' + name + '.png', import.meta.url).href;
-    await image.decode();
-    return image;
-}
-
-function readPlane(image, width, height) {
-    if (image.width !== width || image.height !== height)
-        throw new Error('Unit atlas size mismatch');
-    const canvas = rasterSurface(width, height, (ctx) => ctx.drawImage(image, 0, 0));
-    const data = canvas.getContext('2d').getImageData(0, 0, width, height).data;
-    return { width, height, data: new Uint8Array(data.buffer) };
 }
 
 // One shared, pre-dilated alpha sheet. Each outline follows the exact pose of its source part.
@@ -228,52 +209,29 @@ function prepareGoldRims(world, sources) {
         });
 }
 async function loadRigArt(world, boot) {
-    boot.begin('parts', 5);
-    const response = fetch(new URL('../assets/atlases/units/atlas.json', import.meta.url)).then(
-        async (response) => {
-            if (!response.ok) throw new Error('Missing unit atlas mapping');
-            const data = await response.json();
-            boot.advance('parts');
-            return data;
-        },
-    );
-    const [data, albedo, normal, orm, heightMap] = await Promise.all([
-        response,
-        ...['albedo', 'normal', 'orm', 'height'].map(async (name) => {
-            const image = await loadAtlasImage(name);
-            boot.advance('parts');
-            return image;
-        }),
-    ]);
-    mapping = data;
-    atlasImage = albedo;
-    const { width, height, frames, keys } = mapping;
-    const textures = {
-        albedo: readPlane(albedo, width, height),
-        normal: readPlane(normal, width, height),
-        ormh: readPlane(orm, width, height),
+    const root = new URL('../assets/atlases/units/', import.meta.url);
+    const sources = {
+        albedo: new URL('albedo.png', root),
+        normal: new URL('normal.png', root),
+        orm: new URL('orm.png', root),
+        height: new URL('height.png', root),
+        mapping: new URL('atlas.json', root),
     };
-    const heights = readPlane(heightMap, width, height).data;
-    for (let i = 0; i < heights.length; i += 4) textures.ormh.data[i + 3] = heights[i];
+    boot.begin('parts', Object.keys(sources).length);
+    const atlas = await world.loadAtlas({
+        ...sources,
+        factors: { emissiveColor: [1, 0.85, 0.63], emissiveIntensity: 1 },
+        onLoad: () => boot.advance('parts'),
+    });
 
     boot.begin('sprites', PART_NAMES.length);
-    world.registerMappedAtlas(
-        textures,
-        Object.entries(frames).map(([name, frame]) => ({ name, ...frame })),
-        '',
-        { emissiveColor: [1, 0.85, 0.63], emissiveIntensity: 1 },
-    );
     const silhouettes = [];
     for (const name of PART_NAMES) {
-        for (const side of [0, 1]) {
-            const key = name + side;
-            if (!Object.hasOwn(frames, keys[key])) throw new Error('Missing unit part ' + key);
-            if (keys[key] !== key) world.alias(key, world.get(keys[key]));
-        }
+        for (const side of [0, 1]) atlas.get(name + side);
         silhouettes.push(
             rasterSurface(SIZE, SIZE, (ctx) => {
                 ctx.translate(PIVOT, PIVOT);
-                drawPart(ctx, name, 0);
+                drawPart(ctx, atlas, name, 0);
             }),
         );
         boot.advance('sprites');
@@ -282,8 +240,8 @@ async function loadRigArt(world, boot) {
     for (const type of Object.keys(ART_RIGS))
         for (const side of [0, 1]) {
             const key = type + side;
-            ART_ICONS[key] = portrait(type, side, false);
-            SYMBOL_ICONS[key] = portrait(type, side, true);
+            ART_ICONS[key] = portrait(atlas, type, side, false);
+            SYMBOL_ICONS[key] = portrait(atlas, type, side, true);
         }
 }
 export { ART_RIGS, ART_PALETTES, ART_SCALE, ART_ICONS, ART_EMBLEMS, SYMBOL_ICONS, loadRigArt };
