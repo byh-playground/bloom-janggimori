@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // A planning-only test cannot catch a missing preloaded sprite. Exercise every
-// solo boss through the real renderer on the same mobile-size board.
+// standard and solo boss through the real renderer on the same mobile-size board.
 export async function verifyRaidRender(page) {
     await page.setViewportSize({ width: 390, height: 844 });
     const result = await page.evaluate(async () => {
@@ -15,6 +15,15 @@ export async function verifyRaidRender(page) {
         const gl = document.getElementById('board').getContext('webgl2');
         const uploads = g.renderStats().imageTexUploadCount;
         const reports = [];
+        const standard = [];
+        const maps = performance
+            .getEntriesByType('resource')
+            .map((entry) => new URL(entry.name).pathname)
+            .filter((path) => path.startsWith('/assets/raid/boss-'));
+        for (const name of ['boss-normal.png', 'boss-ormh.png']) {
+            if (!maps.includes('/assets/raid/' + name))
+                throw Error('Boss map not preloaded: ' + name);
+        }
         function setup(type) {
             let seed = 1;
             while (raidSpec(2, true, seed).type !== type) seed++;
@@ -66,7 +75,15 @@ export async function verifyRaidRender(page) {
             return { phase, tick: g.state.tick, frame: stats.frame, samples };
         }
         for (const [type, def] of Object.entries(BOSS_TYPES)) {
-            if (!def.tactics) continue;
+            if (!def.tactics) {
+                const round = standard.length + 1;
+                g.reset(1, false, round, false);
+                g.setSkin('cute');
+                g.startBattle();
+                if (bossFor(0)?.t !== type) throw Error('Unexpected raid boss ' + type);
+                standard.push({ type, frame: capture(type, 'standard') });
+                continue;
+            }
             const { s, boss, seed } = setup(type);
             if (!BOSS_CUE[type]) throw Error(type + ' missing boss audio cue');
             g.step();
@@ -93,8 +110,9 @@ export async function verifyRaidRender(page) {
         const { s, seed } = setup('b05');
         const frame = g.renderStats().frame;
         viewState.offsetMs = 0;
-        return { reports, live: { seed, tick: s.tick, frame } };
+        return { standard, reports, live: { seed, tick: s.tick, frame } };
     });
+    assert.equal(result.standard.length, 3);
     assert.equal(result.reports.length, 12);
     assert.equal(result.reports.flatMap((r) => r.frames).length, 36);
     await page.waitForFunction(

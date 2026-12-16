@@ -274,5 +274,10 @@ GameKit 0.68.1의 boot 모듈로 게임 코드·사운드 디코드·기물 PNG 
 ### GameKit 공통 PNG 아틀라스 로딩
 
 - 기물은 `Pbr2DRenderer.loadAtlas`로 PNG 맵과 JSON을 병렬 로딩하고 프레임·피벗·별칭 검증 및 단일 재질 등록을 맡긴다. 기존 ORM/Height 분리 PNG는 원본을 유지하며 GameKit이 ORMH로 결합한다. `boot` 진행률은 완료 파일 수를 그대로 집계한다.
-- 보스는 `loadPbrMaps`로 알베도 이미지·평면을 읽고 게임 고유 표면 저작을 수행한 뒤 `Pbr2DRenderer.createAtlas`로 같은 프레임 계약을 사용한다. 보스별 리그와 UI 초상 조립은 장기모리가 소유한다.
+- 보스는 `loadPbrMaps`로 알베도·노멀·ORMH PNG를 병렬로 읽고 `Pbr2DRenderer.createAtlas`로 같은 프레임 계약을 사용한다. 보스별 리그와 UI 초상 조립은 장기모리가 소유한다.
 - `SpriteWorld`는 게임의 이름 공간 및 기존 Quad 제출만 담당한다. PNG 디코딩·데이터 채널·프레임 검증·재질 등록을 별도로 구현하지 않는다.
+
+## v0.26.1 보스 전용 재질
+
+- 일반 3종과 보스전 12종의 137개 파츠는 기존 `assets/raid/boss-atlas.json`의 프레임과 피벗을 공유한다. 원본 `boss-atlas.png`와 같은 크기의 `boss-normal.png`와 `boss-ormh.png`를 초기 로딩 때 한 재질로 등록한다. ORMH의 RGBA는 차례대로 주변광 차폐, 거칠기, 금속성, 높이다. A가 0이어도 RGB를 보존한다.
+- 원본이나 리그 변경 후 `npm run generate:bosses`로 두 맵을 다시 생성한다. 파츠 윤곽과 내부 선에서 부피를 계산하고 금장·뿔·깃털·등껍질·털에 별도 재질을 적용한다. 게임은 맵을 재생성하지 않는다. UI 초상화에는 원본 색상을 사용한다.

@@ -11,6 +11,7 @@
         "check": "node tools/check-gamekit.mjs && prettier --check . && eslint .",
         "check:changed": "node tools/check-gamekit.mjs && node tools/check-changed.mjs",
         "generate:units": "node tools/unit-atlas.mjs",
+        "generate:bosses": "node tools/boss-atlas.mjs",
         "generate:pwa": "node tools/pwa.mjs",
         "check:pwa": "node tools/pwa.mjs --check",
         "study:tps": "node tools/tick-rate-study.mjs",
@@ -22,7 +23,8 @@
         "eslint-plugin-html": "8.2.1",
         "globals": "17.14.0",
         "playwright": "1.63.0",
-        "prettier": "3.9.10"
+        "prettier": "3.9.10",
+        "pngjs": "7.0.0"
     },
-    "version": "0.26.0"
+    "version": "0.26.1"
 }
