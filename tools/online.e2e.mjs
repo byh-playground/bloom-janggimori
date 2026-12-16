@@ -416,6 +416,8 @@ export async function verifyOnlineDuel(browser, url) {
         await guest.locator('#resetBtn').click();
         await host.locator('#connectionDialog').waitFor({ state: 'visible' });
         assert.match(await host.locator('#connectionMessage').textContent(), /나갔어요/);
+        await host.locator('#connectionRetry').waitFor({ state: 'visible' });
+        assert.equal(await host.locator('#connectionRetry').innerText(), '새 상대 찾기');
         assert.deepEqual(errors, []);
         console.log(
             'Online duel E2E: actual RTC, mirrored placement, hidden enemy, ownership, both ready, 10 TPS/raid cap or early finish, same state hash, reconnect and explicit leave',

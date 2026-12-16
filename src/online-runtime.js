@@ -94,6 +94,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         },
         exit: () => leave(),
         again: () => leave(true),
+        againLabel: autoMatch ? $('connectionRetry').textContent : '메인으로',
     };
 
     let unsubscribeRoom;
@@ -130,7 +131,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         if (event.type === 'state') {
             record('room-' + event.state, event.reason);
             loop?.resetTiming();
-            if (event.state === 'failed') fail('상대와 연결을 복구하지 못했어요.');
+            if (event.state === 'failed') fail('상대와 다시 연결하지 못했어요.');
             invalidate();
         }
     });
@@ -140,7 +141,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
     });
     window.addEventListener('pagehide', dispose, { once: true });
     dialog.oncancel = (event) => event.preventDefault();
-    $('connectionCopy').textContent = '연결 진단 복사';
+    $('connectionCopy').textContent = '연결 정보 복사';
     $('connectionDiagnostics').hidden = true;
     $('connectionExit').onclick = () => leave();
     $('connectionRetry').onclick = () => leave(true);
@@ -171,7 +172,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
 
     function presentConnection() {
         if (session.failure) fail('동기화 오류로 대전을 계속할 수 없어요.');
-        if (room.state === 'failed') fail('상대와 연결을 복구하지 못했어요.');
+        if (room.state === 'failed') fail('상대와 다시 연결하지 못했어요.');
         const connected = healthy();
         if (connected) interruptedAt = null;
         else if (interruptedAt === null) interruptedAt = performance.now();
@@ -191,15 +192,15 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
             return;
         }
         if (!failure && performance.now() - interruptedAt >= RECONNECT_MS) {
-            fail('연결 복구 시간이 초과되었어요.');
+            fail('다시 연결할 수 있는 시간이 지났어요.');
         }
-        $('connectionTitle').textContent = failure ? '대전 연결 종료' : '연결 확인 중';
+        $('connectionTitle').textContent = failure ? '대전 종료' : '연결 확인 중';
         $('connectionMessage').textContent =
             failure ||
             (phase === 'syncing'
-                ? '상대와 같은 전장 상태를 준비하고 있어요.'
-                : `재연결 중 · ${Math.max(0, Math.ceil((RECONNECT_MS - (performance.now() - interruptedAt)) / 1000))}초`);
-        $('connectionRetry').hidden = !failure;
+                ? '두 사람의 전장을 준비하고 있어요.'
+                : `다시 연결하는 중 · ${Math.max(0, Math.ceil((RECONNECT_MS - (performance.now() - interruptedAt)) / 1000))}초 남음`);
+        $('connectionRetry').hidden = !failure || !autoMatch;
         if (!dialog.open) dialog.showModal();
     }
 

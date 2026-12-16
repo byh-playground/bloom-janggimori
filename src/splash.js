@@ -1,8 +1,8 @@
-import { titleMark } from './title-mark.js';
+import { MOTTO, titleMark } from './title-mark.js';
 
 export function initSplash() {
     const brand = document.getElementById('splashBrand');
-    brand.dataset.motto = document.querySelector('.menu-brand p').textContent;
+    brand.dataset.motto = MOTTO;
     brand.setAttribute('role', 'img');
     brand.setAttribute('aria-label', '장기모리');
     // Both logos can coexist while the first menu frame is prepared.

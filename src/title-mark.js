@@ -1,3 +1,5 @@
+export const MOTTO = '한 수로 뒤집는 승부';
+
 export function titleMark() {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 366 151" aria-hidden="true">
     <defs>

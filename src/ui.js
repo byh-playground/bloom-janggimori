@@ -92,7 +92,6 @@ import {
     ART_RIGS,
     ART_PARTS,
     ART_PALETTES,
-    ART_NAMES,
     ART_ICONS,
     SYMBOL_ICONS,
     artSVG,
@@ -267,10 +266,10 @@ cv.addEventListener('pointerdown', (e) => {
         if (!placeFromUI(u, q))
             say(
                 reservedDeploymentCell(u.s, q.x, q.y)
-                    ? '이전 PvP 기물이 복귀할 자리입니다. 다른 칸에 배치하세요.'
+                    ? '지난 대전의 기물이 돌아올 자리예요.'
                     : u.t === 'g'
-                      ? '사는 아군 궁성의 빈자리에만 배치할 수 있습니다.'
-                      : '아군 진영의 빈자리에 배치하세요.',
+                      ? '‘사’는 내 궁성의 빈칸에만 놓을 수 있어요.'
+                      : '내 진영의 빈칸에 놓아 주세요.',
             );
     } else if (target) {
         select(selection === target.id ? null : target.id);
@@ -280,11 +279,11 @@ cv.addEventListener('pointerdown', (e) => {
 // The compact line describes the path; the full rules stay in the piece details.
 const movementSummary = {
     p: '앞·좌우 1칸',
-    g: '궁성선 1칸',
-    k: '궁성선 1칸',
-    h: '직선1 → 대각1',
-    e: '직선1 → 대각2',
-    c: '기물 1개 넘기',
+    g: '궁성 안 1칸',
+    k: '궁성 안 1칸',
+    h: '직선 1 → 대각 1',
+    e: '직선 1 → 대각 2',
+    c: '기물 1기 넘기',
     r: '직선 이동',
     bt: '주변 8칸',
     bb: '돌진·휩쓸기',
@@ -326,7 +325,7 @@ HP ${u.hp}/${unitStat(u, 'hp')}`
     bar.style.setProperty('--attack-fill', Math.min(1, split / (fill || 1)) * 100 + '%');
     bar.style.width = 100 * fill + '%';
     label.textContent = gauge ? (fresh ? '시작 ' : '') + gaugeLabel(gauge.pct) : '행동 게이지';
-    if (!u || fresh) value.textContent = '공격' + ATTACK_COST + ' 이동' + MOVE_COST;
+    if (!u || fresh) value.textContent = `공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`;
     else if (v.remainingMs === undefined) value.textContent = '전투 종료';
     else if (u.act) value.textContent = v.label + ' ' + secondsLeft(v.remainingMs);
     else if (u.x === null) value.textContent = '배치 대기';
@@ -388,10 +387,10 @@ function mergeSummary(roster, counts) {
             });
             const cell = viewCell(anchor);
             const element = ELEMENTS[anchor.element]?.name ?? '';
-            return `<button type="button" class="merge-choice" data-merge-id="${anchor.id}" style="--merge-color:${MERGE_COLORS[i]}" title="${title} · ${cell} ${element} 선택">
-                <b>${cell} ${element} 선택</b>
-                <span class="merge-action">예상 · ${action}</span>
-                <span>${changes.join(' · ') || '오행 변화 없음'}</span>
+            return `<button type="button" class="merge-choice" data-merge-id="${anchor.id}" style="--merge-color:${MERGE_COLORS[i]}" title="${title} · ${cell} · ${element} 기물 남기기">
+                <b>${cell} · ${element} 기물 남기기</b>
+                <span class="merge-action">예상 행동 · ${action}</span>
+                <span>${changes.join(' · ') || '시너지 변화 없음'}</span>
             </button>`;
         })
         .join('');
@@ -453,16 +452,16 @@ function renderUI() {
     }
     const phaseShop = S.phase === 'shop';
     const shop = canEditInputs();
-    $('gold').textContent = `${S.gold[localSide]} G`;
+    $('gold').textContent = `${S.gold[localSide]}G`;
     $('battleGold').textContent = `${S.gold[localSide]}G`;
     $('battleGold').hidden = phaseShop;
-    $('income').textContent = `+${income(localSide)} G`;
+    $('income').textContent = `+${income(localSide)}G`;
     const raid = raidSpec(S.round);
     const arena = S.raid?.[localSide];
     const durationMs = roundDurationMs(S.round);
     $('roundLabel').dataset.round = S.round;
     $('gold').dataset.gold = S.gold[localSide];
-    $('roundLabel').textContent = `ROUND ${S.round}${raid ? ' · PvE' : ''}`;
+    $('roundLabel').textContent = `${S.round}라운드${raid ? ' · 보스전' : ''}`;
     $('clock').textContent =
         S.phase === 'battle'
             ? arena?.done
@@ -473,7 +472,7 @@ function renderUI() {
               : S.phase === 'deploy'
                 ? '등장'
                 : raid
-                  ? '보스 배치'
+                  ? '보스전 준비'
                   : '비밀 배치';
     $('timerBar').style.width =
         (S.phase === 'battle'
@@ -528,7 +527,7 @@ function renderUI() {
         const board = shop ? visibleOcc() : null;
         $('shop').innerHTML = S.shops[localSide]
             .map((offer, i) => {
-                if (!offer) return '<button class="offer sold" disabled>판매됨</button>';
+                if (!offer) return '<button class="offer sold" disabled>구매 완료</button>';
                 const { t, element } = offer;
                 const type = TYPES[t],
                     cost = buyCost(localSide, t);
@@ -551,7 +550,7 @@ function renderUI() {
                 const bonuses = unitAugments({ s: localSide, t }).map((a) => a.name);
                 const augmented = bonuses.length > 0;
                 const title = [
-                    ELEMENTS[element].name + ' 속성 ' + type.name + ' / ' + ART_NAMES[t],
+                    ELEMENTS[element].name + ' 속성 ' + type.name,
                     ...(threshold
                         ? ['배치 시 ' + ELEMENTS[element].name + ' ' + threshold + '기 시너지']
                         : []),
@@ -560,8 +559,12 @@ function renderUI() {
                     type.movement,
                     '체력 ' + type.hp,
                     '공격력 ' + type.atk,
-                    '행동 ' + formatCooldown(t) + ' ±' + COOLDOWN_VARIATION_PCT + '%',
-                    '선딜 ' + secondsLeft(type.windupMs),
+                    `게이지 ${ATTACK_COST}% 충전 ` +
+                        formatCooldown(t) +
+                        ' ±' +
+                        COOLDOWN_VARIATION_PCT +
+                        '%',
+                    '공격 준비 ' + secondsLeft(type.windupMs),
                     ...(augmented ? ['선택한 증강 ' + bonuses.join(', ')] : []),
                 ].join(' · ');
                 const copies = count
@@ -635,7 +638,7 @@ function renderUI() {
             if (placementId === u.id) classes.push('selected');
             if (eligible) classes.push('mergeable');
             if (bonuses.length) classes.push('augmented');
-            const label = `${ELEMENTS[u.element]?.name ?? '무'} 속성 ${TYPES[u.t].name} ${u.star}성 · HP ${u.hp}/${maxHp} · 행동 ${formatCooldown(u)}${bonuses.length ? ' · 증강 ' + bonuses.join(', ') : ''}`;
+            const label = `${ELEMENTS[u.element]?.name ?? '무'} 속성 ${TYPES[u.t].name} ${u.star}성 · 체력 ${u.hp}/${maxHp} · 게이지 ${ATTACK_COST}% 충전 ${formatCooldown(u)}${bonuses.length ? ' · 증강 ' + bonuses.join(', ') : ''}`;
             return `<button class="${classes.join(' ')}" data-u="${u.id}" ${mergePending && !eligible ? 'disabled' : ''} aria-label="${label}" title="${label}">
                 ${elementBadge(u.element)}${glyph(u)}<span class="stars">${'★'.repeat(u.star)}</span>${injury}
             </button>`;
@@ -647,7 +650,7 @@ function renderUI() {
                     command('merge', { id });
                 } else {
                     select(id);
-                    if (shop && selection) say('선택한 기물을 아군 진영에 배치하세요.');
+                    if (shop && selection) say('내 진영의 빈칸에 놓아 주세요.');
                 }
                 invalidate();
                 renderUI();
@@ -658,20 +661,20 @@ function renderUI() {
     $('start').textContent =
         S.phase === 'battle'
             ? arena?.done
-                ? '상대 전투 대기…'
+                ? '상대 전투가 끝나길 기다려요…'
                 : '자동 전투 중…'
             : S.phase === 'end'
               ? '전투 종료'
               : S.phase === 'deploy'
-                ? '병력 합류 중…'
+                ? '기물 합류 중…'
                 : S.online
                   ? S.ready[localSide]
                       ? '준비 취소'
-                      : '배치 완료'
+                      : '준비 완료'
                   : raid
-                    ? `${S.round}라운드 · 레이드 시작`
+                    ? `${S.round}라운드 · 보스전 시작`
                     : `${S.round}라운드 · ${durationMs / 1000}초 전투 시작`;
-    $('start').dataset.go = S.online ? $('start').textContent : raid ? '레이드 시작' : '전투 시작';
+    $('start').dataset.go = S.online ? $('start').textContent : raid ? '보스전 시작' : '전투 시작';
     if (freeReroll && !mergePending) {
         const hint = document.createElement('small');
         hint.textContent = '무료 리롤 1회 남음';
@@ -681,12 +684,12 @@ function renderUI() {
     $('speed').hidden = S.online;
     $('onlineReady').hidden = !S.online || !phaseShop;
     $('onlineReady').textContent =
-        `나 ${S.ready[localSide] ? '준비 완료' : '배치 중'} · 상대 ${S.ready[1 - localSide] ? '준비 완료' : '배치 중'}`;
-    $('again').textContent = S.online ? '다시 대전' : '다시 시작';
+        `나 • ${S.ready[localSide] ? '준비 완료' : '배치 중'}\u3000상대 • ${S.ready[1 - localSide] ? '준비 완료' : '배치 중'}`;
+    $('again').textContent = S.online ? viewState.online.againLabel : '다시 시작';
     $('boardHint').textContent =
         S.phase === 'battle' && arena?.done
-            ? `${arena.won ? '보스 처치' : '레이드 실패 · 다음 라운드 장군 HP 1'} · ${arena.rewardGold}G 획득 · 상대 전투 대기`
-            : msg || '장군을 지켜라';
+            ? `${arena.won ? '보스 처치' : '장군 전사 · 다음 라운드에 체력 1로 복귀'} · ${arena.rewardGold}G 획득 · 상대 전투가 끝나길 기다려요`
+            : msg || '장군을 지켜요';
     document.body.classList.toggle('battle-mode', S.phase !== 'shop');
     $('bench').inert = S.phase === 'deploy' || (S.phase === 'shop' && !shop);
     $('speed').disabled = S.phase === 'deploy';
@@ -696,12 +699,12 @@ function renderUI() {
     const picked = isVisible(candidate) ? candidate : null;
     renderTutorial();
     if (shop && placementId && selection !== placementId && !viewState.shopDrag)
-        $('boardHint').textContent = `빈칸 탭 · ${TYPES[get(placementId).t].name} 배치`;
+        $('boardHint').textContent = `빈칸을 누르면 ‘${TYPES[get(placementId).t].name}’ 배치`;
     if (viewState.shopDrag)
         $('boardHint').textContent = viewState.shopDrag.merge
             ? '빈칸에 놓으면 합성'
-            : '빈칸에 놓으면 구매 · 배치';
-    if (mergePending) $('boardHint').textContent = '전장·버튼에서 남길 기물 선택';
+            : '빈칸에 놓으면 바로 구매하고 배치해요';
+    if (mergePending) $('boardHint').textContent = '합성 후 남길 기물을 골라 주세요.';
     $('boardHint').title = $('boardHint').textContent;
     const shown = projectedUnit(picked || king(localSide));
     renderCooldownHUD(picked, picked ? shown : null);
@@ -721,7 +724,7 @@ function renderUI() {
         const gauge = actionDisplay(shown);
         const gaugeInfo = gauge.ended
             ? gauge.label
-            : (shown !== u ? '시작 예상 ' : '게이지 ') + gaugeLabel(cdState(shown).pct);
+            : (shown !== u ? '예상 시작 게이지 ' : '게이지 ') + gaugeLabel(cdState(shown).pct);
         const abilityText = unitAugments(u)
             .map((trait) => {
                 const tier = trait.tiers[u.star];
@@ -737,7 +740,7 @@ function renderUI() {
         let type = TYPES[u.t],
             canSell =
                 shop && !mergePending && u.s === localSide && u.t !== 'k' && u.raidFor == null;
-        const info = `${glyph(u)}<div><strong>${u.summoned ? '지원군 · 이번 전투만 · ' : ''}${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} · ${ART_NAMES[u.t] ?? '보스'} ${u.raidFor == null ? '★'.repeat(u.star) : ''} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')} · 선딜 ${type.melee ? '근접 ' + secondsLeft(type.melee.windupMs) + ' / 특수 ' : ''}${secondsLeft(type.windupMs)}<br>${ATTACK_COST}% 충전 ${formatCooldown(u.t)} · 충전마다 ±${COOLDOWN_VARIATION_PCT}%${abilityText ? '<br>' + abilityText : ''}</div><div class="cooldowns"><span class="cd"><b style="color:${gauge.color}">${gaugeInfo}</b>${gauge.ended ? '' : ' · ' + gaugeRule}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)} G</button>` : ''}`;
+        const info = `${glyph(u)}<div><strong>${u.summoned ? '지원군 · 이번 전투만 · ' : ''}${ELEMENTS[u.element]?.name ? ELEMENTS[u.element].name + ' 속성 · ' : ''}${type.name} ${u.raidFor == null ? '★'.repeat(u.star) : '· 보스'} · ${u.s === localSide ? '아군' : '상대'}</strong><div class="details">${type.role} · ${type.movement}<br>체력 ${u.hp}/${unitStat(u, 'hp')} · 공격력 ${unitStat(u, 'atk')} · 공격 준비 ${type.melee ? '근접 ' + secondsLeft(type.melee.windupMs) + ' / 특수 ' : ''}${secondsLeft(type.windupMs)}<br>게이지 ${ATTACK_COST}% 충전 시간 ${formatCooldown(u.t)} · 충전 시간은 매번 최대 ${COOLDOWN_VARIATION_PCT}% 달라져요.${abilityText ? '<br>' + abilityText : ''}</div><div class="cooldowns"><span class="cd"><b style="color:${gauge.color}">${gaugeInfo}</b>${gauge.ended ? '' : ' · ' + gaugeRule}</span></div></div>${canSell ? `<button class="sell" id="sellBtn">판매 · ${price(u)}G</button>` : ''}`;
         if ($('inspect').innerHTML !== info) {
             $('inspect').innerHTML = info;
             if ($('sellBtn'))
@@ -844,10 +847,10 @@ function stopDrag(e) {
     if (d.mode !== 'move') return;
     const q = pointAt(e);
     if (d.index === null) {
-        if (!placeFromUI(d.unit, q)) say('아군 진영의 배치 가능한 빈자리를 선택하세요.');
+        if (!placeFromUI(d.unit, q)) say('내 진영의 빈칸에 놓아 주세요.');
     } else if (q && canPlace(d.unit, q.x, q.y, visibleOcc())) {
         command('buyPlace', { index: d.index, ...q });
-    } else say('구매 취소 · 배치 가능한 빈칸에 놓으세요.');
+    } else say('구매 취소 · 내 진영의 빈칸에 놓아 주세요.');
     renderUI();
 }
 window.addEventListener(
@@ -886,13 +889,13 @@ $('mergeMsg').onclick = (event) => {
     renderUI();
 };
 $('reroll').onclick = () => {
-    if (command('reroll') && !S.online) say('새 기물 5개가 등장했습니다.');
+    if (command('reroll') && !S.online) say('상점에 새 기물 5기가 나왔어요.');
     renderUI();
 };
 $('lock').onclick = () => {
     if (canEditInputs() && command('lock')) {
         if (!S.online)
-            say(S.lock[localSide] ? '다음 라운드까지 현재 상점을 유지합니다.' : '상점 잠금 해제');
+            say(S.lock[localSide] ? '남은 기물은 다음 라운드에도 살 수 있어요.' : '상점 잠금 해제');
         renderUI();
     }
 };
@@ -924,7 +927,8 @@ function openHelp(firstRun = false) {
     if ($('help').open || S.phase === 'deploy') return;
     $('gameMenu').open = false;
     if ($('augmentDialog').open) $('augmentDialog').close();
-    $('guideSynergy').textContent = '같은 속성 ' + SYNERGY_THRESHOLDS.join('·') + '기 (중복 포함)';
+    $('guideSynergy').textContent =
+        '같은 속성 ' + SYNERGY_THRESHOLDS.join('·') + '기일 때 강화 (같은 종류 포함)';
     renderMovementGuide(glyph);
     $('closeHelp').textContent = firstRun ? '배치 시작' : '확인';
     $('help').showModal();
@@ -1019,7 +1023,7 @@ export function initUI() {
     });
     $('cdHud').setAttribute('aria-label', gaugeRule);
     $('gaugeGuide').textContent =
-        `공격·반격은 ${ATTACK_COST}%, 이동은 ${MOVE_COST}%를 써요. ${MOVE_COST}%에서 공격하면 ${MOVE_COST - ATTACK_COST}%가 남아요. 첫 배치는 0~${ATTACK_COST}%로 시작하고 생존자는 충전량을 유지해요. 이동이 끝나야 피할 수 있어요.`;
+        `공격이나 반격에는 게이지 ${ATTACK_COST}%, 이동에는 ${MOVE_COST}%를 써요. ${MOVE_COST}%에서 공격하면 ${MOVE_COST - ATTACK_COST}%가 남아요. 처음 출전하는 기물은 게이지가 0~${ATTACK_COST}% 찬 상태로 시작해요. 살아남은 기물은 남은 게이지를 유지해요. 이동을 마쳐야 공격을 피할 수 있어요.`;
 }
 export function startSession(resetTiming, { seed, side = 0, online = null } = {}) {
     cancelDrag();

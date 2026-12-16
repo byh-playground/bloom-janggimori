@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-import { titleMark } from '../src/title-mark.js';
+import { MOTTO, titleMark } from '../src/title-mark.js';
 import { buildPwa } from '../vendor/pwa-build.mjs';
 
 const avif = async (path) => 'data:image/avif;base64,' + (await readFile(path)).toString('base64');
@@ -31,7 +31,7 @@ try {
         ${general(867, 263, 52)}
         <g transform="translate(24 174)">
             ${titleMark().replace('<svg ', '<svg width="548" height="226" ')}
-            <text x="274" y="191" fill="white" font-family="sans-serif" text-anchor="middle" font-size="22" font-weight="900">한 수의 배치, 열 초의 전투</text>
+            <text x="274" y="191" fill="white" font-family="sans-serif" text-anchor="middle" font-size="22" font-weight="900">${MOTTO}</text>
         </g>
         </svg>`,
     );
@@ -40,7 +40,7 @@ try {
         name: '장기모리',
         shortName: '장기모리',
         description:
-            '한 수의 배치, 열 초의 전투. 장기 기물을 모아 상대 장군을 쓰러뜨리는 실시간 전략 오토배틀러.',
+            '장기 기물을 모아 내 진영에 놓아 보세요. 기물들이 알아서 싸워요. 상대 장군을 쓰러뜨리면 승리!',
         lang: 'ko',
         icon,
         share,

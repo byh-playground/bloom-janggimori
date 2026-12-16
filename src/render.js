@@ -44,7 +44,6 @@ import {
     rigFor,
     ART_PARTS,
     ART_PALETTES,
-    ART_NAMES,
     ART_ICONS,
     ART_EMBLEMS,
     SYMBOL_ICONS,
@@ -260,7 +259,7 @@ async function initRenderer(boot) {
     world.prepareBoard();
     world.prepareEffects();
     cv.addEventListener('webglcontextlost', () => {
-        $('renderStatus').textContent = '그래픽 장치 복구 중…';
+        $('renderStatus').textContent = '게임 화면을 복구하고 있어요…';
         $('renderStatus').hidden = false;
     });
     cv.addEventListener('webglcontextrestored', () => {
@@ -325,7 +324,10 @@ function setSkin(mode) {
         /* storage unavailable; keep the current skin */
     }
     $('skinBtn').textContent = SKIN_LABELS[mode];
-    $('skinBtn').setAttribute('aria-label', '그래픽: ' + SKIN_LABELS[mode] + ' · 변경');
+    $('skinBtn').setAttribute(
+        'aria-label',
+        '현재 ' + SKIN_LABELS[mode] + ' 모드예요. 누르면 표시 방식이 바뀌어요.',
+    );
     $('shop').dataset.sig = '';
     $('bench').dataset.sig = '';
     invalidate();
@@ -675,7 +677,7 @@ function drawCuteStatus(u, pos, time) {
     drawHealth(u, sx, sy, bw, bh, 1.5, viewTeam(u.s) ? '#ff7867' : '#4ae5a4');
     drawGauge(u, time, sx, sy + bh + 2, bw, chargeHeight, v);
     if (v?.cast)
-        drawLabel('타격 ' + secondsLeft(v.remainingMs), p.x, sy - 13 * sc, 15 * sc, '#fff0ce', {
+        drawLabel(secondsLeft(v.remainingMs) + ' 후 타격', p.x, sy - 13 * sc, 15 * sc, '#fff0ce', {
             weight: 900,
             stroke: '#561c16',
             strokeWidth: 4,
@@ -875,9 +877,9 @@ function drawForecast({ candidate, plan }) {
 }
 function drawForecastKey(candidate) {
     const parts = [
-        ['공개 기물 기준', '#ffffff', 150],
-        ['공격 ' + readinessText(forecastDelay(candidate)), '#78efb2', 150],
-        ['이동 ' + readinessText(forecastDelay(candidate, true)), '#ffda73', 150],
+        ['보이는 기물 기준', '#ffffff', 176],
+        [readinessText(forecastDelay(candidate)) + ' 공격', '#78efb2', 150],
+        [readinessText(forecastDelay(candidate, true)) + ' 이동', '#ffda73', 150],
         ['▪ 대기', '#ffffff'],
         ['┄ 보호', '#90d4ff'],
     ];
@@ -953,11 +955,11 @@ function previewFor(u, spot = null) {
                   .filter((v) => p.kind !== 'attack' || plans.get(v.id)?.kind !== 'attack')
                   .map((v) => ({ x: v.x, y: v.y }))
             : [];
-        const target = p.q?.v ? TYPES[p.q.v.t].name + ' 공격' : '이동';
+        const prediction = p.q?.v ? ' 공격 예상 · 대상 ' + TYPES[p.q.v.t].name : ' 이동 예상';
         const label =
             (p.q
-                ? readinessText(delayMs) + ' ' + target + ' 예상'
-                : (delayMs ? '충전 ' + secondsLeft(delayMs) + ' · ' : '') + p.reason) +
+                ? readinessText(delayMs) + prediction
+                : (delayMs ? '충전까지 ' + secondsLeft(delayMs) + ' · ' : '') + p.reason) +
             (p.q?.via ? ' · 징검다리' : '') +
             (p.q?.screen ? ' · ' + viewCell(p.q.screen) + ' 발판' : '') +
             (risk.length ? ' · 반격 위험' : '');
@@ -1086,7 +1088,11 @@ function combatCaptions(effects) {
             const previous = chains.get(e.sourceId);
             const caption = previous ? previous.caption + ' → ' + name : name;
             chains.set(e.sourceId, { e, caption });
-        } else if (e.text) hits.push({ e, caption: e.text });
+        } else if (e.text) {
+            // FX text is part of the synchronized match snapshot. Localize only its caption.
+            const caption = e.text === '지휘 충전' ? '정예 지휘 · 충전' : e.text;
+            hits.push({ e, caption });
+        }
     }
     // Reserve the closest lines for ability names, then critical hits and counters.
     return [
@@ -1349,9 +1355,9 @@ function drawBoard() {
     }
     if (defense) drawDefenseBadges(defense, preview ? null : options);
     if (merging) {
-        drawForecastLabel('빈칸에 놓으면 구매 후 합성');
+        drawForecastLabel('빈칸에 놓으면 구매와 함께 합성돼요');
     } else if (preview) {
-        drawForecastLabel((defense ? '장군 위협 · ' : '공개 기물 기준 · ') + preview.label);
+        drawForecastLabel((defense ? '장군 위협 · ' : '보이는 기물 기준 · ') + preview.label);
     } else if (options?.length) {
         if (mergePending) {
             options.forEach(({ candidate }, i) => {
@@ -1365,18 +1371,21 @@ function drawBoard() {
         } else {
             if (defense) {
                 drawForecastLabel(
-                    '공격 ' +
-                        readinessText(forecastDelay(options[0].candidate)) +
-                        ' · 이동 ' +
+                    readinessText(forecastDelay(options[0].candidate)) +
+                        ' 공격 · ' +
                         readinessText(forecastDelay(options[0].candidate, true)) +
-                        ' · 갈색 차단 · 파랑 보호',
+                        ' 이동 · 갈색은 차단 · 파란색은 보호',
                 );
             } else drawForecastKey(options[0].candidate);
         }
     }
     if (defense && !merging && !preview && !options?.length)
         drawForecastLabel(
-            '장군 위협 ' + defense.threats.length + '기 · 보호 가능 ' + defense.guards.size + '기',
+            '장군을 노리는 적 ' +
+                defense.threats.length +
+                '기 · 방어 가능한 아군 ' +
+                defense.guards.size +
+                '기',
         );
     drawCombatCaptions(effects, time);
     endLabels();
@@ -1450,7 +1459,6 @@ export {
     ART_RIGS,
     ART_PARTS,
     ART_PALETTES,
-    ART_NAMES,
     ART_ICONS,
     SYMBOL_ICONS,
     artSVG,

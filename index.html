@@ -3,13 +3,13 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-        <title>장기모리 · 실시간 오토배틀러</title>
+        <title>장기모리 · 자동 전투 장기 게임</title>
         <!-- bloom-pwa:start -->
         <link rel="manifest" href="manifest.webmanifest" />
         <meta name="theme-color" content="#79d3ff" />
         <meta
             name="description"
-            content="한 수의 배치, 열 초의 전투. 장기 기물을 모아 상대 장군을 쓰러뜨리는 실시간 전략 오토배틀러."
+            content="장기 기물을 모아 내 진영에 놓아 보세요. 기물들이 알아서 싸워요. 상대 장군을 쓰러뜨리면 승리!"
         />
         <link rel="icon" type="image/png" sizes="192x192" href="pwa/icon-192.png" />
         <link rel="apple-touch-icon" href="pwa/apple-touch-icon.png" />
@@ -19,7 +19,7 @@
         <meta property="og:title" content="장기모리" />
         <meta
             property="og:description"
-            content="한 수의 배치, 열 초의 전투. 장기 기물을 모아 상대 장군을 쓰러뜨리는 실시간 전략 오토배틀러."
+            content="장기 기물을 모아 내 진영에 놓아 보세요. 기물들이 알아서 싸워요. 상대 장군을 쓰러뜨리면 승리!"
         />
         <meta
             property="og:image"
@@ -62,7 +62,7 @@
                 <div class="menu-brand">
                     <div class="eyebrow">BLOOM · JANGGIMORI</div>
                     <h1>장기모리</h1>
-                    <p>한 수의 배치, 열 초의 전투</p>
+                    <p></p>
                 </div>
             </div>
             <div class="menu-actions">
@@ -92,7 +92,7 @@
                         </div>
                     </div>
                     <div class="phase">
-                        <span id="roundLabel">ROUND 1</span><b id="clock">배치</b>
+                        <span id="roundLabel">1라운드</span><b id="clock">배치</b>
                     </div>
                     <div class="team right">
                         <div class="team-name" id="enemyTeam">한 · AI</div>
@@ -107,12 +107,12 @@
                 <details class="game-menu" id="gameMenu">
                     <summary aria-label="게임 메뉴">메뉴</summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.24.3</span></strong>
+                        <strong>장기모리 <span id="version">v0.24.4</span></strong>
                         <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
                         <button class="small" id="reportMenu" hidden>이전 전투 기록</button>
-                        <button class="small" id="helpBtn">기물·규칙</button>
+                        <button class="small" id="helpBtn">기물과 규칙</button>
                         <button class="small" id="settingsBtn" type="button">설정</button>
-                        <button class="small" id="resetBtn">메인</button>
+                        <button class="small" id="resetBtn">메인으로</button>
                     </div>
                 </details>
                 <div class="timer"><i id="timerBar"></i></div>
@@ -125,7 +125,7 @@
                                 id="board"
                                 width="760"
                                 height="650"
-                                aria-label="장기판: 구매한 기물을 선택하고 내 진영의 빈 교차점을 누르세요"
+                                aria-label="장기판: 대기석에서 기물을 고른 뒤 내 진영의 빈칸을 눌러 주세요"
                             ></canvas>
                             <svg
                                 id="boardLabels"
@@ -197,7 +197,7 @@
                             </div>
                             <div class="boardhint">
                                 <span id="boardHint" role="status"
-                                    >기물을 구매해 아군 진영에 배치하세요.</span
+                                    >기물을 사서 내 진영에 놓아 보세요.</span
                                 >
                                 <button id="tutorialExit" class="tutorial-exit" hidden>
                                     건너뛰기
@@ -210,8 +210,8 @@
                         </div>
                         <div class="dock-tools">
                             <div class="wallet">
-                                <span class="coins" id="gold">10 G</span>
-                                <span class="income">수입 <b id="income">+6 G</b></span>
+                                <span class="coins" id="gold">10G</span>
+                                <span class="income">수입 <b id="income">+6G</b></span>
                             </div>
                             <span class="bench-count" title="대기석"
                                 ><span class="sr-only">대기석 </span
@@ -264,7 +264,8 @@
             <div class="duel-card">
                 <h2 id="augmentTitle">전술 증강</h2>
                 <p>
-                    이번 경기에 쓸 증강 하나를 골라요.<br />병종 증강은 2성에 열리고 3성에 강해져요.
+                    이번 경기에 쓸 증강을 하나 골라 주세요.<br />해당 기물이 2성이 되면 증강 효과가
+                    생기고, 3성이 되면 더 강해져요.
                 </p>
                 <button id="augmentRecap" type="button" hidden></button>
                 <div id="augmentChoices" class="augment-choices"></div>
@@ -341,11 +342,11 @@
         <dialog class="help duel-dialog" id="onlineLobby" aria-labelledby="onlineLobbyTitle">
             <div class="duel-card">
                 <h2 id="onlineLobbyTitle">1대1 대전</h2>
-                <p id="onlineLobbyStatus" role="status">상대와 연결할 방법을 선택하세요.</p>
+                <p id="onlineLobbyStatus" role="status">대전 상대를 찾는 방법을 골라 주세요.</p>
                 <div id="onlineChoices" class="duel-choices">
                     <button id="onlineFind" class="primary" type="button">자동 매칭</button>
                     <p id="queuePresence" class="duel-caption" aria-live="polite"></p>
-                    <button id="onlineHost" type="button">친구 초대 · 방 만들기</button>
+                    <button id="onlineHost" type="button">친구 초대 방 만들기</button>
                     <div class="duel-join">
                         <input
                             id="onlineCode"
@@ -371,13 +372,15 @@
             <div class="duel-card">
                 <h2 id="connectionTitle">연결 확인 중</h2>
                 <p id="connectionMessage" role="status"></p>
-                <button id="connectionRetry" class="primary" type="button" hidden>다시 대전</button>
-                <button id="connectionCopy" type="button">연결 진단 복사</button>
+                <button id="connectionRetry" class="primary" type="button" hidden>
+                    새 상대 찾기
+                </button>
+                <button id="connectionCopy" type="button">연결 정보 복사</button>
                 <textarea
                     id="connectionDiagnostics"
                     readonly
                     hidden
-                    aria-label="연결 진단"
+                    aria-label="연결 정보"
                 ></textarea>
                 <button id="connectionExit" type="button">메인으로 나가기</button>
             </div>
@@ -395,10 +398,10 @@
                 <div class="movement-cards" id="movementCards"></div>
                 <div class="guide-summary">
                     <span><b>목표</b> 상대 장군 처치</span>
-                    <span><b>상점</b> 탭 구매 · 길게 정보 · 끌어 배치</span>
-                    <span><b>성장</b> 같은 병과·등급 3개 합성</span>
+                    <span><b>상점</b> 탭해서 구매 · 길게 눌러 정보 확인 · 끌어서 배치</span>
+                    <span><b>성장</b> 종류와 등급이 같은 기물 3기를 모으면 합성돼요.</span>
                     <span><b>오행</b> <span id="guideSynergy"></span></span>
-                    <span><b>전투</b> PvP 10초 · PvE 최대 30초</span>
+                    <span><b>전투</b> 대전 최대 10초 · 보스전 최대 30초</span>
                 </div>
                 <button id="closeHelp" class="primary" autofocus>확인</button>
             </div>

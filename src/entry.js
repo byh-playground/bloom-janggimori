@@ -19,8 +19,8 @@ const unbind = bindBootProgress(boot, {
     labels: {
         modules: '게임 준비 중',
         audio: '소리 준비 중',
-        parts: '기물 불러오는 중',
-        sprites: '기물 준비 중',
+        parts: '기물 그림 불러오는 중',
+        sprites: '기물 조립 중',
         boss: '보스 준비 중',
         scene: '전장 준비 중',
     },
@@ -39,7 +39,9 @@ try {
     console.error(error);
     boot.fail(error);
     document.getElementById('bootStatus').textContent =
-        '게임을 준비하지 못했어요. 연결과 그래픽 가속을 확인해 주세요.';
+        error.message === 'WebGL 2 required'
+            ? '게임 화면을 열 수 없어요. 브라우저에서 그래픽 가속을 켜거나 WebGL 2를 지원하는 브라우저로 열어 주세요.'
+            : '게임을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.';
     const retry = document.getElementById('bootRetry');
     retry.hidden = false;
     retry.onclick = () => location.reload();

@@ -30,7 +30,7 @@ export const BOSS_TYPES = Object.freeze({
         pattern: 'slam',
         impact: { direction: 'radial', push: 2.5, lift: 6 },
         role: '범위 압박',
-        movement: '한 칸씩 접근하고 주변 8칸을 내려찍는다.',
+        movement: '한 칸씩 다가와 주변 8칸을 내려찍어요.',
     },
     bb: {
         name: '산멧돼지',
@@ -49,7 +49,7 @@ export const BOSS_TYPES = Object.freeze({
         impact: { direction: 'forward', push: 5, lift: 5 },
         role: '직선 돌진',
         movement:
-            '적이 붙으면 제자리에서 반원 5칸을 휩쓴다. 아니면 최대 5칸 돌진하며 세 번째 칸부터 양옆도 공격한다.',
+            '아군이 가까이 붙으면 주변 5칸을 반원 모양으로 휩쓸어요. 떨어져 있으면 최대 5칸까지 돌진하고, 세 번째 칸부터는 양옆도 공격해요.',
     },
     bg: {
         name: '산군 호랑이',
@@ -66,7 +66,7 @@ export const BOSS_TYPES = Object.freeze({
         impact: { direction: 'radial', push: 3.5, lift: 7 },
         role: '도약 습격',
         movement:
-            '적이 붙으면 제자리에서 반원 5칸을 휩쓴다. 아니면 먼 기물 옆으로 도약해 착지점과 상하좌우, 전방 대각선 두 칸을 공격한다.',
+            '아군이 가까이 붙으면 주변 5칸을 반원 모양으로 휩쓸어요. 떨어져 있으면 멀리 있는 아군 옆으로 뛰어들어 착지한 칸과 상하좌우 4칸, 앞쪽 대각선 2칸을 공격해요.',
     },
 });
 const ORDER = Object.keys(BOSS_TYPES);

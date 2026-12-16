@@ -21,6 +21,9 @@ const bestFirst = (a, b) =>
 const nameOf = (u) =>
     (u.summoned ? '지원 ' : '') + TYPES[u.t].name + (u.t === 'k' ? '' : ' ' + u.star + '성');
 const number = (n) => n.toLocaleString('ko-KR');
+function metricValue(key, value) {
+    return number(value) + (key === 'kills' ? '기' : key === 'procs' ? '회' : '');
+}
 // Use the frozen report: the shop may have merged or sold the original piece.
 function roundHighlight(units) {
     const ranked = units.slice().sort(bestFirst);
@@ -32,7 +35,7 @@ function roundHighlight(units) {
         return {
             unit: survivor,
             metric: 'taken',
-            label: nameOf(survivor) + ' · HP ' + survivor.hp + ' 생존',
+            label: nameOf(survivor) + ' · 체력 ' + survivor.hp + '로 생존',
         };
     let streak = null;
     for (const unit of ranked) {
@@ -51,11 +54,16 @@ function roundHighlight(units) {
     if (!unit) return null;
     const metric = ['dealt', 'healed', 'kills'].find((key) => unit[key] > 0);
     if (!metric) return null;
-    const stat = metric === 'dealt' ? '피해' : metrics[metric];
     return {
         unit,
         metric,
-        label: 'MVP ' + nameOf(unit) + ' · ' + stat + ' ' + number(unit[metric]),
+        label:
+            'MVP ' +
+            nameOf(unit) +
+            ' · ' +
+            metrics[metric] +
+            ' ' +
+            metricValue(metric, unit[metric]),
     };
 }
 
@@ -65,7 +73,7 @@ function headline(report, side) {
             ? '보스 처치'
             : side.units.some((u) => u.t === 'k' && u.dead)
               ? '장군 전사'
-              : '시간 종료';
+              : '시간 초과';
     if (side.won === null) return '대전 결과';
     return side.won ? '승리' : '패배';
 }
@@ -134,7 +142,7 @@ function hpChange(unit, support) {
     const hp = unit.hp;
     const recovery = support.received + support.self;
     return `<div class="hp-change">
-        <span>${unit.t === 'k' ? '장군 ' : ''}HP ${number(unit.startHp)} → <b class="${unit.dead ? 'lost-hp' : 'survived-hp'}">${number(hp)}</b></span>
+        <span>${unit.t === 'k' ? '장군 ' : ''}체력 ${number(unit.startHp)} → <b class="${unit.dead ? 'lost-hp' : 'survived-hp'}">${number(hp)}</b></span>
         <span class="lost-hp">피해 ${unit.taken ? '−' + number(unit.taken) : '0'}</span>
         <span class="restored-hp">회복 ${recovery ? '+' + number(recovery) : '0'}</span>
     </div>`;
@@ -156,18 +164,18 @@ function supportDetails(u, index) {
         unguarded -= item.hits;
         const target = index.get(item.id).unit;
         allies.push(
-            `<div class="support-pair"><span>${participantLabel(target)}</span><span>보호 ${item.attempts} · 반격 ${item.hits}${item.healed ? ' · 회복 +' + number(item.healed) : ''}</span></div>`,
+            `<div class="support-pair"><span>${participantLabel(target)}</span><span>보호 시도 ${item.attempts}회 · 반격 적중 ${item.hits}회${item.healed ? ' · 회복 +' + number(item.healed) : ''}</span></div>`,
         );
     }
     return `<div class="support-details">
         <div class="healing-totals">
-            <span>준 회복 <b>${number(u.healed - info.self)}</b></span>
-            <span>받은 회복 <b>${number(info.received)}</b></span>
-            <span>자가 회복 <b>${number(info.self)}</b></span>
+            <span>아군 회복량 <b>${number(u.healed - info.self)}</b></span>
+            <span>받은 회복량 <b>${number(info.received)}</b></span>
+            <span>자가 회복량 <b>${number(info.self)}</b></span>
         </div>
-        ${info.received ? '<div>회복 출처 · ' + healingSources(info) + '</div>' : ''}
-        <div>보호 시도 ${u.protections}회 · 반격 적중 ${u.counters}회${unguarded ? ' (빈칸 ' + unguarded + '회)' : ''}</div>
-        ${allies.length ? '<div class="support-targets">보호 대상별 기여</div>' + allies.join('') : ''}
+        ${info.received ? '<div>회복해 준 아군 · ' + healingSources(info) + '</div>' : ''}
+        <div>보호 시도 ${u.protections}회 · 반격 적중 ${u.counters}회${unguarded ? ' (빈칸을 노린 공격에 ' + unguarded + '회)' : ''}</div>
+        ${allies.length ? '<div class="support-targets">아군별 보호 기록</div>' + allies.join('') : ''}
     </div>`;
 }
 
@@ -180,7 +188,7 @@ function defenseDetails(report, side) {
         ${general ? hpChange(general, support) : ''}
         ${support?.received ? '<span class="restored-hp">장군 회복 · ' + healingSources(support) + '</span>' : ''}
         ${finisher ? '<b>결정타 · ' + finisher + '</b>' : ''}
-        ${source ? '<span>장군 최대 누적 피해 · ' + source + ' ' + number(amount) + ' 피해</span>' : ''}
+        ${source ? '<span>장군에게 가장 많은 피해를 준 적 · ' + source + ' (총 ' + number(amount) + ')</span>' : ''}
         <span>${stats}</span>
     </div>`;
 }
@@ -250,13 +258,13 @@ function unitRow(u, key, max, leader, index) {
     ${icon({ ...u, s: player })}
     <span class="report-unit"><b>${nameOf(u)}${leader ? ' <em>MVP</em>' : ''}</b><small>${tags}</small></span>
     <span class="report-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
-    <b class="report-amount">${number(total)}</b>
+    <b class="report-amount">${metricValue(key, total)}</b>
     </summary>
     <div class="report-info">
     ${hpChange(u, index.get(u.id))}
     ${Object.entries(metrics)
         .filter(([k]) => k !== 'healed' && k !== 'taken')
-        .map(([k, label]) => '<span>' + label + ' ' + number(count(u, k)) + '</span>')
+        .map(([k, label]) => '<span>' + label + ' ' + metricValue(k, count(u, k)) + '</span>')
         .join('')}
     ${supportDetails(u, index)}
     ${procs ? '<strong>' + procs + '</strong>' : ''}
@@ -274,7 +282,9 @@ function renderRanking(key) {
     for (const b of body.querySelectorAll('[data-metric]'))
         b.setAttribute('aria-pressed', String(b.dataset.metric === key));
     $('reportTotal').textContent =
-        (key === 'healed' ? '준 회복 + 자가 회복' : metrics[key] + ' 합계') + ' ' + number(total);
+        key === 'healed'
+            ? '총 회복량 ' + number(total) + ' (아군 + 자신)'
+            : metrics[key] + ' 합계 ' + metricValue(key, total);
     $('reportRows').dataset.stat = key;
     const index = supportIndex(side.units);
     $('reportRows').innerHTML = units
@@ -285,13 +295,12 @@ function showReport(focus = null) {
     if (!current) return;
     $('gameMenu').open = false;
     const side = current.sides[player];
-    $('reportMode').textContent =
-        'ROUND ' + current.round + '  /  ' + (current.raid ? 'PvE · 레이드' : 'PvP · 대전');
+    $('reportMode').textContent = current.round + '라운드 · ' + (current.raid ? '보스전' : '대전');
     $('reportTitle').textContent = headline(current, side) + ' · 아군 기록';
     const stats = [
         ['아군 손실', side.losses + '기'],
         current.raid ? ['보스 보상', '+' + side.raidGold + 'G'] : ['적 처치', side.kills + '기'],
-        ['장군 피해', number(side.kingDamage)],
+        ['장군이 받은 피해', number(side.kingDamage)],
         ['라운드 수입', '+' + side.income + 'G'],
     ];
     body.innerHTML = `<div class="report-stats">${stats.map(([k, v]) => '<div><span>' + k + '</span><strong>' + v + '</strong></div>').join('')}</div>
@@ -299,9 +308,15 @@ function showReport(focus = null) {
     <div class="report-metrics" role="group" aria-label="기여도 정렬">${Object.entries(metrics)
         .map(([k, label]) => '<button type="button" data-metric="' + k + '">' + label + '</button>')
         .join('')}</div>
-    <div class="report-subline"><b id="reportTotal" aria-live="polite"></b><span>기물 선택 시 상세</span></div>
+    <div class="report-subline"><b id="reportTotal" aria-live="polite"></b><span>기물을 눌러 자세히 보기</span></div>
     <div id="reportRows"></div>
-    <details class="report-note"><summary>전투 기록 읽는 법</summary>시작 위치는 내 왼쪽 아래가 A1입니다. 피해는 보호막과 초과 피해를 뺀 HP 감소량입니다. 보호 시도는 아군이 공격받아 반격을 시작할 때 셉니다. 반격은 적과 접촉해야 적중하며 빈칸을 노린 공격에도 발동합니다. 준 회복과 받은 회복은 아군 간 회복만 셉니다. MVP는 가한 피해, 회복, 처치 순으로 정합니다.</details>`;
+    <details class="report-note"><summary>전투 기록 읽는 법</summary>
+    <p>장기판 왼쪽 아래가 A1이에요. 기물 옆 좌표는 전투에 합류한 위치예요.</p>
+    <p>실제로 줄어든 체력만 피해량으로 기록해요. 보호막이 막은 피해와 남은 체력을 넘는 피해는 제외해요.</p>
+    <p>아군을 지키려고 반격을 시작하면 보호 시도 1회로 기록해요. 적이 빈칸을 노려도 반격할 수 있어요. 반격한 기물이 적과 맞닿아야 적중으로 기록해요.</p>
+    <p>아군 회복량은 다른 아군의 체력을 회복해 준 양이에요. 받은 회복량은 다른 아군이 내 체력을 회복해 준 양이에요. 스스로 회복한 양은 따로 표시해요.</p>
+    <p>피해를 가장 많이 준 기물이 MVP예요. 동점이면 회복량, 그다음에는 처치 수를 비교해요.</p>
+    </details>`;
     renderRanking(focus?.metric ?? 'dealt');
     $('returnReport').textContent = $('augmentDialog').open
         ? '증강 선택으로'
@@ -364,11 +379,11 @@ export function renderRoundReport(picked, glyph, skinMode) {
     }
     const result = current.raid
         ? (side.won ? '보스 처치 ' : '보상 ') + '+' + side.raidGold + 'G'
-        : '처치 ' + side.kills;
+        : '적 ' + side.kills + '기 처치';
     const outcome = [
         result,
-        side.losses && '손실 ' + side.losses,
-        side.kingDamage && '장군 피해 ' + side.kingDamage,
+        side.losses && '아군 ' + side.losses + '기 손실',
+        side.kingDamage && '장군 체력 −' + side.kingDamage,
     ]
         .filter(Boolean)
         .join(' · ');

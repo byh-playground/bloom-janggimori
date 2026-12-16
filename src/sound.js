@@ -176,7 +176,7 @@ async function loadSettings() {
     } catch (error) {
         settings?.dispose();
         settings = null;
-        report('소리 설정을 저장할 수 없어 이번 실행에서만 적용됩니다.', error);
+        report('소리 설정을 저장하지 못했어요. 게임을 닫을 때까지만 적용돼요.', error);
         return null;
     }
 }
@@ -290,7 +290,7 @@ export function initSound(boot) {
         player = new AudioPlayer({
             ...MIX,
             settings: saved,
-            onSaveError: (error) => report('소리 설정 저장 실패', error),
+            onSaveError: (error) => report('소리 설정을 저장하지 못했어요.', error),
         });
         refreshControls();
         await preloadBuffers(() => {
@@ -301,7 +301,7 @@ export function initSound(boot) {
         if (!disposed) {
             // The bank is optional. Cancel outstanding requests and stop counting late decodes.
             abort.abort();
-            report('소리를 준비하지 못했습니다. 게임은 계속할 수 있어요.', error);
+            report('소리를 불러오지 못했어요. 게임은 계속할 수 있어요.', error);
             if (remaining) boot.advance('audio', remaining);
         }
     });

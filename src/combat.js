@@ -73,8 +73,8 @@ const actionLabel = (k) =>
         settle: '착지',
         summon: '지원군 합류',
         airborne: '공중',
-        shove: '밀림',
-        recover: '착지 복귀',
+        shove: '밀려나는',
+        recover: '착지 후 복귀',
         counter: '반격',
         counterCapture: '반격',
         move: '이동',
@@ -528,7 +528,7 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
     if (protecting.length)
         return {
             kind: 'wait',
-            reason: '아군 보호 대기',
+            reason: '아군을 지키려고 대기 중',
             protecting,
             ...(!ready(u, now) ? { remainingMs: Math.max(0, u.readyAtMs - now) } : {}),
         };
@@ -584,7 +584,7 @@ function planActions(
             if (p.kind === 'move' || p.kind === 'attack')
                 out.set(guard.id, {
                     kind: 'wait',
-                    reason: '아군 보호 대기',
+                    reason: '아군을 지키려고 대기 중',
                     protecting: [{ x, y }],
                 });
         }
@@ -619,7 +619,8 @@ function planActions(
                           : v.s - u.s)
                 );
             });
-            for (const id of ids.slice(1)) out.set(id, { kind: 'wait', reason: '이동 경로 경합' });
+            for (const id of ids.slice(1))
+                out.set(id, { kind: 'wait', reason: '목적지가 겹쳐 대기 중' });
         }
     return out;
 }
