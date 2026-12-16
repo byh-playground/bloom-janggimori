@@ -1508,7 +1508,9 @@ function validImpactState(u, state) {
                 a.interrupted.kind !== 'shove' &&
                 a.interrupted.kind !== 'recover' &&
                 Number.isFinite(a.interrupted.startMs) &&
-                Number.isFinite(a.interrupted.endMs) &&
+                Number.isFinite(
+                    a.interrupted.kind === 'strike' ? a.interrupted.hitMs : a.interrupted.endMs,
+                ) &&
                 point(a.interrupted.fromX, a.interrupted.fromY) &&
                 point(a.interrupted.toX, a.interrupted.toY)))
     );
@@ -1826,6 +1828,7 @@ export function validMatchState(snapshot) {
                 TIME.tickToMs(state.tick),
                 inside,
                 abilityFor(u, state.augments[u.s]),
+                TYPES[u.t],
             ),
         ) ||
         !validJudgments(state, byId) ||

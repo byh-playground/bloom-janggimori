@@ -295,7 +295,7 @@ GameKit 0.68.1의 boot 모듈로 게임 코드·사운드 디코드·기물 PNG 
 - 이동 중인 기물은 출발 칸을 막지만 피해와 충돌에서 제외한다. 보스 패턴은 예고한 칸에 판정하며 일반 기물의 공격으로 보스 행동을 잠그지 않는다.
 - 온라인 스냅샷 형식은 유지하고 매칭 버전을 janggimori-duel-25로 올린다.
 
-## v0.28.0 일반 공격과 보호 반격
+## v0.28.0 일반 공격과 보호 반격 (v0.29.0에서 범위 공격으로 확장)
 
 - DEV-001·002에 따라 일반 기물은 공격 시작부터 행동 종료까지 하나의 `act`를 유지한다. `kind: 'strike'`의 `mode`는 직접 공격(direct)과 보호 반격(counter) 중 하나다. 두 경우 모두 targetId는 피해를 받을 상대를 가리킨다. protectedId는 보호할 아군이 있는 반격에만 쓴다.
 - 직접 공격의 effect는 normal, quake, locomotive 중 하나다. 치명타(critical)와 처치(killed)는 독립적으로 성립한다. 범위 피해로 적을 처치해도 공격 칸을 점유하지 않을 수 있다.
@@ -303,3 +303,19 @@ GameKit 0.68.1의 boot 모듈로 게임 코드·사운드 디코드·기물 PNG 
 - 결과가 없는 동안만 타격을 기다린다. resolveStrike가 한 번만 result를 복귀(return), 점유(capture), 밀어내기 점유(push) 중 하나로 정한다. 시작 좌표와 대상 칸은 유지한다. motion은 현재 결과에서 연출에 필요한 좌표와 구간을 계산하며 스냅샷에 쓰지 않는다.
 - 보스의 별도 예고와 다단 공격은 기존 패턴 시계를 유지한다. 기물의 충전, 판정과 물리 처리는 변경하지 않는다. 공통 피격 계약과 GameKit deterministic의 tickTime을 기준으로 판정과 연출을 분리한다.
 - 새 공격 구조를 기존 대전과 섞지 않도록 온라인 버전을 janggimori-duel-26으로 분리한다. 복원 시 모드·결과·대상·시간 관계를 검사한다.
+
+## v0.29.0 공격 모델 통합
+
+공격 한 타는 예고부터 접촉까지 같은 `kind: 'strike'` 객체를 쓴다. `mode`는 판정 대상, `pattern`은 동작과 피해 방식, `result`는 타격 후 위치를 결정한다. 매 틱 GameKit의 고정 시각을 사용하고, 렌더러는 motion이 계산한 예고와 발동 구간을 읽는다.
+
+| mode    | 판정 기준                        | pattern 예                                          | result                |
+| ------- | -------------------------------- | --------------------------------------------------- | --------------------- |
+| direct  | targetId와 지정 경로             | normal, quake, locomotive                           | return, capture, push |
+| counter | targetId와 보호 대상 protectedId | normal, judgment                                    | return, capture       |
+| area    | 예고한 cells의 현재 점유자       | sweep, charge, pounce, pierce, blast, bounce, burst | stay, land            |
+
+- startMs부터 hitMs까지가 공격 구간이다. 별도 준비 동작이 있을 때만 launchMs가 있다. 복귀나 착지가 접촉 뒤까지 이어질 때만 endMs를 사용한다. 일반 기물의 치명타와 처치 여부는 독립 값이다.
+- 직접 공격과 반격만 상대를 묶는다. 범위 공격은 타격 시점에 이동 중인 기물을 제외한다. warning은 구역을 피하는 zone과 타격 시각에 맞춰 회피하는 timed 중 하나다. 타수가 이를 결정하지 않는다.
+- 단발은 sequence가 없다. 연속 도약은 fixed의 remaining에 다음 타격 시각과 범위를 저장한다. 도탄과 연속 사격은 retarget으로 접촉 후 다음 대상을 구한다. 도탄은 빗나가면 끝나고 연속 사격은 다시 조준한다. 순번은 sequence.index에서만 읽는다.
+- startAction은 첫 타에서만 충전 비용을 차감한다. 후속 타격은 현재 행동이 유지될 때만 이어진다. 같은 틱의 보호 반격, 직접 공격, 낙뢰·파편, 보스 공격, 이동 도착 순서를 유지한다.
+- 보스 AI, 공격 범위 계산과 물리 충격은 각각 독립적으로 유지한다. 온라인 대전은 변경된 행동 형식을 구분하기 위해 janggimori-duel-27을 사용한다. 피격으로 중단된 공격은 hitMs가 있으면 종료 시각이 아직 없어도 복원할 수 있다.

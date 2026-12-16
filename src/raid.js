@@ -1,5 +1,5 @@
 // Deterministic raid definitions and board-pattern selection. All times are ms.
-import { RANGED } from './raid-ranged.js';
+import { RANGED, isShot } from './raid-ranged.js';
 import { statelessRandom } from '../vendor/deterministic.js';
 import { SOLO_PATTERNS, soloStrike } from './raid-patterns.js';
 
@@ -27,7 +27,7 @@ const MOBILE_ATTACKS = {
 };
 export function raidAttack(type, pattern) {
     if (type.melee?.pattern === pattern) return type.melee;
-    return type.tactics ? MOBILE_ATTACKS[pattern] : type;
+    return type.tactics ? MOBILE_ATTACKS[isShot(pattern) ? 'shot' : pattern] : type;
 }
 const STANDARD = {
     bt: {

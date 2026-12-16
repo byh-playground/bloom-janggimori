@@ -1,3 +1,4 @@
+import { isShot } from './strike.js';
 import { loadPbrMaps } from '../vendor/rendering.js';
 import { BOSS_TYPES } from './raid.js';
 import { viewProj } from './board-art.js';
@@ -130,7 +131,7 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const action = u.act;
     const pattern = action?.pattern ?? BOSS_TYPES[u.t].pattern;
     const sweep = pattern === 'sweep';
-    const profile = PROFILES[pattern];
+    const profile = PROFILES[isShot(pattern) ? 'shot' : pattern];
     const move = pose.kind === 'move';
     const strike = pose.kind === 'attack';
     const windup = pose.kind === 'windup';
@@ -139,8 +140,8 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const charge = windup ? phase : strike ? 1 - smooth(phase / 0.35) : 0;
     const landing = strike ? smooth((phase - 0.78) / 0.22) : recovery;
     const from = action ? viewProj(action.fromX, action.fromY) : p;
-    const to = action?.shot
-        ? viewProj(...action.shot.aim)
+    const to = action?.projectile
+        ? viewProj(...action.projectile.aim)
         : sweep
           ? viewProj(action.fromX + action.dx, action.fromY + action.dy)
           : action
@@ -150,8 +151,8 @@ export function drawBossArt(world, u, pos, p, depth, pose, wall, opacity, death,
     const dy = to.y - from.y;
     const distance = Math.hypot(dx, dy);
     const lateral = distance ? Math.abs(dx) / distance : 1;
-    const boardDx = action?.shot
-        ? action.shot.aim[0] - action.fromX
+    const boardDx = action?.projectile
+        ? action.projectile.aim[0] - action.fromX
         : sweep
           ? action.dx
           : action

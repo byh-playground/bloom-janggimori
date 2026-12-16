@@ -201,8 +201,8 @@ try {
         for (let i = 0; i < 300 && s.phase === 'battle'; i++) {
             g.step();
             if (!forecast && boss.act?.cells)
-                forecast = [boss.act, ...(boss.act.upcoming ?? [])].map((w) => [
-                    w.impactMs,
+                forecast = [boss.act, ...(boss.act.sequence?.remaining ?? [])].map((w) => [
+                    w.hitMs,
                     w.cells,
                 ]);
             for (const fx of s.fx) {
@@ -218,7 +218,11 @@ try {
         assert.deepEqual(plan, repeat);
         assert.equal(plan.kind, 'strike');
         assert.notDeepEqual([plan.x, plan.y], [4, 3]);
-        assert.ok(plan.waves.every((wave) => wave.cells.length > 0 && wave.cells.length <= 4));
+        assert.ok(
+            [plan, ...(plan.follow ?? [])].every(
+                (wave) => wave.cells.length > 0 && wave.cells.length <= 4,
+            ),
+        );
     }
     assert.notDeepEqual(mobile.origin, mobile.landing);
     assert.ok(mobile.forecast?.length);
@@ -1013,14 +1017,14 @@ try {
         g.startBattle();
         for (const v of s.units) v.readyAtMs = v === rook ? 100 : 40000;
         while (s.timeMs < 900) g.step();
-        const followUp = [rook.x, rook.act?.critical, rook.act?.effect];
+        const followUp = [rook.x, rook.act?.critical, rook.act?.pattern];
         const raids = [1, 2, 3].map((round) => {
             const { s, rook } = fixture(round, 4, 4, 2);
             const boss = bossFor(0);
             g.startBattle();
             for (const v of s.units) v.readyAtMs = v === rook || v === boss ? 100 : 40000;
             g.step();
-            const due = boss.act?.impactMs;
+            const due = boss.act?.hitMs;
             if (!due) throw Error('Expected boss windup');
             while (s.timeMs < 400) g.step();
             if (boss.act?.kind !== 'airborne' || rook.y !== 3 || rook.x !== 4)
@@ -1069,7 +1073,9 @@ try {
                 strike?.kind !== 'strike' ||
                 strike.mode !== 'direct' ||
                 strike.hitMs !== 400 ||
+                strike.pattern !== 'normal' ||
                 [
+                    'effect',
                     'windupStartMs',
                     'impactMs',
                     'contactMs',
@@ -1566,6 +1572,7 @@ try {
 
     // A real telegraph resolves once, regardless of whether its marked cells are occupied.
     const strikeCases = await page.evaluate(async () => {
+        const { motion } = await import('/src/strike.js');
         const { actionDisplay } = await import('/src/action-display.js');
         const g = window.__game;
         const model = await import('/src/game.js');
@@ -1612,24 +1619,25 @@ try {
             checkPeriod();
             const approachDeadline = atTick(boss.readyAtMs);
             const carried = model.gaugePct(boss, approachDeadline) - model.ATTACK_COST;
-            while (boss.act?.kind !== 'windup' && s.tick < 60) g.step();
+            while (boss.act?.kind !== 'strike' && s.tick < 60) g.step();
             if (
-                boss.act?.kind !== 'windup' ||
+                motion(boss.act, s.timeMs)?.kind !== 'windup' ||
                 s.timeMs !== approachDeadline ||
                 boss.y !== 4 ||
                 Math.abs(model.gaugePct(boss) - carried) > 0.1
             )
                 throw Error('The boss must attack at 100% and retain any excess charge');
             checkPeriod();
-            const { cells, endMs, impactMs: deadline } = boss.act;
+            const strike = boss.act;
+            const { cells, launchMs, hitMs: deadline } = strike;
             const readyAtMs = boss.readyAtMs;
             const cast = actionDisplay(boss);
             if (
                 !cast.cast ||
                 cast.progress !== 0 ||
                 cast.remainingMs !== spec.windupMs + spec.strikeMs ||
-                endMs !== s.timeMs + spec.windupMs ||
-                deadline !== endMs + spec.strikeMs ||
+                launchMs !== s.timeMs + spec.windupMs ||
+                deadline !== launchMs + spec.strikeMs ||
                 boss.readyAtMs !== readyAtMs
             )
                 throw Error('Turtle must commit one action and show time to impact');
@@ -1645,9 +1653,10 @@ try {
                 rook.readyAtMs = 20000;
             }
             const rookDeadline = rook.readyAtMs;
-            while (s.timeMs < endMs && s.tick < 100) g.step();
+            while (s.timeMs < launchMs && s.tick < 100) g.step();
             if (
-                boss.act?.kind !== 'attack' ||
+                boss.act !== strike ||
+                motion(strike, s.timeMs).kind !== 'attack' ||
                 boss.readyAtMs !== readyAtMs ||
                 actionDisplay(boss).remainingMs !== spec.strikeMs ||
                 rook.hp !== hp
@@ -1814,6 +1823,7 @@ try {
 
     // Both new attack areas must damage the squares shown during windup.
     const expandedStrikes = await page.evaluate(async () => {
+        const { motion } = await import('/src/strike.js');
         const g = window.__game;
         const { bossFor } = await import('/src/game.js');
         return [2, 3].map((round) => {
@@ -1827,9 +1837,10 @@ try {
             const boss = bossFor(0);
             for (const u of s.units) if (u !== boss) u.readyAtMs = 40000;
             while (!boss.act && s.timeMs < 2000) g.step();
-            if (boss.act?.kind !== 'windup') throw Error('Missing attack telegraph');
-            const { cells, impactMs } = boss.act;
-            while (s.timeMs < impactMs) g.step();
+            if (motion(boss.act, s.timeMs)?.kind !== 'windup')
+                throw Error('Missing attack telegraph');
+            const { cells, hitMs } = boss.act;
+            while (s.timeMs < hitMs) g.step();
             const impact = s.fx.find((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
             if (JSON.stringify(impact?.cells) !== JSON.stringify(cells))
                 throw Error('Raid warning and impact differ');
@@ -1841,6 +1852,7 @@ try {
         [7, 110, 435],
     ]);
     const sweeps = await page.evaluate(async () => {
+        const { motion } = await import('/src/strike.js');
         const g = window.__game;
         const { bossFor, raidDanger } = await import('/src/game.js');
         const { visual, drawBoard } = await import('/src/render.js');
@@ -1866,19 +1878,24 @@ try {
             const a = boss.act;
             if (
                 a?.pattern !== 'sweep' ||
-                a.kind !== 'windup' ||
-                a.endMs - a.startMs !== 500 ||
+                motion(a, s.timeMs).kind !== 'windup' ||
+                a.launchMs - a.startMs !== 500 ||
                 actionDisplay(boss).remainingMs !== 700
             )
                 throw Error('Expected a 500ms sweep windup');
             const danger = JSON.stringify(raidDanger(row[0]));
             drawBoard();
-            while (s.timeMs < a.endMs) g.step();
+            while (s.timeMs < a.launchMs) g.step();
             drawBoard();
             const pose = visual(boss, s.timeMs + 100);
-            if (pose.x !== 4 || pose.y !== 3 || pose.z !== 0 || boss.act.kind !== 'attack')
+            if (
+                pose.x !== 4 ||
+                pose.y !== 3 ||
+                pose.z !== 0 ||
+                motion(boss.act, s.timeMs)?.kind !== 'attack'
+            )
                 throw Error('Unexpected sweep movement');
-            while (s.timeMs < a.impactMs) g.step();
+            while (s.timeMs < a.hitMs) g.step();
             drawBoard();
             const impact = s.fx.find((e) => e.kind === 'raidImpact' && e.sourceId === boss.id);
             if (

@@ -85,8 +85,7 @@ function reserve(u, cell, board) {
 }
 
 const inMotion = (u) => u.act?.kind === 'airborne' || u.act?.kind === 'shove';
-const committed = (u) =>
-    pending(u.act, 'direct') || u.act?.kind === 'windup' || u.act?.kind === 'attack';
+const committed = (u) => pending(u.act, 'direct') || pending(u.act, 'area');
 
 function beginMotion(u, now, vx, vy, vz) {
     const flightMs = ((2 * vz) / GRAVITY) * 1000;

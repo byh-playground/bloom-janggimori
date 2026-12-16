@@ -5,7 +5,7 @@ import { actionLabel, boundaryMs, cdState } from './combat.js';
 
 // Use the same simulation boundary for the pose, trail and gauge.
 export function actionPhase(action, timeMs) {
-    const a = motion(action);
+    const a = motion(action, S.timeMs);
     const endMs = boundaryMs(a.endMs);
     // Stay at the strike point through the guard's impact without extending recovery.
     if (a.kind === 'return' && a.resumeMs !== undefined) {
@@ -30,9 +30,21 @@ export function gaugeLabel(pct) {
 
 export const actionEnded = (u) => S.phase === 'battle' && S.raid?.[raidSide(u)].done;
 
+function strikeLabel({ kind, pattern, projectile, sequence }) {
+    if (projectile) return RANGED[pattern].name;
+    if (sequence?.type === 'fixed' && (sequence.index || sequence.remaining.length)) {
+        const number = sequence.index + 1;
+        return number + '/' + (number + sequence.remaining.length) + '타';
+    }
+    if (pattern === 'sweep') return '반원 휩쓸기';
+    if (pattern === 'shot') return '이동 사격';
+    if (pattern === 'melee') return '근접 타격';
+    return kind === 'windup' ? '공격 준비' : '공격 중';
+}
+
 export function actionDisplay(u, timeMs = S.timeMs) {
     if (actionEnded(u)) return { label: '전투 종료', ended: true, progress: 0, color: '#a6b9be' };
-    const a = motion(u.act);
+    const a = motion(u.act, S.timeMs);
     if (!a) {
         const cd = cdState(u, timeMs);
         return {
@@ -49,23 +61,11 @@ export function actionDisplay(u, timeMs = S.timeMs) {
         };
     }
     if (a.kind === 'windup' || a.kind === 'attack') {
-        const endMs = boundaryMs(a.cells ? a.impactMs : a.hitMs);
-        const durationMs = endMs - (a.cells ? a.windupStartMs : a.startMs);
+        const endMs = boundaryMs(a.hitMs);
+        const durationMs = endMs - u.act.startMs;
         const remainingMs = Math.max(0, endMs - timeMs);
         return {
-            label: a.shot
-                ? RANGED[a.shot.mode].name
-                : a.upcoming && (a.upcoming.length || a.waveIndex)
-                  ? a.waveIndex + 1 + '/' + (a.waveIndex + a.upcoming.length + 1) + '타'
-                  : a.pattern === 'sweep'
-                    ? '반원 휩쓸기'
-                    : a.pattern === 'shot'
-                      ? '이동 사격'
-                      : a.pattern === 'melee'
-                        ? '근접 타격'
-                        : a.kind === 'windup'
-                          ? '공격 준비'
-                          : '공격 중',
+            label: strikeLabel(a),
             cast: true,
             progress: clamp(1 - remainingMs / durationMs, 0, 1),
             remainingMs,
