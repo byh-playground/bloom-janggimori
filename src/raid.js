@@ -25,8 +25,8 @@ const MOBILE_ATTACKS = {
     slam: { windupMs: 500, strikeMs: 300, impact: { direction: 'radial', push: 2.5, lift: 6 } },
 };
 export function raidAttack(type, pattern) {
-    if (type.tactics) return MOBILE_ATTACKS[pattern];
-    return type.melee && type.melee.pattern === pattern ? type.melee : type;
+    if (type.melee?.pattern === pattern) return type.melee;
+    return type.tactics ? MOBILE_ATTACKS[pattern] : type;
 }
 const STANDARD = {
     bt: {
@@ -86,7 +86,19 @@ const ROSTER_IDS = Object.keys(SOLO_PATTERNS);
 export const BOSS_COUNT = ROSTER_IDS.length;
 export const BOSS_TYPES = Object.freeze({
     ...STANDARD,
-    ...Object.fromEntries(ROSTER_IDS.map((id) => [id, { ...STANDARD.bt, ...SOLO_PATTERNS[id] }])),
+    ...Object.fromEntries(
+        ROSTER_IDS.map((id) => [
+            id,
+            {
+                ...STANDARD.bt,
+                ...SOLO_PATTERNS[id],
+                melee: SWEEP,
+                movement:
+                    SOLO_PATTERNS[id].movement +
+                    ' 가까이 붙으면 제자리에서 주변 5칸을 반원 모양으로 휩쓸어요.',
+            },
+        ]),
+    ),
 });
 
 // Reconstruct the same permutation for the solo board and reports without
@@ -148,7 +160,15 @@ function meleeSweep(boss, inside, at) {
             };
         }
     }
-    return best;
+    return {
+        kind: 'strike',
+        pattern: SWEEP.pattern,
+        x: boss.x,
+        y: boss.y,
+        cells: best.cells,
+        dx: best.dx,
+        dy: best.dy,
+    };
 }
 export const isRaidRound = (round, bossMode = false) =>
     bossMode ? round >= 1 && round <= BOSS_COUNT : round <= 3 || round % 3 === 0;
@@ -197,25 +217,17 @@ export function raidPlan(boss, players, board, width, height, nowMs = 0) {
                     cells.push([x + dx, y + dy]);
         return cells;
     };
+    const sweep = type.melee ? meleeSweep(boss, inside, at) : null;
     if (type.tactics) {
-        return soloStrike(type, { boss, targets, inside, at, ring: RING, nowMs });
+        return soloStrike(type, { boss, targets, inside, at, ring: RING, nowMs, sweep });
     }
+    if (sweep) return sweep;
     // Add the two cells perpendicular to a cardinal direction.
     const addFlanks = (cells, x, y, dx, dy) => {
         if (inside(x - dy, y + dx)) cells.push([x - dy, y + dx]);
         if (inside(x + dy, y - dx)) cells.push([x + dy, y - dx]);
     };
     const strike = (cells, x, y) => ({ kind: 'strike', pattern: type.pattern, cells, x, y });
-    if (type.melee) {
-        const sweep = meleeSweep(boss, inside, at);
-        if (sweep)
-            return {
-                ...strike(sweep.cells, boss.x, boss.y),
-                pattern: type.melee.pattern,
-                dx: sweep.dx,
-                dy: sweep.dy,
-            };
-    }
     const bestStrike = (plans) =>
         plans
             .map((plan) => ({
