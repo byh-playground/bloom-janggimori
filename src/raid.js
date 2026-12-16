@@ -17,7 +17,15 @@ const SWEEP = Object.freeze({
     strikeMs: 200,
     impact: { direction: 'radial', push: 5, lift: 7.5 },
 });
+const MOBILE_ATTACKS = {
+    melee: { windupMs: 500, strikeMs: 300, impact: { direction: 'radial', push: 2.5, lift: 3 } },
+    charge: { windupMs: 500, strikeMs: 400, impact: { direction: 'forward', push: 5, lift: 5 } },
+    pounce: { windupMs: 500, strikeMs: 500, impact: { direction: 'radial', push: 3.5, lift: 5 } },
+    shot: { windupMs: 500, strikeMs: 500, impact: { direction: 'radial', push: 1, lift: 1 } },
+    slam: { windupMs: 500, strikeMs: 300, impact: { direction: 'radial', push: 2.5, lift: 6 } },
+};
 export function raidAttack(type, pattern) {
+    if (type.tactics) return MOBILE_ATTACKS[pattern];
     return type.melee && type.melee.pattern === pattern ? type.melee : type;
 }
 const STANDARD = {
@@ -159,7 +167,7 @@ export function raidSpec(round, bossMode = false, matchSeed = 1) {
         tier,
     };
 }
-export function raidPlan(boss, players, board, width, height) {
+export function raidPlan(boss, players, board, width, height, nowMs = 0) {
     const type = BOSS_TYPES[boss.t];
     const inside = (x, y) => x >= 0 && x < width && y >= 0 && y < height;
     const at = (x, y) => (inside(x, y) ? board[y * width + x] : null);
@@ -189,20 +197,8 @@ export function raidPlan(boss, players, board, width, height) {
                     cells.push([x + dx, y + dy]);
         return cells;
     };
-    if (type.shape) {
-        return (
-            soloStrike(type, {
-                boss,
-                targets,
-                width,
-                height,
-                inside,
-                at,
-                around,
-                dirs: DIRS,
-                ring: RING,
-            }) ?? approach()
-        );
+    if (type.tactics) {
+        return soloStrike(type, { boss, targets, inside, at, ring: RING, nowMs });
     }
     // Add the two cells perpendicular to a cardinal direction.
     const addFlanks = (cells, x, y, dx, dy) => {
