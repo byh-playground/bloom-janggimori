@@ -30,7 +30,14 @@ export function actionDisplay(u, timeMs = S.timeMs) {
         const cd = cdState(u, timeMs);
         return {
             ...cd,
-            label: cd.moveReady ? '이동 가능' : cd.ready ? '공격 가능' : '충전 중',
+            label:
+                cd.ready && !cd.available
+                    ? '피격 대기'
+                    : cd.moveReady
+                      ? '이동 가능'
+                      : cd.ready
+                        ? '공격 가능'
+                        : '충전 중',
             color: cd.moveReady ? '#83c9ff' : cd.ready ? '#65e6ae' : '#f5b24d',
         };
     }

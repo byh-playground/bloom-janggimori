@@ -1046,6 +1046,53 @@ try {
         function advance(s, until) {
             while (s.phase === 'battle' && s.timeMs < until) g.step();
         }
+        function contactPriority() {
+            reset([]);
+            const pawn = g.unit('p', 0, 1, 4, 5, 'fire');
+            const rook = g.unit('r', 0, 1, 0, 4, 'fire');
+            const target = g.unit('r', 1, 2, 4, 4, 'wood');
+            const late = g.unit('p', 0, 1, 5, 4, 'fire');
+            const s = battle(pawn, rook, target, late);
+            pawn.readyAtMs = rook.readyAtMs = 100;
+            target.readyAtMs = late.readyAtMs = 200;
+            advance(s, 200);
+            if (
+                pawn.act?.target !== target.id ||
+                rook.act?.target !== target.id ||
+                !g.cdState(target).ready ||
+                g.canStart(target) ||
+                late.act
+            )
+                throw Error('Charge must continue but block new attacks against the recipient');
+            advance(s, 300);
+            if (pawn.act?.kind !== 'return' || target.act || late.act || g.canStart(target))
+                throw Error('The first hit must not release a second pending hit');
+            advance(s, 400);
+            if (rook.act?.kind !== 'return' || target.act?.target !== late.id || late.act)
+                throw Error('Recipient must act before a fresh attack on the last contact tick');
+        }
+        function guardPriority(pinned) {
+            reset([]);
+            const guard = g.unit('g', 0, 1, 3, 7, 'fire');
+            const ally = g.unit('p', 0, 1, 4, 7, 'wood');
+            const rook = g.unit('r', 1, 1, 4, 6, 'fire');
+            const flank = g.unit('r', 1, 1, 3, 4, 'wood');
+            const s = battle(guard, ally, rook, flank);
+            const hp = rook.hp;
+            rook.readyAtMs = 100;
+            if (pinned) flank.readyAtMs = 200;
+            guard.readyAtMs = 300;
+            advance(s, 400);
+            if (
+                pinned
+                    ? flank.act?.target !== guard.id || rook.hp !== hp || g.canStart(guard)
+                    : guard.act?.kind !== 'counter' || rook.hp >= hp
+            )
+                throw Error('Only a free guard can counter at the attack contact');
+        }
+        contactPriority();
+        guardPriority(false);
+        guardPriority(true);
         function judgment(star, escape = false) {
             reset(['guardian', 'judgment']);
             const guard = g.unit('g', 0, star, 3, 7, 'fire');
