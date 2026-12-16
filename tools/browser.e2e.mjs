@@ -2057,8 +2057,7 @@ try {
             const pawn = g.unit('p', 1, 1, 2, 3);
             s.units = [g.king(0), king, rook, pawn];
             g.startBattle();
-            // A one-cell step lasts two ticks. Starting at 100ms escapes; starting
-            // at 200ms ties the rook's impact at 400ms, so damage resolves first.
+            // Readiness to move cannot demote the king or cancel a committed hit.
             rook.readyAtMs = 100;
             king.readyAtMs += kingMoveMs - moveReadyAtMs(king);
             pawn.readyAtMs += pawnMoveMs - moveReadyAtMs(pawn);
@@ -2073,9 +2072,9 @@ try {
         return [firstAttack(100, 200), firstAttack(200, 200), firstAttack(100, 100)];
     });
     assert.deepEqual(targetChoices, [
-        ['pawn', 40],
         ['king', 40],
-        ['king', 0],
+        ['king', 40],
+        ['king', 40],
     ]);
     const impacts = await page.evaluate(async () => {
         const g = window.__game;
