@@ -286,12 +286,4 @@ async function loadRigArt(world, boot) {
             SYMBOL_ICONS[key] = portrait(type, side, true);
         }
 }
-export {
-    ART_RIGS,
-    ART_PALETTES,
-    ART_SCALE,
-    ART_ICONS,
-    ART_EMBLEMS,
-    SYMBOL_ICONS,
-    loadRigArt,
-};
+export { ART_RIGS, ART_PALETTES, ART_SCALE, ART_ICONS, ART_EMBLEMS, SYMBOL_ICONS, loadRigArt };
