@@ -109,6 +109,8 @@ export function bossVisualMotion(u, action, phase) {
     };
 }
 const PROFILES = {
+    melee: { windup: 0.13, stretch: 0.09, tilt: 0.25, recovery: 0.12, legSwing: 0.2 },
+    shot: { windup: 0.13, stretch: 0.06, tilt: 0.12, recovery: 0.12, legSwing: 0.2 },
     sweep: { windup: 0.13, stretch: 0.09, tilt: 0.25, recovery: 0.12, legSwing: 0.1 },
     slam: { windup: 0.18, stretch: 0.08, tilt: 0.07, recovery: 0.24, legSwing: 0.16 },
     charge: { windup: 0.22, stretch: 0.23, tilt: 0.2, recovery: 0.16, legSwing: 0.29 },

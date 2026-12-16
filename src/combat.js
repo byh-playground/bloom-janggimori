@@ -1151,7 +1151,7 @@ function continueStrike(boss, action) {
     // Only the first strike spends charge. Rebase motion on the actual landing,
     // while the advertised cells and deadlines remain fixed.
     const now = S.timeMs;
-    const launchMs = next.impactMs - TYPES[boss.t].strikeMs;
+    const launchMs = next.impactMs - raidAttack(TYPES[boss.t], next.pattern).strikeMs;
     const preparing = launchMs > now;
     const follow = {
         ...next,
@@ -1172,6 +1172,17 @@ function continueStrike(boss, action) {
 }
 function resolveBossStrike(boss) {
     const a = boss.act;
+    const b = occFor(boss);
+    // A solo moving strike must reach its advertised landing. If a collision
+    // blocks it, cancel the strike and remaining waves instead of teleporting.
+    if (
+        TYPES[boss.t].tactics &&
+        (a.toX !== boss.x || a.toY !== boss.y) &&
+        (at(b, a.toX, a.toY) || moveReserved(b, a.toX, a.toY))
+    ) {
+        transitionAction(boss, a, null);
+        return;
+    }
     // One presentation event per strike, even if every unit evades.
     // Actual HP loss and per-target hit events remain in damage().
     fx('raidImpact', a.toX, a.toY, '', boss.s, raidSide(boss));
@@ -1187,7 +1198,6 @@ function resolveBossStrike(boss) {
         cells: a.cells,
         ...(a.upcoming && { waves: true, waveIndex: a.waveIndex }),
     });
-    const b = occFor(boss);
     const struck = [];
     for (const [x, y] of a.cells) {
         const target = at(b, x, y);
@@ -1212,7 +1222,9 @@ function resolveBossStrike(boss) {
             strikeImpulse(raidAttack(TYPES[boss.t], a.pattern).impact, a, target),
             S.timeMs,
         );
-    continueStrike(boss, a);
+    if (TYPES[boss.t].tactics && (boss.x !== a.toX || boss.y !== a.toY))
+        transitionAction(boss, a, null);
+    else continueStrike(boss, a);
 }
 function advanceBoss(boss) {
     if (!boss || !onBoard(boss) || !battleActive(boss)) return;
@@ -1225,14 +1237,14 @@ function advanceBoss(boss) {
         return;
     const b = occFor(boss);
     const players = b.filter((u) => u && u.raidFor == null && u.s === boss.raidFor);
-    const plan = raidPlan(boss, players, b, W, H);
+    const plan = raidPlan(boss, players, b, W, H, now);
     if (!plan) return;
     if (plan.kind === 'move') {
         if (!moveReserved(b, plan.x, plan.y))
             startAction(boss, {
                 kind: 'move',
                 startMs: now,
-                endMs: now + 300,
+                endMs: now + (plan.durationMs ?? 300),
                 fromX: boss.x,
                 fromY: boss.y,
                 toX: plan.x,

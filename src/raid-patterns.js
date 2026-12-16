@@ -1,322 +1,315 @@
-// Each shape selects a fixed sequence of cells once at windup. Damage, hit reactions,
-// cancellation and evasion use the same timing and occupancy rules for every shape.
+// Live solo raid tactics. The previous stationary patterns are reference-only.
+// Choose all movement endpoints, hit cells and deadlines before committing.
+export const SOLO_PATTERNS = {
+    b01: {
+        name: '복쥐',
+        glyph: '鼠',
+        role: '치고 빠지기',
+        summary: '접근 타격 · 긴급 회피',
+        movement: '한두 칸 빠르게 접근해 한 기를 공격하고 예고된 공격을 피어요.',
+        pattern: 'melee',
+        tactics: ['approach', 'evade'],
+    },
+    b02: {
+        name: '대력우',
+        glyph: '牛',
+        role: '정면 돌파',
+        summary: '돌진 · 이동 휩쓸기',
+        movement: '최대 네 칸 직선 돌진 또는 전진하며 앞의 세 칸을 휩쓸어요.',
+        pattern: 'charge',
+        tactics: ['rush', 'sweep'],
+        heavy: true,
+    },
+    b03: {
+        name: '아기 산군',
+        glyph: '虎',
+        role: '기동형 근접전',
+        summary: '연속 도약 · 측면 침투',
+        movement: '최대 두 번, 한두 칸씩 도약하며 착지 옆 한 칸을 공격해요.',
+        pattern: 'pounce',
+        tactics: ['doubleLeap', 'flank'],
+    },
+    b05: {
+        name: '아기용',
+        glyph: '龍',
+        role: '거리 유지',
+        summary: '후퇴 사격 · 측면 사격',
+        movement: '기물과 거리를 벌리거나 옆으로 이동하며 한 칸에 여의주를 쏴요.',
+        pattern: 'shot',
+        tactics: ['retreatShot', 'strafeShot'],
+    },
+    b06: {
+        name: '백사',
+        glyph: '蛇',
+        role: '우회 습격',
+        summary: '측면 침투 · 접근 타격',
+        movement: '최대 세 칸 이동해 기물의 측면에서 한 칸을 공격해요.',
+        pattern: 'melee',
+        tactics: ['flank', 'approach'],
+    },
+    b08: {
+        name: '복슬양',
+        glyph: '羊',
+        role: '진형 붕괴',
+        summary: '구르기 · 거리 확보',
+        movement: '최대 세 칸 구르며 지나가는 기물을 밀고, 포위되면 거리를 벌려요.',
+        pattern: 'charge',
+        tactics: ['roll', 'space'],
+    },
+    b09: {
+        name: '제천대성',
+        glyph: '猴',
+        role: '근접 기술전',
+        summary: '이동 휩쓸기 · 긴급 회피',
+        movement: '한두 칸 접근해 여의봉으로 앞의 세 칸을 휩쓸고 공격을 피해요.',
+        pattern: 'melee',
+        tactics: ['sweep', 'evade'],
+    },
+    b10: {
+        name: '금계',
+        glyph: '鷄',
+        role: '치고 빠지기',
+        summary: '접근 타격 · 거리 확보',
+        movement: '한두 칸 접근해 한 기를 쪼고 밀집된 기물에게서 거리를 벌려요.',
+        pattern: 'melee',
+        tactics: ['approach', 'space'],
+    },
+    b11: {
+        name: '불개',
+        glyph: '犬',
+        role: '지속 추격',
+        summary: '돌진 · 접근 타격',
+        movement: '최대 네 칸 돌진해 경로를 공격하거나 한두 칸 접근해 물어요.',
+        pattern: 'charge',
+        tactics: ['rush', 'approach'],
+    },
+    b14: {
+        name: '백호',
+        glyph: '白',
+        role: '후방 습격',
+        summary: '측면 침투 · 도약',
+        movement: '측면으로 최대 세 칸 이동하거나 도약해 착지 옆 기물을 할퀴어요.',
+        pattern: 'pounce',
+        tactics: ['flank', 'leap'],
+    },
+    b15: {
+        name: '주작',
+        glyph: '朱',
+        role: '근원거리 혼합',
+        summary: '측면 사격 · 도약',
+        movement: '옆으로 이동하며 불꽃을 쏘거나 기물 옆으로 도약해 공격해요.',
+        pattern: 'shot',
+        tactics: ['strafeShot', 'leap'],
+    },
+    b16: {
+        name: '현무',
+        glyph: '玄',
+        role: '중량형 전진 압박',
+        summary: '내려찍기 · 이동 휩쓸기',
+        movement: '한 칸 전진해 상하좌우 네 칸을 내려찍거나 앞의 세 칸을 휩쓸어요.',
+        pattern: 'slam',
+        tactics: ['slam', 'sweep'],
+        heavy: true,
+    },
+};
+
+const STEP_MS = 300;
+const SHOT_RANGE = 4;
+const distance = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+const same = (a, b) => a.x === b.x && a.y === b.y;
+
+// Candidate order is stable and side-relative; no extra random stream or AI state.
 function best(options, score) {
-    let choice,
-        most = -1;
+    let choice = null;
+    let highest = -Infinity;
     for (const option of options) {
-        const hits = score(option);
-        if (hits > most) {
+        const value = score(option);
+        if (value > highest) {
             choice = option;
-            most = hits;
+            highest = value;
         }
     }
     return choice;
 }
 
-function ray(origin, [dx, dy], length, inside) {
-    const line = [];
-    for (let n = 1; n <= length; n++) {
-        const x = origin.x + n * dx,
-            y = origin.y + n * dy;
-        if (!inside(x, y)) break;
-        line.push([x, y]);
-    }
-    return line;
-}
-
-function band([x, y], [dx, dy], inside) {
-    return [
-        [x, y],
-        [x - dy, y + dx],
-        [x + dy, y - dx],
-    ].filter(([u, v]) => inside(u, v));
-}
-
-function ringCells({ x, y }, radius, distance, inside) {
-    const cells = [];
-    for (let dy = -radius; dy <= radius; dy++) {
-        for (let dx = -radius; dx <= radius; dx++) {
-            if (distance(Math.abs(dx), Math.abs(dy)) === radius && inside(x + dx, y + dy))
-                cells.push([x + dx, y + dy]);
-        }
-    }
-    return cells;
-}
-
-function fireworks({ boss, targets, inside }) {
-    const coins = targets.slice(0, 6).map(({ x, y }) => [x, y]);
-    // Expand equally around the targeted units. Two rings suffice even in a corner.
-    for (let r = 1; r <= 2 && coins.length < 6; r++) {
-        for (const target of targets) {
-            for (const [x, y] of ringCells(target, r, Math.max, inside)) {
-                if ((x !== boss.x || y !== boss.y) && !coins.some(([u, v]) => u === x && v === y))
-                    coins.push([x, y]);
-                if (coins.length === 6) break;
-            }
-            if (coins.length === 6) break;
-        }
-    }
-    return [0, 2, 4].map((i) => ({ cells: coins.slice(i, i + 2) }));
-}
-
-function fissure({ boss, dirs, inside, hits }) {
-    const lanes = dirs.map((dir) =>
-        ray(boss, dir, 5, inside).map((cell) => ({ cells: band(cell, dir, inside) })),
-    );
-    return best(lanes, (lane) => hits(lane.flatMap((w) => w.cells)));
-}
-
-function leaps({ targets, dirs, inside, at, around, hits }) {
-    const jumps = [];
-    for (const target of targets.slice().reverse()) {
-        const open = dirs
-            .map(([dx, dy]) => [target.x + dx, target.y + dy])
-            .filter(
-                ([x, y]) => inside(x, y) && !at(x, y) && !jumps.some((w) => w.x === x && w.y === y),
-            );
-        const landing = best(open, ([x, y]) => hits(around(x, y, false)));
-        if (!landing) continue;
-        const [x, y] = landing;
-        jumps.push({ x, y, cells: around(x, y, false) });
-        if (jumps.length === 3) break;
-    }
-    return jumps;
-}
-
-function ripple({ boss, inside }) {
-    return [1, 2, 3, 4].map((r) => ({ cells: ringCells(boss, r, (x, y) => x + y, inside) }));
-}
-
-function snake({ boss, dirs, inside, hits }) {
-    // Two mirrored bends for each heading. Stop at an edge so the path never jumps.
-    const paths = [];
-    for (const [dx, dy] of dirs) {
-        for (const sign of [1, -1]) {
-            const path = [];
-            for (const [forward, side] of [
-                [1, 0],
-                [1, 1],
-                [2, 1],
-                [2, 0],
-                [2, -1],
-                [3, -1],
-                [3, 0],
-            ]) {
-                const x = boss.x + forward * dx - sign * side * dy;
-                const y = boss.y + forward * dy + sign * side * dx;
-                if (!inside(x, y)) break;
-                path.push([x, y]);
-            }
-            paths.push(path);
-        }
-    }
-    paths.sort((a, b) => b.length - a.length);
-    const route = best(paths, hits);
-    return [...route, ...route].map((cell) => ({ cells: [cell] }));
-}
-
-function encircle({ targets, inside, hits }) {
-    const squares = targets.map((target) =>
-        [2, 1, 0].map((radius) => ({
-            cells: ringCells(target, radius, Math.max, inside),
-        })),
-    );
-    return best(squares, (waves) => hits(waves.flatMap((w) => w.cells)));
-}
-
-function staff({ boss, ring, inside, hits }) {
-    const rays = ring.map((dir) => ({ cells: ray(boss, dir, 3, inside) }));
-    const start = rays.indexOf(best(rays, (w) => hits(w.cells)));
-    return [...rays.slice(start), ...rays.slice(0, start)];
-}
-
-function dawn({ boss, ring, inside }) {
-    const rays = ring.map((dir) => ray(boss, dir, 4, inside));
-    return [0, 1].map((parity) => ({ cells: rays.filter((_, i) => i % 2 === parity).flat() }));
-}
-
-function blaze({ boss, dirs, inside, hits, at }) {
-    const lanes = dirs.map((dir) => ({ dir, cells: ray(boss, dir, 5, inside) }));
-    const { dir, cells } = best(lanes, (lane) => hits(lane.cells));
-    const [x, y] = cells.findLast(([u, v]) => !at(u, v)) ?? [boss.x, boss.y];
-    return [
-        { x, y, cells, dx: dir[0], dy: dir[1] },
-        { x, y, cells: cells.flatMap((cell) => band(cell, dir, inside)), pattern: 'slam' },
-    ];
-}
-
-function gust({ boss, targets, width, height, hits }) {
-    // The same two-column corridor stays open for the whole advancing front.
-    const from = targets.some((t) => t.y === boss.y) ? 0 : 1;
-    // Prefer a reachable corridor beside the nearest target when hit counts tie.
-    const distance = (gap) => Math.abs(gap + 0.5 - targets[0].x);
-    const gaps = Array.from({ length: width - 1 }, (_, x) => x).sort(
-        (a, b) => distance(a) - distance(b),
-    );
-    const lanes = [];
-    for (const dy of [1, -1]) {
-        for (const gap of gaps) {
-            const waves = [];
-            for (let i = from; i < from + 5; i++) {
-                const y = boss.y + dy * i;
-                if (y < 0 || y >= height) break;
-                const cells = [];
-                for (let x = 0; x < width; x++) if (x !== gap && x !== gap + 1) cells.push([x, y]);
-                waves.push({ cells });
-            }
-            lanes.push(waves);
-        }
-    }
-    lanes.sort((a, b) => b.length - a.length);
-    return best(lanes, (waves) => hits(waves.flatMap((w) => w.cells)));
-}
-
-function feathers({ targets, around }) {
-    return targets
-        .slice(-3)
-        .reverse()
-        .map(({ x, y }) => ({ cells: around(x, y, false) }));
-}
-
-function shell({ boss, inside }) {
-    return [{ cells: [1, 2].flatMap((r) => ringCells(boss, r, Math.max, inside)) }];
-}
-
-export const SOLO_PATTERNS = {
-    b01: {
-        name: '복쥐',
-        glyph: '鼠',
-        role: '금화 폭죽',
-        summary: '두 칸씩 3회',
-        movement: '금화가 떨어진 여섯 칸이 두 칸씩 세 번에 걸쳐 폭발해요.',
-        intervalMs: 400,
-        shape: fireworks,
-    },
-    b02: {
-        name: '대력우',
-        glyph: '牛',
-        role: '대지 분쇄',
-        summary: '세 칸 폭 전진',
-        movement: '폭이 세 칸인 충격파가 한 줄씩 최대 다섯 줄까지 뻗어 나가요.',
-        intervalMs: 300,
-        shape: fissure,
-    },
-    b03: {
-        name: '아기 산군',
-        glyph: '虎',
-        role: '연속 도약',
-        summary: '최대 3회 도약',
-        movement:
-            '멀리 있는 기물부터 최대 세 기 옆으로 차례로 뛰어들어요. 착지한 칸과 상하좌우를 공격해요.',
-        pattern: 'pounce',
-        strikeMs: 500,
-        intervalMs: 500,
-        shape: leaps,
-    },
-    b05: {
-        name: '아기용',
-        glyph: '龍',
-        role: '여의주 파동',
-        summary: '네 칸까지 확산',
-        movement: '상하좌우 한 칸부터 네 칸 거리까지 마름모 모양으로 파동이 퍼져요.',
-        intervalMs: 400,
-        shape: ripple,
-    },
-    b06: {
-        name: '백사',
-        glyph: '蛇',
-        role: '독니 행진',
-        summary: '같은 길 2회',
-        movement: '최대 일곱 칸을 따라 구불구불하게 공격한 뒤 같은 길을 한 번 더 공격해요.',
-        intervalMs: 200,
-        shape: snake,
-    },
-    b08: {
-        name: '복슬양',
-        glyph: '羊',
-        role: '구름 포위망',
-        summary: '바깥부터 안쪽',
-        movement:
-            '아군이 모인 곳을 둘러싸고 다섯 칸 너비의 사각형 테두리부터 중심까지 세 번에 걸쳐 공격해요.',
-        intervalMs: 500,
-        shape: encircle,
-    },
-    b09: {
-        name: '제천대성',
-        glyph: '猴',
-        role: '회전 여의봉',
-        summary: '시계 방향 회전',
-        movement: '세 칸 길이의 여의봉으로 여덟 방향을 시계 방향으로 한 바퀴 휩쓸어요.',
-        intervalMs: 200,
-        shape: staff,
-    },
-    b10: {
-        name: '금계',
-        glyph: '鷄',
-        role: '새벽의 울음',
-        summary: '십자 → 대각선',
-        movement: '상하좌우를 먼저 공격하고 이어서 대각선을 공격해요. 두 번 모두 네 칸까지 닿아요.',
-        intervalMs: 800,
-        shape: dawn,
-    },
-    b11: {
-        name: '불개',
-        glyph: '犬',
-        role: '불길 질주',
-        summary: '돌진 후 폭발',
-        movement: '직선으로 최대 다섯 칸을 돌진해요. 1초 뒤 돌진 경로와 그 양옆이 폭발해요.',
-        pattern: 'charge',
-        strikeMs: 400,
-        intervalMs: 1000,
-        shape: blaze,
-    },
-    b14: {
-        name: '백호',
-        glyph: '白',
-        role: '바람의 칼날',
-        summary: '두 칸만 안전',
-        movement:
-            '두 칸 너비의 안전 통로를 남기고 가로로 긴 바람이 한 줄씩 최대 다섯 줄까지 밀려와요.',
-        intervalMs: 400,
-        shape: gust,
-    },
-    b15: {
-        name: '주작',
-        glyph: '朱',
-        role: '불꽃 깃털',
-        summary: '십자 연속 폭발',
-        movement:
-            '멀리 있는 아군 최대 세 기의 위치에 깃털을 떨어뜨려요. 표시한 칸과 상하좌우가 차례로 폭발해요.',
-        intervalMs: 600,
-        shape: feathers,
-    },
-    b16: {
-        name: '현무',
-        glyph: '玄',
-        role: '등껍질 충격파',
-        summary: '주변 두 칸',
-        movement: '주변 두 칸 안에 있는 기물을 대각선까지 한꺼번에 공격해요.',
-        shape: shell,
-    },
-};
-
 export function soloStrike(type, context) {
-    const { boss, at } = context;
+    const { boss, targets, inside, at, ring, nowMs } = context;
+    const sign = boss.raidFor === 0 ? 1 : -1;
+    const dirs = ring.map(([x, y]) => [sign * x, sign * y]);
+    const reserved = (x, y) =>
+        targets.some((u) => u.act?.kind === 'move' && u.act.toX === x && u.act.toY === y);
+    const free = (x, y) => inside(x, y) && !at(x, y) && !reserved(x, y);
+    const nearest = (p) => Math.min(...targets.map((u) => distance(p, u)));
+    const crowd = (p) => targets.filter((u) => distance(p, u) <= 1).length;
+    const incoming = (p, afterMs = nowMs) =>
+        targets.filter(
+            ({ act }) =>
+                act?.kind === 'attack' &&
+                act.impactMs > afterMs &&
+                act.impactMs <= nowMs + STEP_MS * 3 &&
+                act.toX === p.x &&
+                act.toY === p.y,
+        ).length;
     const hits = (cells) => cells.filter(([x, y]) => at(x, y)?.s === boss.raidFor).length;
-    const stages = type.shape({ ...context, hits });
-    const waves = [];
-    let last = 0;
-    for (const [index, stage] of stages.entries()) {
-        if (!stage.cells.length) continue;
-        waves.push({
-            x: boss.x,
-            y: boss.y,
-            pattern: type.pattern,
-            ...stage,
-            delayMs: waves.length ? (index - last) * type.intervalMs : 0,
+    const moves = (origin, range, leap = false) => {
+        const options = [];
+        for (const [dx, dy] of dirs) {
+            for (let n = 1; n <= range; n++) {
+                const x = origin.x + n * dx;
+                const y = origin.y + n * dy;
+                if (!inside(x, y)) break;
+                if (free(x, y)) options.push({ x, y });
+                else if (!leap) break;
+            }
+        }
+        return options;
+    };
+    const move = (p) => ({
+        kind: 'move',
+        ...p,
+        durationMs: STEP_MS * distance(boss, p),
+    });
+    const strike = (p, cells, pattern, target, origin = boss) => ({
+        x: p.x,
+        y: p.y,
+        cells,
+        pattern,
+        dx: Math.sign(target.x - origin.x),
+        dy: Math.sign(target.y - origin.y),
+    });
+    const commit = (waves) => ({ kind: 'strike', ...waves[0], waves });
+    const safety = (p) => incoming(p) * 20 + crowd(p);
+    const local = (p, target, tactic) => {
+        if (tactic === 'slam')
+            return dirs
+                .filter(([dx, dy]) => !dx || !dy)
+                .map(([dx, dy]) => [p.x + dx, p.y + dy])
+                .filter(([x, y]) => inside(x, y));
+        if (tactic === 'sweep') {
+            const dx = Math.sign(target.x - p.x);
+            const dy = Math.sign(target.y - p.y);
+            const i = dirs.findIndex(([x, y]) => x === dx && y === dy);
+            return [-1, 0, 1]
+                .map((n) => dirs[(i + n + dirs.length) % dirs.length])
+                .map(([x, y]) => [p.x + x, p.y + y])
+                .filter(([x, y]) => inside(x, y));
+        }
+        return [[target.x, target.y]];
+    };
+
+    function melee(tactic, origin = boss, excluded = null) {
+        const leap = tactic === 'leap' || tactic === 'doubleLeap';
+        const range = tactic === 'slam' ? 1 : tactic === 'flank' || tactic === 'leap' ? 3 : 2;
+        const pattern = leap ? 'pounce' : tactic === 'slam' ? 'slam' : 'melee';
+        const options = [];
+        for (const p of [...moves(origin, range, leap), origin]) {
+            if (excluded && same(p, excluded)) continue;
+            for (const target of targets) {
+                if (distance(p, target) !== 1 || (leap && same(p, origin))) continue;
+                const cells = local(p, target, tactic);
+                if (!hits(cells)) continue;
+                options.push({ p, target, cells });
+            }
+        }
+        const chosen = best(options, ({ p, target, cells }) => {
+            const travel = distance(origin, p);
+            const moving = travel ? 10 : 0;
+            const flank = tactic === 'flank' ? distance(boss, target) * 2 - crowd(p) * 3 : 0;
+            return moving + hits(cells) * 4 + flank - travel - incoming(p) * 20;
         });
-        last = index;
+        return chosen && strike(chosen.p, chosen.cells, pattern, chosen.target, origin);
     }
-    if (!waves.some((w) => hits(w.cells))) return null;
-    return { kind: 'strike', ...waves[0], waves };
+
+    function rush(range) {
+        const options = [];
+        for (const [dx, dy] of dirs) {
+            const cells = [];
+            for (let n = 1; n <= range; n++) {
+                const x = boss.x + n * dx;
+                const y = boss.y + n * dy;
+                if (!inside(x, y) || reserved(x, y)) break;
+                cells.push([x, y]);
+                if (free(x, y) && hits(cells))
+                    options.push({ x, y, cells: cells.slice(), pattern: 'charge', dx, dy });
+            }
+        }
+        return best(options, (p) => hits(p.cells) * 10 - distance(boss, p) - incoming(p) * 20);
+    }
+
+    function shot(retreat) {
+        const options = [];
+        for (const p of moves(boss, 2)) {
+            const current = nearest(boss);
+            const next = nearest(p);
+            if (retreat ? next <= current : next < current) continue;
+            for (const target of targets) {
+                const d = distance(p, target);
+                if (d < 2 || d > SHOT_RANGE) continue;
+                options.push({ p, target, d });
+            }
+        }
+        const chosen = best(
+            options,
+            ({ p, d }) => nearest(p) * 3 - Math.abs(d - 3) - safety(p) - distance(boss, p),
+        );
+        return chosen && strike(chosen.p, [[chosen.target.x, chosen.target.y]], 'shot', chosen.target);
+    }
+
+    // Dodge only an already announced attack that can actually be escaped.
+    // Movement consumes the ordinary action gauge and never grants invulnerability.
+    const imminent = incoming(boss);
+    const escapable = incoming(boss, nowMs + STEP_MS) > 0;
+    const tooLate = targets.some(
+        ({ act }) =>
+            act?.kind === 'attack' &&
+            act.toX === boss.x &&
+            act.toY === boss.y &&
+            act.impactMs > nowMs &&
+            act.impactMs <= nowMs + STEP_MS,
+    );
+    if (escapable && !tooLate && (!type.heavy || imminent >= 2)) {
+        const dodge = best(
+            moves(boss, 1).filter((p) => !incoming(p)),
+            (p) => -crowd(p) - Math.abs(nearest(p) - nearest(boss)),
+        );
+        if (dodge) return move(dodge);
+    }
+
+    if (type.tactics.includes('space') && crowd(boss) >= 2) {
+        const escape = best(
+            moves(boss, 2).filter((p) => nearest(p) > nearest(boss) && !incoming(p)),
+            (p) => nearest(p) * 3 - crowd(p) - distance(boss, p),
+        );
+        if (escape) return move(escape);
+    }
+
+    for (const tactic of type.tactics) {
+        let plan = null;
+        if (tactic === 'rush' || tactic === 'roll') plan = rush(tactic === 'rush' ? 4 : 3);
+        else if (tactic === 'retreatShot' || tactic === 'strafeShot')
+            plan = shot(tactic === 'retreatShot');
+        else if (tactic === 'doubleLeap') {
+            plan = melee(tactic);
+            if (plan) {
+                const next = melee(tactic, plan, boss);
+                if (
+                    next &&
+                    (next.cells[0][0] !== plan.cells[0][0] || next.cells[0][1] !== plan.cells[0][1])
+                )
+                    return commit([plan, { ...next, delayMs: 500 }]);
+            }
+        } else if (tactic !== 'evade' && tactic !== 'space') plan = melee(tactic);
+        if (plan) return commit([plan]);
+    }
+
+    // Close distance instead of casting a remote area attack or fleeing forever.
+    const approach = best(
+        moves(boss, 2).filter((p) => nearest(p) < nearest(boss)),
+        (p) => -nearest(p) * 10 - safety(p) - distance(boss, p),
+    );
+    if (approach) return move(approach);
+    const fallback = melee('approach');
+    if (fallback) return commit([fallback]);
+    const reposition = best(moves(boss, 1), (p) => -nearest(p) * 10 - safety(p));
+    return reposition ? move(reposition) : null;
 }

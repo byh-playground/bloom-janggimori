@@ -185,10 +185,12 @@ const initialReadyAtMs = (u) =>
 // Keep integer millisecond deadlines in the snapshot, including odd-duration rolls.
 const chargeMs = (durationMs, percent) => Math.round((durationMs * percent) / ATTACK_COST);
 const extraChargeMs = (durationMs) => chargeMs(durationMs, MOVE_COST - ATTACK_COST);
-export const moveReadyAtMs = (u) => u.readyAtMs + extraChargeMs(u.chargeDurationMs);
+const movementCost = (u) => (BOSS_TYPES[u.t]?.tactics ? ATTACK_COST : MOVE_COST);
+export const moveReadyAtMs = (u) =>
+    u.readyAtMs + chargeMs(u.chargeDurationMs, movementCost(u) - ATTACK_COST);
 export function gaugePct(u, now = S.timeMs) {
     if (u.x === null) return 0;
-    if (now >= moveReadyAtMs(u)) return MOVE_COST;
+    if (now >= u.readyAtMs + extraChargeMs(u.chargeDurationMs)) return MOVE_COST;
     return clamp(
         ATTACK_COST + ((now - u.readyAtMs) * ATTACK_COST) / u.chargeDurationMs,
         0,
@@ -205,14 +207,14 @@ export function chargeAction(u, base = false) {
     Object.assign(u, chargeFrom(base ? TYPES[u.t].cooldownMs : nextChargeMs(u), 0));
 }
 function afterSpend(u, kind) {
-    const cost = kind === 'move' ? MOVE_COST : ATTACK_COST;
+    const cost = kind === 'move' ? movementCost(u) : ATTACK_COST;
     return chargeFrom(nextChargeMs(u), Math.max(0, gaugePct(u) - cost));
 }
 export function spendCharge(u, kind) {
     Object.assign(u, afterSpend(u, kind));
 }
 export function afterSpendMoveReadyAtMs(u, kind = 'attack') {
-    return moveReadyAtMs(afterSpend(u, kind));
+    return moveReadyAtMs({ ...u, ...afterSpend(u, kind) });
 }
 
 // Split the inclusive 0..100 range among this side's new entrants. Random

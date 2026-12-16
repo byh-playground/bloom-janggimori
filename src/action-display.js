@@ -43,9 +43,13 @@ export function actionDisplay(u, timeMs = S.timeMs) {
                     ? a.waveIndex + 1 + '/' + (a.waveIndex + a.upcoming.length + 1) + '타'
                     : a.pattern === 'sweep'
                       ? '반원 휩쓸기'
-                      : a.kind === 'windup'
-                        ? '공격 준비'
-                        : '공격 중',
+                      : a.pattern === 'shot'
+                        ? '이동 사격'
+                        : a.pattern === 'melee'
+                          ? '근접 타격'
+                          : a.kind === 'windup'
+                            ? '공격 준비'
+                            : '공격 중',
             cast: true,
             progress: clamp(1 - remainingMs / durationMs, 0, 1),
             remainingMs,

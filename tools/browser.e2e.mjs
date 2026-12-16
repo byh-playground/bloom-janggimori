@@ -151,31 +151,55 @@ try {
     await page.locator('#again').click();
     await page.locator('#augmentDialog').waitFor({ state: 'visible' });
     assert.equal(await page.evaluate(() => window.__game.state.bossMode), true);
-    // Follow the advertised order of one full rotating attack in a solo run.
-    const sequence = await page.evaluate(() => {
+    // Every solo boss can pressure with a bounded moving attack. Replay the same board twice.
+    const mobile = await page.evaluate(async () => {
+        const { BOSS_TYPES, raidPlan } = await import('/src/raid.js');
+        const plans = [];
+        for (const [t, type] of Object.entries(BOSS_TYPES)) {
+            if (!type.tactics) continue;
+            const boss = { t, x: 4, y: 3, s: 1, raidFor: 0 };
+            const targets = [
+                { x: 4, y: 5, s: 0 },
+                { x: 6, y: 4, s: 0 },
+                { x: 2, y: 4, s: 0 },
+            ];
+            const board = Array(90).fill(null);
+            for (const u of [boss, ...targets]) board[u.y * 9 + u.x] = u;
+            const plan = raidPlan(boss, targets, board, 9, 10, 0);
+            const repeat = raidPlan(boss, targets, board, 9, 10, 0);
+            plans.push({ t, plan, repeat });
+        }
         const g = window.__game;
         g.reset(2201, false, 2, true);
         const s = g.state;
         const boss = s.units.find((u) => u.raidFor === 0);
+        const origin = [boss.x, boss.y];
         g.startBattle();
+        for (const u of s.units) if (u !== boss) u.readyAtMs = 40000;
         const hits = [];
         let forecast;
         for (let i = 0; i < 300 && s.phase === 'battle'; i++) {
             g.step();
-            if (!forecast && boss.act?.upcoming) {
-                forecast = [boss.act, ...boss.act.upcoming].map((w) => [w.impactMs, w.cells]);
-            }
+            if (!forecast && boss.act?.cells)
+                forecast = [boss.act, ...(boss.act.upcoming ?? [])].map((w) => [w.impactMs, w.cells]);
             for (const fx of s.fx) {
                 if (fx.kind === 'raidImpact' && fx.timeMs === s.timeMs)
                     hits.push([fx.timeMs, fx.cells]);
             }
             if (forecast && hits.length === forecast.length) break;
         }
-        return { type: boss.t, forecast, hits };
+        return { plans, origin, landing: [boss.x, boss.y], forecast, hits };
     });
-    assert.equal(sequence.type, 'b09');
-    assert.equal(sequence.forecast.length, 8);
-    assert.deepEqual(sequence.hits, sequence.forecast);
+    assert.equal(mobile.plans.length, 12);
+    for (const { plan, repeat } of mobile.plans) {
+        assert.deepEqual(plan, repeat);
+        assert.equal(plan.kind, 'strike');
+        assert.notDeepEqual([plan.x, plan.y], [4, 3]);
+        assert.ok(plan.waves.every((wave) => wave.cells.length > 0 && wave.cells.length <= 4));
+    }
+    assert.notDeepEqual(mobile.origin, mobile.landing);
+    assert.ok(mobile.forecast?.length);
+    assert.deepEqual(mobile.hits, mobile.forecast);
     await page.goBack();
     await page.locator('#menuStart').click();
     await page.locator('#modeSolo').click();
