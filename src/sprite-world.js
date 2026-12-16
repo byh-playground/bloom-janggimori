@@ -168,18 +168,25 @@ export class SpriteWorld {
     }
     registerAtlas(canvas, frames) {
         const plane = rasterPlane(canvas, false);
-        const textures = authorSurface(plane, 'boss', frames);
-        const material = this.renderer.createMaterial({
-            textures,
-            factors: { normalStrength: 1.1, emissiveColor: [1, 0.85, 0.63], emissiveIntensity: 1 },
+        this.registerMappedAtlas(authorSurface(plane, 'boss', frames), frames, 'boss:', {
+            normalStrength: 1.1,
+            emissiveColor: [1, 0.85, 0.63],
+            emissiveIntensity: 1,
         });
-        this.mapCount++;
+    }
+    registerMappedAtlas(textures, frames, prefix, factors) {
+        const plane = textures.albedo;
+        const names = new Set();
         for (const part of frames) {
-            const key = 'boss:' + part.name;
+            const key = prefix + part.name;
             const [x, y, w, h] = part.frame;
             if (
+                names.has(key) ||
                 this.sprites.has(key) ||
                 !part.frame.every(Number.isInteger) ||
+                !Array.isArray(part.pivot) ||
+                part.pivot.length !== 2 ||
+                !part.pivot.every(Number.isFinite) ||
                 x < 0 ||
                 y < 0 ||
                 w <= 0 ||
@@ -187,7 +194,14 @@ export class SpriteWorld {
                 x + w > plane.width ||
                 y + h > plane.height
             )
-                throw new Error('Invalid boss atlas frame ' + key);
+                throw new Error('Invalid atlas frame ' + key);
+            names.add(key);
+        }
+        const material = this.renderer.createMaterial({ textures, factors });
+        this.mapCount++;
+        for (const part of frames) {
+            const key = prefix + part.name;
+            const [, , w, h] = part.frame;
             this.sprites.set(key, {
                 material,
                 frame: part.frame,

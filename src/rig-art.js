@@ -1,9 +1,6 @@
-import { rasterSurface, rasterSvg } from './sprite-world.js';
-// SVG paths are authored only in assets/parts. This module owns assembly and presentation poses.
-const ART_PALETTES = [
-    { team: '#4f86d2', shade: '#3562a6', light: '#84adea', flag: '#78a8e6' },
-    { team: '#db6258', shade: '#af4548', light: '#ef9b82', flag: '#ea7766' },
-];
+import { rasterSurface } from './sprite-world.js';
+import { ART_PALETTES, PART_NAMES } from './unit-parts.js';
+// PNG atlas supplies the art; this module owns assembly and presentation poses.
 // Root coordinates are x=0, y=0 at the feet. Rig order = back to front.
 function part(name, x, y, s = 1, r = 0, tag = name) {
     return { name, x, y, s, r, tag };
@@ -130,60 +127,86 @@ const ART_EMBLEMS = {
     k: ['crown', 0.86, 0, 24],
 };
 
-const PART_NAMES = [
-    'head',
-    'helmet',
-    'circlet',
-    'wingedCirclet',
-    'plume',
-    'torso',
-    'arm',
-    'boot',
-    'spear',
-    'sword',
-    'shield',
-    'crown',
-    'cape',
-    'scepter',
-    'horseBody',
-    'horseHead',
-    'horseLeg',
-    'horseTail',
-    'elephantBody',
-    'elephantHead',
-    'elephantEar',
-    'elephantTrunk',
-    'elephantLeg',
-    'elephantTail',
-    'cannonBase',
-    'barrel',
-    'wheel',
-    'chariot',
-    'flag',
-];
 const ART_PARTS = Object.create(null);
 const ART_ICONS = {};
 const SYMBOL_ICONS = {};
 
 const PIVOT = 64;
 const SIZE = PIVOT * 2;
-function artColor(key, side) {
-    return ART_PALETTES[side ? 1 : 0][key];
+let atlasImage;
+let mapping;
+const partMarkup = new Map();
+
+function drawPart(ctx, name, side) {
+    const key = mapping.keys[name + side];
+    const { frame, pivot } = mapping.frames[key];
+    ctx.drawImage(atlasImage, ...frame, -pivot[0], -pivot[1], frame[2], frame[3]);
 }
+
 function artPartSVG(name, side) {
-    const source = ART_PARTS[name];
-    if (!side) return source;
-    return Object.entries(ART_PALETTES[0]).reduce(
-        (svg, [key, value]) => svg.replaceAll(value, ART_PALETTES[1][key]),
-        source,
-    );
+    const key = name + side;
+    if (!partMarkup.has(key)) {
+        const part = rasterSurface(SIZE, SIZE, (ctx) => {
+            ctx.translate(PIVOT, PIVOT);
+            drawPart(ctx, name, side);
+        });
+        partMarkup.set(
+            key,
+            `<image x="-64" y="-64" width="128" height="128" href="${part.toDataURL()}"/>`,
+        );
+    }
+    return partMarkup.get(key);
 }
+
 function artSVG(type, side) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-65 -112 136 120">${ART_RIGS[type].map((p) => `<g transform="translate(${p.x} ${p.y}) rotate(${(p.r * 180) / Math.PI}) scale(${p.s})">${artPartSVG(p.name, side)}</g>`).join('')}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-65 -112 136 120"><image x="-65" y="-112" width="136" height="120" href="${ART_ICONS[type + side]}"/></svg>`;
 }
-function symbolSVG(type, side) {
-    const [name, scale, x, y] = ART_EMBLEMS[type];
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-36 -36 72 72"><circle r="33" fill="#f4dfb4" stroke="${artColor('shade', side)}" stroke-width="4"/><g transform="translate(${x} ${y}) scale(${scale})">${artPartSVG(name, side)}</g></svg>`;
+
+function portrait(type, side, symbol) {
+    const w = symbol ? 72 : 136;
+    const h = symbol ? 72 : 120;
+    return rasterSurface(w * 2, h * 2, (ctx) => {
+        ctx.scale(2, 2);
+        if (symbol) {
+            ctx.translate(36, 36);
+            ctx.beginPath();
+            ctx.arc(0, 0, 33, 0, Math.PI * 2);
+            ctx.fillStyle = '#f4dfb4';
+            ctx.fill();
+            ctx.strokeStyle = ART_PALETTES[side].shade;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            const [name, scale, x, y] = ART_EMBLEMS[type];
+            ctx.translate(x, y);
+            ctx.scale(scale, scale);
+            drawPart(ctx, name, side);
+        } else {
+            ctx.translate(65, 112);
+            for (const p of ART_RIGS[type]) {
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.r);
+                ctx.scale(p.s, p.s);
+                drawPart(ctx, p.name, side);
+                ctx.restore();
+            }
+        }
+    }).toDataURL('image/png');
+}
+
+async function loadAtlasImage(name) {
+    const image = new Image();
+    image.src = new URL('../assets/atlases/units/' + name + '.png', import.meta.url).href;
+    await image.decode();
+    return image;
+}
+
+function readPlane(image, width, height) {
+    if (image.width !== width || image.height !== height)
+        throw new Error('Unit atlas size mismatch');
+    const canvas = rasterSurface(width, height, (ctx) => ctx.drawImage(image, 0, 0));
+    const data = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+    return { width, height, data: new Uint8Array(data.buffer) };
 }
 
 // One shared, pre-dilated alpha sheet. Each outline follows the exact pose of its source part.
@@ -226,50 +249,66 @@ function prepareGoldRims(world, sources) {
         });
 }
 async function loadRigArt(world, boot) {
-    boot.begin('parts', PART_NAMES.length);
-    // Same authored SVG source supplies the shop portrait and the albedo sprite.
-    // Browser rasterization occurs once, before starting the game.
-    await Promise.all(
-        PART_NAMES.map(async (name) => {
-            const url = new URL('../assets/parts/' + name + '.svg', import.meta.url);
-            const response = await fetch(url);
-            if (!response.ok) throw new Error('Part asset unavailable: ' + url);
-            const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
-            const group = svg.getElementById('part');
-            if (!group) throw new Error('Invalid part SVG: ' + name);
-            ART_PARTS[name] = group.innerHTML;
+    boot.begin('parts', 5);
+    const response = fetch(new URL('../assets/atlases/units/atlas.json', import.meta.url)).then(
+        async (response) => {
+            if (!response.ok) throw new Error('Missing unit atlas mapping');
+            const data = await response.json();
             boot.advance('parts');
-        }),
+            return data;
+        },
     );
-    // Deterministic atlas registration order, independent of network timing.
+    const [data, albedo, normal, orm, heightMap] = await Promise.all([
+        response,
+        ...['albedo', 'normal', 'orm', 'height'].map(async (name) => {
+            const image = await loadAtlasImage(name);
+            boot.advance('parts');
+            return image;
+        }),
+    ]);
+    mapping = data;
+    atlasImage = albedo;
+    const { width, height, frames, keys } = mapping;
+    const textures = {
+        albedo: readPlane(albedo, width, height),
+        normal: readPlane(normal, width, height),
+        ormh: readPlane(orm, width, height),
+    };
+    const heights = readPlane(heightMap, width, height).data;
+    for (let i = 0; i < heights.length; i += 4) textures.ormh.data[i + 3] = heights[i];
+
     boot.begin('sprites', PART_NAMES.length);
+    world.registerMappedAtlas(
+        textures,
+        Object.entries(frames).map(([name, frame]) => ({ name, ...frame })),
+        '',
+        { emissiveColor: [1, 0.85, 0.63], emissiveIntensity: 1 },
+    );
     const silhouettes = [];
     for (const name of PART_NAMES) {
-        const first = artPartSVG(name, 0);
         for (const side of [0, 1]) {
-            const source = artPartSVG(name, side);
             const key = name + side;
-            if (side && source === first) {
-                world.alias(key, world.get(name + '0'));
-                continue;
-            }
-            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="-64 -64 128 128">${source}</svg>`;
-            const canvas = await rasterSvg(svg, SIZE);
-            if (!side) silhouettes.push(canvas);
-            world.register(key, canvas, PIVOT, PIVOT, true, {
-                surface: 'part',
-            });
+            if (!Object.hasOwn(frames, keys[key])) throw new Error('Missing unit part ' + key);
+            if (keys[key] !== key) world.alias(key, world.get(keys[key]));
         }
+        Object.defineProperty(ART_PARTS, name, {
+            enumerable: true,
+            get: () => artPartSVG(name, 0),
+        });
+        silhouettes.push(
+            rasterSurface(SIZE, SIZE, (ctx) => {
+                ctx.translate(PIVOT, PIVOT);
+                drawPart(ctx, name, 0);
+            }),
+        );
         boot.advance('sprites');
     }
     prepareGoldRims(world, silhouettes);
     for (const type of Object.keys(ART_RIGS))
         for (const side of [0, 1]) {
             const key = type + side;
-            ART_ICONS[key] =
-                'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(artSVG(type, side));
-            SYMBOL_ICONS[key] =
-                'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(symbolSVG(type, side));
+            ART_ICONS[key] = portrait(type, side, false);
+            SYMBOL_ICONS[key] = portrait(type, side, true);
         }
 }
 export {

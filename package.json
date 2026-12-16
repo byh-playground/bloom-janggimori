@@ -10,6 +10,7 @@
         "format": "prettier --write .",
         "check": "node tools/check-gamekit.mjs && prettier --check . && eslint .",
         "check:changed": "node tools/check-gamekit.mjs && node tools/check-changed.mjs",
+        "generate:units": "node tools/unit-atlas.mjs",
         "generate:pwa": "node tools/pwa.mjs",
         "check:pwa": "node tools/pwa.mjs --check",
         "study:tps": "node tools/tick-rate-study.mjs",
@@ -23,5 +24,5 @@
         "playwright": "1.63.0",
         "prettier": "3.9.10"
     },
-    "version": "0.25.2"
+    "version": "0.26.0"
 }

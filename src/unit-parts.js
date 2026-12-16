@@ -1,0 +1,37 @@
+// Shared authoring and runtime contract: names and side colors.
+export const ART_PALETTES = [
+    { team: '#4f86d2', shade: '#3562a6', light: '#84adea', flag: '#78a8e6' },
+    { team: '#db6258', shade: '#af4548', light: '#ef9b82', flag: '#ea7766' },
+];
+
+export const PART_NAMES = [
+    'head',
+    'helmet',
+    'circlet',
+    'wingedCirclet',
+    'plume',
+    'torso',
+    'arm',
+    'boot',
+    'spear',
+    'sword',
+    'shield',
+    'crown',
+    'cape',
+    'scepter',
+    'horseBody',
+    'horseHead',
+    'horseLeg',
+    'horseTail',
+    'elephantBody',
+    'elephantHead',
+    'elephantEar',
+    'elephantTrunk',
+    'elephantLeg',
+    'elephantTail',
+    'cannonBase',
+    'barrel',
+    'wheel',
+    'chariot',
+    'flag',
+];
