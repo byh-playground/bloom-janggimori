@@ -34,10 +34,11 @@ const server = createServer(async (req, res) => {
     const file = resolve(out, entry || 'index.html');
     if (!file.startsWith(out + sep)) return res.writeHead(404).end();
     try {
+        const bytes = await readFile(file);
         res.writeHead(200, {
             'content-type': mime[extname(file)] ?? 'application/octet-stream',
             'cache-control': 'no-cache',
-        }).end(await readFile(file));
+        }).end(bytes);
     } catch {
         res.writeHead(404).end();
     }

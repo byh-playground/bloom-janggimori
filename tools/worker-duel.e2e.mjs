@@ -122,19 +122,25 @@ export async function verifyWorkerDuel(browser, base, loopback) {
                 }),
             ),
         );
-        await Promise.all(
-            peers.map(async (frame) => {
-                await frame.waitForFunction(() => window.testDuel?.session.status === 'running');
-                assert.equal(await frame.evaluate(() => window.__game.hostMode), 'transfer');
-                await frame.locator('#augmentDialog').waitFor({ state: 'visible' });
-                await frame.locator('#augmentChoices [data-augment]').first().click();
-                await frame.locator('#augmentDialog').waitFor({ state: 'hidden' });
-                await frame.locator('#shop button[data-i]').first().click();
-                await frame.waitForFunction(() =>
-                    window.__game.state.gold.every((gold) => gold < 10),
-                );
-            }),
-        );
+        // Both iframes share one physical Playwright pointer. Dispatch UI actions
+        // in order so two pointer moves cannot steal one another's purchase.
+        for (const [side, frame] of peers.entries()) {
+            await frame.waitForFunction(() => window.testDuel?.session.status === 'running');
+            assert.equal(await frame.evaluate(() => window.__game.hostMode), 'transfer');
+            await frame.locator('#augmentDialog').waitFor({ state: 'visible' });
+            await frame.locator('#augmentChoices [data-augment]').first().click();
+            await frame.locator('#augmentDialog').waitFor({ state: 'hidden' });
+            await frame.locator('#shop button[data-i="0"]').click();
+            await frame.waitForFunction(
+                (player) => window.__game.state.shops[player][0] === null,
+                side,
+            );
+        }
+        for (const frame of peers) {
+            await frame.waitForFunction(() =>
+                window.__game.state.shops.every((shop) => shop[0] === null),
+            );
+        }
         const observe = (frame) =>
             frame.evaluate(
                 () =>
@@ -165,7 +171,7 @@ export async function verifyWorkerDuel(browser, base, loopback) {
                     }),
             );
         const observed = peers.map(observe);
-        await Promise.all(peers.map((frame) => frame.locator('#start').click()));
+        for (const frame of peers) await frame.locator('#start').click();
         const [host, guest] = await Promise.all(observed);
         const common = Object.keys(host).filter((tick) => Object.hasOwn(guest, tick));
         assert.ok(
