@@ -1,61 +1,40 @@
-import { createLoop } from '../vendor/simloop.js';
-import { S, TICK_RATE, TIME, dirty } from './game.js';
-import { step } from './combat.js';
-import { drawBoard, configureArenaCamera } from './render.js';
-import { startSession, renderUI, updateDeployment } from './ui.js';
+import {
+    S,
+    TIME,
+    dirty,
+    emitPresentation,
+    applyMatchProjection,
+    deploymentDurationMs,
+} from './game.js';
+import { drawBoard, configureArenaCamera, clearPreview } from './render.js';
+import { startSession, renderUI } from './ui.js';
 import { initShowcase, updateShowcase, showcasePaused } from './showcase.js';
 import { $, viewState } from './view-state.js';
 import { flushSound, resetSoundPresentation } from './sound.js';
+import { LOCALE } from './i18n.js';
+import { createSimulationHost, runtimeModuleUrl, workerUrl } from './simulation-assets.js';
+import { readPresentation, SIMULATION_FRAME_BYTES } from './simulation-frame.js';
 
-// GameKit owns wall-clock scheduling. This local session only advances the game model.
-const session = {
-    profile: { tickRate: TICK_RATE, maxCatchupSteps: 20 },
-    inputSize: 0,
-    closed: false,
-    resimulating: false,
-    get pace() {
-        return 1 / viewState.speed;
-    },
-    poll() {},
-    releaseInput() {},
-    advance() {
-        step();
-        flushSound();
-        return { status: 'advanced', tick: S.tick };
-    },
-};
-let showcase = false;
-const loop = createLoop({
-    session,
-    canAdvance: () =>
-        S.phase === 'battle' &&
-        !document.hidden &&
-        !document.getElementById('help').open &&
-        !(showcase && showcasePaused()),
-    render({ alpha, frameTimeMs }) {
-        const nowMs = performance.now();
-        if (showcase) {
-            const paused = showcasePaused();
-            updateShowcase(nowMs, paused);
-            if (paused) {
-                const deployment = viewState.deployment;
-                if (deployment) deployment.startedMs = nowMs - deployment.elapsedMs;
-                return;
-            }
-        }
-        updateDeployment(nowMs);
-        flushSound();
-        viewState.frameTimeMs = frameTimeMs ?? 0;
-        viewState.offsetMs =
-            S.phase === 'battle' ? Math.min(1, alpha * viewState.speed) * TIME.stepMs : 0;
-        drawBoard();
-        if (dirty) renderUI();
-    },
-});
+let current;
+let generation = 0;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+export async function stopSimulation(expectedEpoch = generation) {
+    if (expectedEpoch !== generation) return;
+    const running = current;
+    current = null;
+    generation++;
+    if (!running) return;
+    cancelAnimationFrame(running.frame);
+    running.cleanup?.();
+    return running.host?.close();
+}
+
 // The menu preview and every match share the same canvas and GPU resources.
-export function switchArena(preview) {
-    loop.stop();
-    showcase = preview;
+export async function switchArena(preview) {
+    const stopped = stopSimulation();
+    const nextEpoch = generation;
+    await stopped;
+    if (generation !== nextEpoch) return null;
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     const screen = $('gameScreen');
     document.body.classList.toggle('showcase-mode', preview);
@@ -67,12 +46,144 @@ export function switchArena(preview) {
     if (preview && matchMedia('(hover: hover)').matches)
         $('menuStart').focus({ preventScroll: true });
     configureArenaCamera(preview);
+    return nextEpoch;
 }
-export function startLocal(preview, bossMode = false) {
-    switchArena(preview);
-    if (preview) resetSoundPresentation();
-    startSession(() => loop.resetTiming(), { bossMode });
-    if (preview) initShowcase(() => loop.resetTiming());
-    drawBoard();
-    loop.start();
+
+export async function launchSimulation(epoch, init, hooks = {}) {
+    if (epoch !== generation) return null;
+    const running = { host: null, frame: 0, received: null, paused: null, speed: 1 };
+    current = running;
+    const preview = init.mode === 'preview';
+    let revision = -1;
+    let message = null;
+    function consume() {
+        running.host.readFrame((bytes) => {
+            const frame = readPresentation(bytes);
+            const nextMessage = message !== frame.message ? frame.message : null;
+            message = frame.message;
+            applyMatchProjection(frame.state, nextMessage, revision !== frame.revision);
+            revision = frame.revision;
+            running.received = frame;
+        });
+    }
+    const sendClock = () => {
+        const paused = document.hidden || (preview ? showcasePaused() : $('help').open);
+        if (paused === running.paused && viewState.speed === running.speed) return;
+        running.paused = paused;
+        running.speed = viewState.speed;
+        running.host.send({ type: 'clock', paused, speed: running.speed });
+    };
+    try {
+        const host = await createSimulationHost({
+            runtimeModuleUrl,
+            workerUrl,
+            frameBytes: SIMULATION_FRAME_BYTES,
+            init: { ...init, language: LOCALE.locale, reducedMotion: reducedMotion.matches },
+            onEvent(event) {
+                if (epoch !== generation) return;
+                if (event.type === 'effect') emitPresentation(event.event);
+                else if (event.type === 'sound-reset') resetSoundPresentation();
+                else if (event.type === 'fatal') hooks.onError?.(new Error(event.reason));
+                else hooks.onEvent?.(event);
+            },
+            onError(error) {
+                if (epoch === generation) hooks.onError?.(error);
+            },
+        });
+        if (epoch !== generation) {
+            await host.close();
+            return null;
+        }
+        running.host = host;
+        hooks.onHost?.(host);
+        sendClock();
+        document.addEventListener('visibilitychange', sendClock);
+        running.cleanup = () => document.removeEventListener('visibilitychange', sendClock);
+        const deadlineMs = performance.now() + 4000;
+        while (!running.received && epoch === generation && performance.now() < deadlineMs) {
+            consume();
+            if (!running.received) await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        if (epoch !== generation) return null;
+        if (!running.received) throw new Error('GameKit did not publish an initial frame');
+        if (preview) initShowcase((index) => host.send({ type: 'scene', index }));
+        startSession(sendClock, {
+            ...hooks,
+            hostMode: host.mode,
+            side: init.role === 'guest' ? 1 : 0,
+            bossMode: init.mode === 'raid',
+        });
+        function draw(now = performance.now()) {
+            if (epoch !== generation) return;
+            const phase = S.phase;
+            consume();
+            sendClock();
+            if (phase !== S.phase) {
+                if (S.phase === 'deploy') {
+                    viewState.hover = null;
+                    clearPreview();
+                    viewState.deployment = { elapsedMs: 0 };
+                } else viewState.deployment = null;
+            }
+            hooks.present?.();
+            if (preview) updateShowcase(now, running.paused);
+            if (!(preview && running.paused)) {
+                const lagMs = Math.max(0, performance.timeOrigin + now - running.received.atMs);
+                viewState.frameTimeMs = now;
+                viewState.offsetMs =
+                    S.phase === 'battle' && !running.paused
+                        ? Math.min(TIME.stepMs, lagMs * running.speed)
+                        : 0;
+                if (viewState.deployment && !S.online && !running.paused) {
+                    viewState.deployment.elapsedMs = Math.min(
+                        deploymentDurationMs,
+                        viewState.deployment.elapsedMs + now - (running.lastDraw ?? now),
+                    );
+                }
+                flushSound();
+                drawBoard();
+                if (dirty) renderUI();
+            }
+            running.lastDraw = now;
+            running.frame = requestAnimationFrame(draw);
+        }
+        draw();
+        return host;
+    } catch (error) {
+        if (epoch === generation) await stopSimulation();
+        throw error;
+    }
+}
+
+export async function startLocal(preview, bossMode = false) {
+    const epoch = await switchArena(preview);
+    if (epoch === null) return null;
+    resetSoundPresentation();
+    let pending = 0;
+    let count = 0;
+    const host = await launchSimulation(
+        epoch,
+        { mode: preview ? 'preview' : bossMode ? 'raid' : 'solo', seed: Date.now() >>> 0 },
+        {
+            submit(command) {
+                if (preview || pending || !current?.host) return false;
+                const id = ++count;
+                if (!current.host.send({ type: 'command', id, command })) return false;
+                pending = id;
+                return true;
+            },
+            restart() {
+                current?.host?.send({ type: 'restart', seed: Date.now() >>> 0 });
+            },
+            onEvent({ type, id, accepted }) {
+                if (type !== 'command-result' || id !== pending) return;
+                pending = 0;
+                if (!accepted) emitPresentation({ kind: 'denied', side: 0 });
+            },
+            onError(error) {
+                console.error('Simulation runtime:', error);
+            },
+        },
+    );
+    return host;
 }

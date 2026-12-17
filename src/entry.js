@@ -178,12 +178,11 @@ const unbind = bindBootProgress(boot, {
 });
 try {
     boot.begin('modules');
-    const { prepareGame, enterGame } = await import('./app.js');
+    const { prepareGame } = await import('./app.js');
     boot.finish('modules');
     await prepareGame(boot);
     boot.complete();
     await yieldFrame();
-    enterGame();
     splash.hidden = true;
 } catch (error) {
     console.error(error);

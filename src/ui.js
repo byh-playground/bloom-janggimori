@@ -17,53 +17,35 @@ import {
     RAID_REWARD_GOLD,
     BENCH,
     TYPES,
-    stat,
     unitStat,
     bossFor,
     selection,
     placementId,
     shopPiece,
     shopMerges,
-    buyPlace,
     mergePending,
     msg,
     consumeDirty,
     invalidate,
     select,
-    toggleLock,
-    reset,
-    startBattle,
-    beginDeployment,
     visibleBoard,
     visibleOcc,
     isVisible,
     ownUnits,
     get,
     king,
-    occ,
     at,
-    unit,
-    legal,
     canPlace,
     reservedDeploymentCell,
-    place,
-    buy,
-    sell,
-    chooseMerge,
-    resolveMerges,
-    reroll,
     MERGE_COUNT,
     income,
     price,
     say,
-    aiShop,
     formatCooldown,
     unitAugments,
     COOLDOWN_VARIATION_PCT,
     ATTACK_COST,
     MOVE_COST,
-    actionCooldownMs,
-    chooseAugment,
     synergyCounts,
     rerollCost,
     buyCost,
@@ -71,20 +53,7 @@ import {
 import { countSynergies, ELEMENTS, SYNERGY_THRESHOLDS, synergyLevel } from './progression.js';
 import { renderRoundReport, renderDefeat } from './round-report-ui.js';
 import { elementBadge, initProgressionUI, renderProgressionUI } from './progression-ui.js';
-import {
-    cdState,
-    step,
-    decide,
-    planActions,
-    threats,
-    guardsAt,
-    protectedAllies,
-    beginAttack,
-    impact,
-    chooseMove,
-    canStart,
-    move,
-} from './combat.js';
+import { cdState } from './combat.js';
 import {
     cv,
     CW,
@@ -92,20 +61,16 @@ import {
     proj,
     visual,
     ART_SCALE,
-    ART_RIGS,
-    ART_PALETTES,
     ART_ICONS,
     SYMBOL_ICONS,
-    artPose,
     skinMode,
     setSkin,
     deploymentOptions,
     forecastActor,
-    previewFor,
     clearPreview,
     renderStats,
 } from './render.js';
-import { $, viewState, deploymentDurationMs, isCriticalHp, isKingInDanger } from './view-state.js';
+import { $, viewState, isCriticalHp, isKingInDanger } from './view-state.js';
 import { renderTutorial, initTutorial } from './tutorial.js';
 import { renderMovementGuide } from './movement-guide.js';
 import {
@@ -339,11 +304,10 @@ const textOf = (v) => (typeof v === 'string' ? v : LOCALE.text(v));
 
 const gaugeRule = M.gaugeRule({ attack: ATTACK_COST, move: MOVE_COST });
 let resetClock;
-function resetGame(seed = Date.now() >>> 0, online = false, round = 1, bossMode = false) {
-    reset(seed, { online, round, bossMode });
-    $('guideGoal').textContent = S.bossMode ? M.guideGoalBoss({ n: BOSS_COUNT }) : M.guideGoal();
-    $('guideTime').textContent = S.bossMode ? M.guideTimeBoss() : M.guideTime();
-    document.body.classList.toggle('boss-run', S.bossMode);
+function configureSession(bossMode) {
+    $('guideGoal').textContent = bossMode ? M.guideGoalBoss({ n: BOSS_COUNT }) : M.guideGoal();
+    $('guideTime').textContent = bossMode ? M.guideTimeBoss() : M.guideTime();
+    document.body.classList.toggle('boss-run', bossMode);
     resetGoldFeedback();
     viewState.speed = 1;
     viewState.offsetMs = 0;
@@ -353,8 +317,6 @@ function resetGame(seed = Date.now() >>> 0, online = false, round = 1, bossMode 
     clearPreview();
     $('gameMenu').open = false;
     toggleDetail(false);
-    resetClock();
-    renderUI();
 }
 function canInput() {
     return !S.online || viewState.online?.canInput();
@@ -373,16 +335,7 @@ function command(kind, args = {}) {
     return accepted;
 }
 function executeCommand(kind, args) {
-    if (S.online) return viewState.online.submit({ kind, round: S.round, ...args });
-    if (kind === 'augment') return chooseAugment(localSide, args.id);
-    if (kind === 'buyPlace') return buyPlace(localSide, args.index, args.x, args.y);
-    if (kind === 'buy') return buy(localSide, args.index);
-    if (kind === 'reroll') return reroll(localSide);
-    if (kind === 'lock') return toggleLock(localSide);
-    if (kind === 'sell') return sell(args.id, localSide);
-    if (kind === 'merge') return chooseMerge(args.id, localSide);
-    if (kind === 'place') return place(get(args.id), args.x, args.y);
-    return false;
+    return viewState.submit?.({ kind, round: S.round, ...args }) ?? false;
 }
 function placeFromUI(u, q) {
     if (!u || !q || !canEditInputs() || !canPlace(u, q.x, q.y, visibleOcc())) {
@@ -391,27 +344,9 @@ function placeFromUI(u, q) {
     }
     return command('place', { id: u.id, x: q.x, y: q.y });
 }
-export function startRound() {
-    if (S.online) {
-        command('ready', { ready: !S.ready[localSide] });
-        return;
-    }
-    if (!beginDeployment()) return;
-    viewState.offsetMs = 0;
-    viewState.hover = null;
-    viewState.deployment = { startedMs: performance.now(), elapsedMs: 0 };
-    clearPreview();
-    resetClock();
-    renderUI();
-}
-export function updateDeployment(nowMs) {
-    const deployment = viewState.deployment;
-    if (S.phase !== 'deploy' || !deployment) return;
-    deployment.elapsedMs = Math.min(deploymentDurationMs, nowMs - deployment.startedMs);
-    if (deployment.elapsedMs < deploymentDurationMs) return;
-    viewState.deployment = null;
-    startBattle();
-    resetClock();
+function startRound() {
+    if (S.online) command('ready', { ready: !S.ready[localSide] });
+    else command('start');
 }
 function pointAt(e) {
     const r = cv.getBoundingClientRect();
@@ -1151,12 +1086,11 @@ $('mergeMsg').onclick = (event) => {
     renderUI();
 };
 $('reroll').onclick = () => {
-    if (command('reroll') && !S.online) say(M.newShopPieces());
+    command('reroll');
     renderUI();
 };
 $('lock').onclick = () => {
     if (canEditInputs() && command('lock')) {
-        if (!S.online) say(S.lock[localSide] ? M.lockKept() : M.lockReleased());
         renderUI();
     }
 };
@@ -1171,8 +1105,7 @@ $('speed').onclick = () => {
     invalidate();
     renderUI();
 };
-$('again').onclick = () =>
-    S.online ? viewState.online.again() : resetGame(undefined, false, 1, S.bossMode);
+$('again').onclick = () => (S.online ? viewState.online.again() : viewState.restart?.());
 $('resetBtn').onclick = () => (S.online ? viewState.online.exit() : viewState.returnHome());
 document.addEventListener('pointerdown', (event) => {
     const menu = $('gameMenu');
@@ -1367,70 +1300,19 @@ $('help').addEventListener('close', () => {
     renderUI();
 });
 $('synergyDialog').addEventListener('close', () => renderUI());
-// Expose a small deterministic harness for regression testing. No network or persistence.
+// Production diagnostics expose only projection/presentation. Explicit local test
+// fixtures may import their rule harness independently; live UI never runs it.
 window.__game = {
+    renderStats,
     audioStats,
-    reset: resetGame,
-    legal,
-    occ,
-    unit,
-    place,
-    buy,
-    sell,
-    chooseMerge,
-    resolveMerges,
-    reroll,
-    startBattle,
-    visibleBoard,
-    visibleOcc,
-    step,
-    king,
-    stat,
-    canPlace,
-    decide,
-    planActions,
-    previewFor,
-    threats,
-    guardsAt,
-    protectedAllies,
-    types: TYPES,
+    get hostMode() {
+        return viewState.hostMode;
+    },
     get state() {
         return S;
     },
     get localSide() {
         return localSide;
-    },
-    get pending() {
-        return mergePending;
-    },
-    get selected() {
-        return selection;
-    },
-    set selected(v) {
-        select(v);
-        invalidate();
-    },
-    renderUI,
-    beginAttack,
-    impact,
-    chooseMove,
-    aiShop,
-    canStart,
-    move,
-    cdState,
-    actionCooldownMs,
-    chooseAugment,
-    synergyCounts,
-    artRigs: ART_RIGS,
-    artScale: ART_SCALE,
-    artPose,
-    renderStats,
-    setSkin,
-    get skin() {
-        return skinMode;
-    },
-    get artPalettes() {
-        return ART_PALETTES;
     },
 };
 export function initUI() {
@@ -1458,7 +1340,7 @@ export function initUI() {
 }
 export function startSession(
     resetTiming,
-    { seed, side = 0, online = null, bossMode = false } = {},
+    { side = 0, online = null, bossMode = false, submit, restart, hostMode } = {},
 ) {
     cancelDrag();
     resetClock = resetTiming;
@@ -1467,7 +1349,10 @@ export function startSession(
     initTutorial();
     if (bossMode || online || document.body.classList.contains('showcase-mode'))
         viewState.tutorialActive = false;
-    resetGame(seed, !!online, 1, bossMode);
+    configureSession(bossMode);
+    viewState.submit = submit;
+    viewState.restart = restart;
+    viewState.hostMode = hostMode;
     setSkin(skinMode);
     renderUI();
 }

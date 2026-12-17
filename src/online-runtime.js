@@ -1,18 +1,9 @@
-import { MultiplayerController } from '../vendor/multiplayer.js';
+import { bindSimulationPacketTransport } from './simulation-assets.js';
 import { hashBytes } from '../vendor/deterministic.js';
-import { S, TICK_RATE, TIME, dirty, invalidate, withoutPresentation } from './game.js';
-import { flushSound, resetSoundPresentation } from './sound.js';
-import { switchArena } from './runtime.js';
-import { drawBoard } from './render.js';
-import { startSession, renderUI } from './ui.js';
+import { S, TICK_RATE, invalidate, emitPresentation } from './game.js';
+import { launchSimulation, stopSimulation, switchArena } from './runtime.js';
 import { $, viewState } from './view-state.js';
 import { NETWORK_VERSION, RECONNECT_MS } from './online-config.js';
-import {
-    matchAdapter,
-    encodeCommand,
-    MAX_COMMAND_BYTES,
-    MAX_SNAPSHOT_BYTES,
-} from './online-model.js';
 import { LOCALE } from './i18n.js';
 
 const M = LOCALE.messages({
@@ -43,26 +34,28 @@ const M = LOCALE.messages({
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const neutral = Uint8Array.of(0);
 
 export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
     const screen = $('gameScreen');
-    switchArena(false);
+    const epoch = await switchArena(false);
+    if (epoch === null) {
+        room.close();
+        return null;
+    }
     const role = room.localPlayerId === 'a' ? 'host' : 'guest';
     const seed = hashBytes(encoder.encode(room.sessionId)) || 1;
-    const controller = new MultiplayerController({
-        protocol: NETWORK_VERSION,
-        tickRate: TICK_RATE,
-        topology: 'peer-lockstep',
-        lockstep: {
-            maxCommandBytes: MAX_COMMAND_BYTES,
-            maxSnapshotBytes: MAX_SNAPSHOT_BYTES,
-        },
-    });
     const dialog = $('connectionDialog');
-    let session;
-    let loop;
-    let pendingSequence = null;
+    const session = {
+        status: 'connecting',
+        tick: 0,
+        failure: false,
+        profile: { tickRate: TICK_RATE },
+    };
+    const linkId = room.sessionId + ':' + role;
+    let host;
+    let network;
+    let count = 0;
+    let pending = 0;
     let disposed = false;
     let failure = '';
     let interruptedAt = null;
@@ -88,12 +81,11 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
     function dispose() {
         if (disposed) return;
         disposed = true;
-        loop?.stop();
-        session?.close();
+        network?.close();
+        void stopSimulation(epoch);
         unsubscribeRoom?.();
         unsubscribeApp?.();
         room.close();
-        resetSoundPresentation();
         window.removeEventListener('pagehide', dispose);
     }
     function leave(again = false) {
@@ -107,11 +99,13 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         }, 150);
     }
     const controls = {
-        canInput: () => healthy() && pendingSequence === null,
+        canInput: () => healthy() && !pending,
         submit(command) {
             if (!controls.canInput()) return false;
             try {
-                pendingSequence = session.queueCommand(encodeCommand(command));
+                const id = ++count;
+                if (!host?.send({ type: 'command', id, command })) return false;
+                pending = id;
                 invalidate();
                 return true;
             } catch (error) {
@@ -126,38 +120,9 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
 
     let unsubscribeRoom;
     let unsubscribeApp;
-    startSession(() => loop?.resetTiming(), {
-        seed,
-        side: role === 'host' ? 0 : 1,
-        online: controls,
-    });
-    session = controller.createPeerSession({
-        localPlayerId: role,
-        sessionId: room.sessionId,
-        seed,
-        inputSize: neutral.length,
-        adapter: {
-            ...matchAdapter,
-            step(frame) {
-                if (frame.resimulating || frame.maintenance || frame.predicted)
-                    return withoutPresentation(() => matchAdapter.step(frame));
-                return matchAdapter.step(frame);
-            },
-            load(bytes, context) {
-                matchAdapter.load(bytes, context);
-                if (!context?.maintenance) resetSoundPresentation();
-            },
-        },
-        link: room.transport,
-        onEvent(event) {
-            record(event.type, event.reason ?? event.code ?? '');
-        },
-    });
-
     unsubscribeRoom = room.subscribe((event) => {
         if (event.type === 'state') {
             record('room-' + event.state, event.reason);
-            loop?.resetTiming();
             if (event.state === 'failed') fail(M.reconnectFailed());
             invalidate();
         }
@@ -235,37 +200,50 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         if (!dialog.open) dialog.showModal();
     }
 
-    loop = controller.createPeerLoop({
-        session,
-        getInput: () => neutral,
-        canAdvance: () => !disposed && !failure && room.state === 'open' && !document.hidden,
-        onAdvance(result) {
-            flushSound(result.status === 'advanced' && healthy() && !session.resimulating);
-            if (
-                result.status === 'advanced' &&
-                pendingSequence !== null &&
-                session.getCommandSequences()[role] >= pendingSequence
-            ) {
-                pendingSequence = null;
-                invalidate();
-            }
-        },
-        render({ alpha, frameTimeMs }) {
-            presentConnection();
-            viewState.frameTimeMs = frameTimeMs ?? 0;
-            viewState.offsetMs =
-                healthy() && S.phase === 'battle' ? Math.min(1, alpha) * TIME.stepMs : 0;
-            drawBoard();
-            if (dirty) renderUI();
-        },
-        onError(error) {
-            record('runtime-error', error?.name);
-            fail(M.syncError());
-            presentConnection();
-            console.error(error);
-        },
-    });
-    presentConnection();
-    loop.start();
+    try {
+        const runtime = await launchSimulation(
+            epoch,
+            { mode: 'online', role, seed, sessionId: room.sessionId, linkId },
+            {
+                online: controls,
+                submit: (command) => controls.submit(command),
+                onHost(simulationHost) {
+                    host = simulationHost;
+                    network = bindSimulationPacketTransport({
+                        id: linkId,
+                        transport: room.transport,
+                        post: (packet) => host.send({ type: 'network', packet }),
+                        onError: () => fail(M.syncError()),
+                    });
+                },
+                present: presentConnection,
+                onError(error) {
+                    record('runtime-error', error.name);
+                    fail(M.syncError());
+                },
+                onEvent(event) {
+                    if (event.type === 'network') network?.receive(event.packet);
+                    else if (event.type === 'session') {
+                        if (event.status !== session.status) invalidate();
+                        Object.assign(session, event);
+                    } else if (event.type === 'diagnostic')
+                        record(event.event.type, event.event.reason);
+                    else if (event.type === 'command-result' && event.id === pending) {
+                        pending = 0;
+                        invalidate();
+                        if (!event.accepted)
+                            emitPresentation({ kind: 'denied', side: role === 'host' ? 0 : 1 });
+                    }
+                },
+            },
+        );
+        if (!runtime) {
+            dispose();
+            return null;
+        }
+    } catch (error) {
+        dispose();
+        throw error;
+    }
     return { room, session, dispose };
 }

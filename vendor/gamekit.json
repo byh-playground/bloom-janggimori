@@ -1,11 +1,11 @@
 {
-    "version": "0.68.1",
-    "commit": "5013b1acea4d471ccc3595c40c6cd484f269425e",
+    "version": "0.69.3",
+    "commit": "2e01f216b3bfac6ccd545fba0064d79e7280635e",
     "source": "https://github.com/byh-playground/bloom-gamekit",
     "modules": [
         {
             "file": "deterministic.js",
-            "sha256": "5aab3f06475c81a3e97cb76c59da199e0f25a6bb074786e41df42f8fe439f924"
+            "sha256": "fa267aa2732e6cad497d642e4fbe651441aca281c288df02ef517b7bae264e5b"
         },
         {
             "file": "simloop.js",
@@ -21,7 +21,7 @@
         },
         {
             "file": "pwa-build.mjs",
-            "sha256": "e42c4a97a4c1d175d10f5c822a769631f35cb5eab606eb15c19c3ab9da70c981"
+            "sha256": "987073c67cc6637f69e49205ddc721ea2d9fed66efb22b7166d957bc0caf5339"
         },
         {
             "file": "transport.js",
@@ -29,7 +29,7 @@
         },
         {
             "file": "multiplayer.js",
-            "sha256": "b03e58776cc25cc6f78fc15353d24d5d6e6e6fa301d2ffcdc6f2f67456e6409a"
+            "sha256": "d1cc3f20879b92f8013ced2027cdfc5af7d48daa80d8e96b86fc8035331a659f"
         },
         {
             "file": "audio.js",
@@ -54,6 +54,14 @@
         {
             "file": "i18n.js",
             "sha256": "e4523ccf348c313bbc9242f03dc376d79bc17940d8349494ddf35866c49bb995"
+        },
+        {
+            "file": "simulation-host.js",
+            "sha256": "a8cfd1a14676dc494356338ba107eda504b0d1464176bd122f8c27d576a70bf1"
+        },
+        {
+            "file": "simulation-host-worker.js",
+            "sha256": "3c02962c933f83d21c74cb93a35757b6e3c1b9f2da65604569458e2ce60668d3"
         }
     ]
 }

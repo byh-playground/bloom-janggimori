@@ -23,11 +23,14 @@ jobs:
       - name: Verify original JavaScript
         run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
       - uses: actions/configure-pages@v5
-      - name: Stage unmodified runtime files
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Stage runtime with GameKit release protection
         run: |
-          mkdir -p /tmp/janggimori-pages
-          cp -a index.html src vendor assets manifest.webmanifest sw.js pwa /tmp/janggimori-pages/
-          rm /tmp/janggimori-pages/vendor/pwa-build.mjs
+          node tools/stage-game.mjs /tmp/janggimori-pages
           touch /tmp/janggimori-pages/.nojekyll
       - name: Select immutable artifact name for this attempt
         id: artifact

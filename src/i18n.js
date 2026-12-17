@@ -11,7 +11,7 @@ function guardedStorage() {
         return null;
     }
 }
-export const LOCALE = createLocale({
+const options = {
     locales: ['ko', 'en'],
     fallback: 'en',
     storageKey: 'bloom-janggimori:locale',
@@ -24,4 +24,43 @@ export const LOCALE = createLocale({
               storage: null,
               document: undefined,
           }),
-});
+};
+
+const browserLocale = createLocale(options);
+let activeLocale = browserLocale;
+
+// Runtime phrases are presentation-only. A dedicated Worker has no saved page locale.
+export function setLocale(language) {
+    if (language === activeLocale.locale) return;
+    activeLocale = createLocale({
+        ...options,
+        isolated: true,
+        location: { search: '?lang=' + language, href: 'http://localhost/?lang=' + language },
+        storage: null,
+        document: undefined,
+    });
+}
+export const LOCALE = {
+    get locale() {
+        return activeLocale.locale;
+    },
+    locales: browserLocale.locales,
+    text: (...args) => activeLocale.text(...args),
+    messages(table) {
+        const messages = browserLocale.messages(table);
+        return new Proxy(
+            {},
+            {
+                get(_, name) {
+                    const entry = Reflect.get(messages, name);
+                    if (typeof name !== 'string' || typeof entry !== 'function') return entry;
+                    return (values) => activeLocale.text(table[name], values);
+                },
+            },
+        );
+    },
+    number: (...args) => activeLocale.number(...args),
+    plural: (...args) => activeLocale.plural(...args),
+    applyPage: browserLocale.applyPage,
+    choose: browserLocale.choose,
+};
