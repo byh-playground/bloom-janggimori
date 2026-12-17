@@ -433,7 +433,7 @@ export class SpriteWorld {
     ghost(x, y, color) {
         this.sprite(this.get('ghost:' + color), 1, 0, 0, 1, x, y);
     }
-    token(side, grade, king, x, y, scale) {
+    token(side, grade, king, x, y, scale, opacity = 1) {
         this.sprite(
             this.get('token:' + side + ':' + (king ? 'king' : grade)),
             scale,
@@ -442,6 +442,7 @@ export class SpriteWorld {
             scale,
             x,
             y,
+            opacity,
         );
     }
     render() {

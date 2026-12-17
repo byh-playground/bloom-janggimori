@@ -1908,3 +1908,22 @@ body.showcase-mode .wrap {
 html[lang='en'] .finish-focus #skipFinish::after {
     content: 'Tap to skip';
 }
+
+#shopFusionStatus:not([hidden]) {
+    flex: 1;
+    min-width: 0;
+    color: #73460c;
+    font-size: 11px;
+    line-height: 1.18;
+    font-weight: 900;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+#bench [data-fusion='dimmed'] {
+    opacity: 0.35;
+}
+#bench [data-fusion='material'],
+#shop [data-fusion='offer'] {
+    outline: 2px solid #b97a16;
+    outline-offset: -2px;
+}

@@ -280,3 +280,23 @@
         grid-template-columns: 34px;
     }
 }
+
+#augmentChoices .augment-choice > :is(.art-token, .trait-icon, .token) {
+    background: radial-gradient(circle at center, #fff8 0%, transparent 65%), var(--tag);
+}
+#augmentChoices .augment-head strong {
+    color: #614a5e;
+    font-size: 11px;
+    letter-spacing: normal;
+}
+#augmentChoices .augment-head > span {
+    font-size: clamp(12px, 2.8vw, 15px);
+    font-weight: 900;
+    color: #382238;
+}
+#augmentChoices .augment-stock[data-state='empty'] b {
+    font-size: 12px;
+    background: #ffd9d7;
+    color: #862e37;
+    border: 1px solid #e9a6a8;
+}
