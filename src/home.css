@@ -406,3 +406,116 @@ body.showcase-mode #gameScreen .field {
         box-shadow: 0 0 48px #32655445;
     }
 }
+
+/* Keyboard hints only where a keyboard is expected; touch layouts stay unchanged. */
+.key-hints {
+    display: none;
+}
+@media (hover: hover) and (min-width: 900px) and (min-height: 541px) {
+    .key-hints {
+        display: block;
+        margin: 0;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 800;
+        line-height: 1.35;
+        color: #28563b;
+    }
+    #mainMenu #menuKeys {
+        position: absolute;
+        z-index: 3;
+        left: 4%;
+        bottom: 4%;
+        width: min(34vw, 520px);
+        text-align: left;
+        font-size: 14px;
+    }
+}
+
+/* Desktop title: brand and actions on the left, live board showcase on the right. */
+@media (min-width: 900px) and (min-height: 561px) and (orientation: landscape) {
+    #mainMenu {
+        max-width: none;
+        box-shadow: none;
+    }
+    #mainMenu .menu-brand {
+        inset: 7% auto auto 4%;
+        width: min(36vw, 620px);
+        margin: 0;
+        text-align: left;
+    }
+    #mainMenu .menu-brand > .eyebrow {
+        display: block;
+        font-size: 15px;
+        font-weight: 1000;
+        letter-spacing: 0.18em;
+        color: #28563b;
+        margin-bottom: 10px;
+    }
+    #mainMenu .menu-brand p {
+        top: 82%;
+        text-align: center;
+        font-size: min(1.6vw, 24px);
+    }
+    #mainMenu #showcaseHost {
+        left: auto;
+        right: 4%;
+        top: 50%;
+        width: min(52vw, 88dvh);
+        transform: translateY(-50%);
+    }
+    #mainMenu .m-cast {
+        left: auto;
+        right: 4%;
+        width: min(52vw, 88dvh);
+        max-width: none;
+        bottom: 4%;
+        height: 20%;
+        margin: 0;
+    }
+    #mainMenu #menuStart,
+    #mainMenu #menuTutorial {
+        left: 4%;
+        right: auto;
+        margin: 0;
+        width: min(30vw, 440px);
+    }
+    #mainMenu #menuStart {
+        bottom: 30%;
+        height: clamp(64px, 10dvh, 92px);
+        font-size: min(2.4vw, 38px);
+    }
+    #mainMenu #menuTutorial {
+        bottom: 18%;
+        width: min(24vw, 350px);
+        height: clamp(50px, 7.5dvh, 68px);
+        font-size: min(1.7vw, 26px);
+    }
+    #mainMenu #menuSettings {
+        right: 2%;
+        top: 3%;
+    }
+    #mainMenu #pwaInstall {
+        left: 4%;
+        top: 3%;
+    }
+    #mainMenu #menuVersion {
+        left: 4%;
+        right: auto;
+        bottom: 1.5%;
+        text-align: left;
+    }
+}
+@media (min-width: 900px) and (max-width: 1240px) and (min-height: 561px) and (orientation: landscape) {
+    #mainMenu .menu-brand > .eyebrow {
+        display: none;
+    }
+    #mainMenu .menu-brand {
+        top: 10%;
+    }
+    #mainMenu #menuKeys {
+        bottom: 6%;
+        width: 32vw;
+        font-size: 13px;
+    }
+}

@@ -955,10 +955,10 @@ function drawForecast({ candidate, plan }) {
 }
 function drawForecastKey(candidate) {
     const parts = [
-        [M.visibleBasis(), '#ffffff', 176],
+        [M.visibleBasis(), '#fff0a0', 176],
         [readinessText(forecastDelay(candidate)) + M.attackSuffix(), '#78efb2', 150],
         [readinessText(forecastDelay(candidate, true)) + M.moveSuffix(), '#ffda73', 150],
-        [M.waitKey(), '#ffffff'],
+        [M.waitKey(), '#fff0a0'],
         [M.guardKey(), '#90d4ff'],
     ];
     const width = parts.reduce((sum, [, , span = 93]) => sum + span, 0);
@@ -1350,6 +1350,12 @@ function drawBoard() {
         world.disc(p.x, p.y, 25 + (viewY(selected.y) / 9) * 8, 17, '#ffec924b');
     }
     drawIntent(preview, selected);
+    if (viewState.keyCursor && S.phase === 'shop') {
+        const p = proj(viewState.keyCursor.x, viewState.keyCursor.y);
+        const scale = unitViewScale(viewState.keyCursor.y);
+        world.ring(p.x, p.y, 30 * scale, 16 * scale, '#fff0a0');
+        world.ring(p.x, p.y, 24 * scale, 12 * scale, '#bce8ff');
+    }
     const arr = visibleBoard()
         .map((u) => ({ u, p: visual(u, time) }))
         .sort((a, b) => viewY(a.p.y) - viewY(b.p.y) || viewX(a.p.x) - viewX(b.p.x));

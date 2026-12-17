@@ -14,6 +14,14 @@ const PAGE = LOCALE.messages({
     gameTitle: { ko: '장기모리', en: 'Janggimori' },
     menuStart: { ko: '게임 시작', en: 'Start Game' },
     menuTutorial: { ko: '튜토리얼', en: 'Tutorial' },
+    menuKeys: {
+        ko: '키보드: 방향키 선택 · Enter 확인 · Esc 닫기',
+        en: 'Keyboard: Arrows to choose · Enter to confirm · Esc to close',
+    },
+    keyHints: {
+        ko: '1–5 구매 · Q/E 대기석 · 방향키 커서 · Enter 배치 · R 리롤 · X 판매 · Space 전투 시작',
+        en: '1–5 Buy · Q/E Bench · Arrows Cursor · Enter Deploy · R Reroll · X Sell · Space Battle',
+    },
     pwaInstall: { ko: '앱 설치', en: 'Install App' },
     settings: { ko: '설정', en: 'Settings' },
     myTeam: { ko: '초 · 나', en: 'Cho · You' },

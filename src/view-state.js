@@ -7,6 +7,7 @@ export const $ = (id) => document.getElementById(id);
 export { DEPLOYMENT, deploymentDurationMs } from './game.js';
 export const viewState = {
     hover: null,
+    keyCursor: null,
     shopDrag: null,
     spotlight: null,
     speed: 1,
