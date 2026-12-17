@@ -25,4 +25,8 @@ WebGL 2가 지원되는 브라우저가 필요합니다. GameKit 고정 배포 �
 
 메인에서 게임 시작 → 상점에서 기물 구매 → 아군 진영에 비밀 배치 → 양쪽 병력 안착 → PvP 10초 또는 PvE 최대 30초 자동 전투. 오행 조합 시너지와 경기 중 선택하는 전술 증강으로 매 판 새로운 빌드를 구성합니다. AI 대전과 공용 매칭 서버를 사용하는 1대1 온라인 대전, 친구 코드 대전을 제공합니다. PC 마우스·키보드 및 모바일 터치를 지원합니다. 키보드만으로도 플레이할 수 있습니다: 방향키/WASD 커서, Enter 배치, 1–5 구매, Q/E 대기석 선택, R 리롤, L 잠금, X 판매, Space 전투 시작, H 기물·규칙 도움말, Esc 닫기. 메인 화면에서 앱 설치를 선택하면 PWA로 설치할 수 있으며, 서비스 워커가 제어한 상태에서 한 번 불러온 게임은 오프라인에서도 실행할 수 있습니다.
 
+## OpenGame 패키징
+
+OpenGame Game Jam 제출용 메타데이터는 루트 `opengame.json`, 제출에서 제외할 개발 전용 파일은 `.opengameignore`에 있습니다. 제출 전 `opengame check .`로 검증합니다. iframe에 임베드된 상태에서는 서비스 워커 등록과 앱 설치 버튼을 건너뛰고, 온라인 매칭은 온라인 대전에 직접 들어갈 때만 연결합니다.
+
 [기획 및 전투 규칙](docs/PRD.md) · [렌더링·런타임 구조](docs/architecture.md) · [초기 이관 기록](docs/handoff.md) · [BLOOM Reference](https://github.com/byh-playground/bloom-reference) · [BLOOM GameKit](https://github.com/byh-playground/bloom-gamekit)

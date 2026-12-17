@@ -1,0 +1,8 @@
+{
+    "controls": ["keyboard", "mouse"],
+    "description": "Janggimori is a real-time auto-battler built on janggi (Korean chess) movement rules. Draft pieces from the shop, place them in secret formation, then watch them charge, guard and counterattack on their own — every piece moves and strikes exactly as it does on a janggi board. Merge three of a kind to raise their star level, unlock piece augments from lightning-calling advisors to a runaway chariot, and weave five-element synergies into a build that hunts the enemy general. Battle the AI in ranked-style rounds, or take on a 12-boss raid where you must fell each boss within 30 seconds while keeping your general alive. Your army's health, position and action gauge persist between rounds, so every placement decision carries into the next fight.",
+    "genre": "strategy",
+    "players": "single",
+    "tagline": "A real-time auto-battler where Korean chess pieces fight by their own movement rules.",
+    "title": "Janggimori"
+}

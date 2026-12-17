@@ -283,6 +283,11 @@
     width: 19px;
     height: 19px;
 }
+/* .menu-actions button sets display:flex, which would override [hidden]. */
+#mainMenu #pwaInstall[hidden],
+#mainMenu #pwaNotice[hidden] {
+    display: none;
+}
 #mainMenu #pwaNotice {
     position: absolute;
     top: max(calc(2.5% + 54px), calc(env(safe-area-inset-top) + 54px));

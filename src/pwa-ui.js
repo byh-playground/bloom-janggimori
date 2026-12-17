@@ -20,6 +20,15 @@ const M = LOCALE.messages({
 export function initPwa() {
     const button = $('pwaInstall');
     const notice = $('pwaNotice');
+    // Embedded hosts (for example the OpenGame jam player) own the frame:
+    // a service worker there would cache against the host's deployment and
+    // the install prompt cannot work, so skip both. Top-level play (GitHub
+    // Pages, installed PWA) is unchanged.
+    if (window.top !== window.self) {
+        button.hidden = true;
+        notice.hidden = true;
+        return;
+    }
     const display = matchMedia('(display-mode: standalone)');
     const installed = () => display.matches || navigator.standalone === true;
     const setNotice = (message) => {
