@@ -1,0 +1,17 @@
+# OpenGame packaging: ship only the runtime (index.html, src/, vendor/ runtime
+# modules, assets/, pwa/, manifest.webmanifest, sw.js). Everything below is
+# development-only and is not loaded by the game at runtime.
+tools/
+docs/
+.github/
+package.json
+package-lock.json
+eslint.config.mjs
+.prettierrc.json
+.prettierignore
+README.md
+AGENTS.md
+# Build-time only vendor files: pwa-build.mjs is imported solely by
+# tools/pwa.mjs and gamekit.json is read solely by tools/check-gamekit.mjs.
+vendor/pwa-build.mjs
+vendor/gamekit.json

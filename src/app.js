@@ -28,7 +28,7 @@ function play(mode) {
     enterGame();
 }
 export async function prepareGame(boot) {
-    if (window.self === window.top) initPwa();
+    initPwa();
     initHome();
     $('menuVersion').textContent = $('version').textContent.trim();
     await Promise.all([initSound(boot), initRenderer(boot)]);
