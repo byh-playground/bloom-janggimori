@@ -100,6 +100,6 @@ function augmentContent(id, roster, owned = false) {
     if (!a.unit) return summary;
     const group = roster[a.unit];
     const activeStars = Object.keys(group?.field ?? {}).map(Number);
-    return summary + augmentTierTable(a, activeStars) + stockSummary(a, group, owned);
+    return summary + stockSummary(a, group, owned) + augmentTierTable(a, activeStars);
 }
 export { augmentIcon, augmentRoster, augmentContent, augmentTierTable };

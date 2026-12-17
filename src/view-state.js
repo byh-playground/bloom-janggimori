@@ -9,6 +9,7 @@ export const viewState = {
     hover: null,
     keyCursor: null,
     shopDrag: null,
+    shopFusion: null,
     spotlight: null,
     speed: 1,
     offsetMs: 0,

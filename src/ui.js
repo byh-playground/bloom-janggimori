@@ -3,6 +3,7 @@ import { BOSS_COUNT } from './raid.js';
 import { initInspect, renderInspect } from './inspect.js';
 import { initArenaTheme } from './arena-theme.js';
 import { showShopTip, hideShopTip } from './shop-tip.js';
+import { ShopFusion } from './shop-fusion.js';
 import { finishFocus } from './finish-focus.js';
 import { actionDisplay, gaugeLabel, secondsLeft } from './action-display.js';
 import {
@@ -711,6 +712,7 @@ function renderUI() {
         pairs,
     ]);
     if ($('shop').dataset.sig !== shopSig) {
+        ShopFusion.clear();
         $('shop').dataset.sig = shopSig;
         const board = shop ? visibleOcc() : null;
         $('shop').innerHTML = S.shops[localSide]
@@ -784,7 +786,8 @@ function renderUI() {
             })
             .join('');
         for (const el of $('shop').querySelectorAll('[data-i]'))
-            el.onclick = () => {
+            el.onclick = (event) => {
+                if (!ShopFusion.allowBuy(el, event)) return;
                 command('buy', { index: Number(el.dataset.i) });
                 renderUI();
             };
@@ -928,6 +931,7 @@ function renderUI() {
     const shown = projectedUnit(picked || king(localSide));
     renderCooldownHUD(picked, picked ? shown : null);
     renderRoundReport(picked, glyph, skinMode);
+    ShopFusion.paint();
     const sellable =
         shop &&
         !viewState.shopDrag &&
@@ -1024,6 +1028,7 @@ function moveDrag(e) {
         suppressClick = true;
         if (drag.el.disabled) return cancelDrag();
         drag.mode = 'move';
+        ShopFusion.clear();
         if (drag.index === null) select(drag.unit.id);
         else viewState.shopDrag = { unit: drag.unit, merge: shopMerges(localSide, drag.index) };
         $('dragGhost').innerHTML = glyph(drag.unit);

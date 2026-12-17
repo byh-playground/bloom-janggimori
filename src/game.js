@@ -987,17 +987,19 @@ function commitPlacement(u, x, y) {
     emitPresentation({ kind: 'place', side: u.s, x });
     dirty = true;
 }
-function groups(s) {
+function groups(s, candidate = null) {
     let m = {};
-    for (const u of ownUnits(s))
+    const units = ownUnits(s);
+    if (candidate) units.push(candidate);
+    for (const u of units)
         if (u.t !== 'k' && u.star < MAX_STAR) {
             let k = u.t + u.star;
             (m[k] ??= []).push(u);
         }
     return Object.values(m).filter((g) => g.length >= MERGE_COUNT);
 }
-function mergeGroup(g, anchor) {
-    const other = g
+function mergeMaterials(g, anchor) {
+    return g
         .filter((u) => u.id !== anchor.id)
         .sort(
             (a, b) =>
@@ -1006,6 +1008,15 @@ function mergeGroup(g, anchor) {
                 a.id - b.id,
         )
         .slice(0, MERGE_COUNT - 1);
+}
+function mergeAnchors(g, side) {
+    const board = g.filter(onBoard);
+    return (S.online || side === 0) && board.length > 1
+        ? board
+        : [board.sort((a, b) => b.hp - a.hp)[0] || g[0]];
+}
+function mergeGroup(g, anchor) {
+    const other = mergeMaterials(g, anchor);
     if (other.length !== MERGE_COUNT - 1) return;
     for (const u of other) {
         u.dead = true;
@@ -1057,19 +1068,18 @@ function resolveMerges(s) {
             if (s === localSide) focusBench(selection);
             return;
         }
-        let board = g.filter(onBoard);
-        if ((S.online || s === 0) && board.length > 1) {
+        const anchors = mergeAnchors(g, s);
+        if (anchors.length > 1) {
             setPending(s, {
                 ids: g.map((u) => u.id),
-                eligible: board.map((u) => u.id),
+                eligible: anchors.map((u) => u.id),
                 t: g[0].t,
                 star: g[0].star,
             });
             if (s === localSide) focusBench();
             return;
         }
-        let anchor = board.sort((a, b) => b.hp - a.hp)[0] || g[0];
-        mergeGroup(g, anchor);
+        mergeGroup(g, anchors[0]);
     }
 }
 function chooseMerge(id, s = localSide) {
@@ -1094,6 +1104,25 @@ export function shopMerges(s, i) {
         !!offer &&
         ownUnits(s).filter((u) => u.t === offer.t && u.star === 1).length >= MERGE_COUNT - 1
     );
+}
+// Query only: the same first group, keeper and material rules used on purchase.
+export function shopFusion(s, i) {
+    if (!editable(s)) return null;
+    const candidate = shopPiece(s, i);
+    if (!candidate || S.gold[s] < buyCost(s, candidate.t)) return null;
+    const group = groups(s, candidate)[0];
+    if (!group?.includes(candidate)) return null;
+    const anchors = mergeAnchors(group, s);
+    return {
+        star: candidate.star + 1,
+        elements: [...new Set(anchors.map((u) => u.element))],
+        ids: new Set(
+            anchors
+                .flatMap((u) => [u, ...mergeMaterials(group, u)])
+                .filter((u) => u !== candidate)
+                .map((u) => u.id),
+        ),
+    };
 }
 export function buyPlace(s, i, x, y) {
     return purchase(s, i, { x, y });

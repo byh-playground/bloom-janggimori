@@ -1908,3 +1908,34 @@ body.showcase-mode .wrap {
 html[lang='en'] .finish-focus #skipFinish::after {
     content: 'Tap to skip';
 }
+
+#shopFusionStatus:not([hidden]) {
+    display: block;
+    position: absolute;
+    z-index: 2;
+    inset-inline: 0;
+    bottom: 100%;
+    justify-self: center;
+    width: max-content;
+    max-width: 100%;
+    padding: 4px 8px;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    color: #43230c;
+    background: #fff4d2;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 800;
+    pointer-events: none;
+}
+.shop-dock {
+    position: relative;
+}
+#bench [data-fusion='dimmed'] {
+    opacity: 0.35;
+}
+#bench [data-fusion='material'],
+#shop [data-fusion='offer'] {
+    outline: 2px solid #b97a16;
+    outline-offset: -2px;
+}
