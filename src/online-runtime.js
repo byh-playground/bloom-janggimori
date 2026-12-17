@@ -13,6 +13,33 @@ import {
     MAX_COMMAND_BYTES,
     MAX_SNAPSHOT_BYTES,
 } from './online-model.js';
+import { LOCALE } from './i18n.js';
+
+const M = LOCALE.messages({
+    mainMenu: { ko: '메인으로', en: 'Main Menu' },
+    reconnectFailed: {
+        ko: '상대와 다시 연결하지 못했어요.',
+        en: 'Could not reconnect to your opponent.',
+    },
+    peerLeft: { ko: '상대가 대전에서 나갔어요.', en: 'Your opponent left the match.' },
+    copyConnection: { ko: '연결 정보 복사', en: 'Copy Connection Info' },
+    copied: { ko: '복사 완료', en: 'Copied' },
+    syncError: {
+        ko: '동기화 오류로 대전을 계속할 수 없어요.',
+        en: 'A sync error ended the match.',
+    },
+    reconnectTimeout: {
+        ko: '다시 연결할 수 있는 시간이 지났어요.',
+        en: 'The reconnection window has expired.',
+    },
+    matchEnded: { ko: '대전 종료', en: 'Match Ended' },
+    checkingConnection: { ko: '연결 확인 중', en: 'Checking Connection' },
+    preparingField: { ko: '두 사람의 전장을 준비하고 있어요.', en: 'Preparing the battlefield.' },
+    reconnecting: {
+        ko: ({ n }) => `다시 연결하는 중 · ${n}초 남음`,
+        en: ({ n }) => `Reconnecting · ${n}s left`,
+    },
+});
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -94,7 +121,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         },
         exit: () => leave(),
         again: () => leave(true),
-        againLabel: autoMatch ? $('connectionRetry').textContent : '메인으로',
+        againLabel: autoMatch ? $('connectionRetry').textContent : M.mainMenu(),
     };
 
     let unsubscribeRoom;
@@ -131,17 +158,16 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         if (event.type === 'state') {
             record('room-' + event.state, event.reason);
             loop?.resetTiming();
-            if (event.state === 'failed') fail('상대와 다시 연결하지 못했어요.');
+            if (event.state === 'failed') fail(M.reconnectFailed());
             invalidate();
         }
     });
     unsubscribeApp = room.app.subscribe((bytes) => {
-        if (decoder.decode(bytes) === 'leave' && S.phase !== 'end')
-            fail('상대가 대전에서 나갔어요.');
+        if (decoder.decode(bytes) === 'leave' && S.phase !== 'end') fail(M.peerLeft());
     });
     window.addEventListener('pagehide', dispose, { once: true });
     dialog.oncancel = (event) => event.preventDefault();
-    $('connectionCopy').textContent = '연결 정보 복사';
+    $('connectionCopy').textContent = M.copyConnection();
     $('connectionDiagnostics').hidden = true;
     $('connectionExit').onclick = () => leave();
     $('connectionRetry').onclick = () => leave(true);
@@ -162,7 +188,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         );
         try {
             await navigator.clipboard.writeText(data);
-            $('connectionCopy').textContent = '복사 완료';
+            $('connectionCopy').textContent = M.copied();
         } catch {
             $('connectionDiagnostics').hidden = false;
             $('connectionDiagnostics').value = data;
@@ -171,8 +197,8 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
     };
 
     function presentConnection() {
-        if (session.failure) fail('동기화 오류로 대전을 계속할 수 없어요.');
-        if (room.state === 'failed') fail('상대와 다시 연결하지 못했어요.');
+        if (session.failure) fail(M.syncError());
+        if (room.state === 'failed') fail(M.reconnectFailed());
         const connected = healthy();
         if (connected) interruptedAt = null;
         else if (interruptedAt === null) interruptedAt = performance.now();
@@ -192,14 +218,19 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
             return;
         }
         if (!failure && performance.now() - interruptedAt >= RECONNECT_MS) {
-            fail('다시 연결할 수 있는 시간이 지났어요.');
+            fail(M.reconnectTimeout());
         }
-        $('connectionTitle').textContent = failure ? '대전 종료' : '연결 확인 중';
+        $('connectionTitle').textContent = failure ? M.matchEnded() : M.checkingConnection();
         $('connectionMessage').textContent =
             failure ||
             (phase === 'syncing'
-                ? '두 사람의 전장을 준비하고 있어요.'
-                : `다시 연결하는 중 · ${Math.max(0, Math.ceil((RECONNECT_MS - (performance.now() - interruptedAt)) / 1000))}초 남음`);
+                ? M.preparingField()
+                : M.reconnecting({
+                      n: Math.max(
+                          0,
+                          Math.ceil((RECONNECT_MS - (performance.now() - interruptedAt)) / 1000),
+                      ),
+                  }));
         $('connectionRetry').hidden = !failure || !autoMatch;
         if (!dialog.open) dialog.showModal();
     }
@@ -229,7 +260,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         },
         onError(error) {
             record('runtime-error', error?.name);
-            fail('동기화 오류로 대전을 계속할 수 없어요.');
+            fail(M.syncError());
             presentConnection();
             console.error(error);
         },

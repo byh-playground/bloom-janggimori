@@ -1,7 +1,36 @@
 import { S, ownUnits, invalidate, ATTACK_COST, MOVE_COST } from './game.js';
+import { LOCALE } from './i18n.js';
 import { $, viewState } from './view-state.js';
 
 const STORAGE_KEY = 'janggimori.tutorial.completed';
+
+const M = LOCALE.messages({
+    afterTutorial: {
+        ko: '기물을 더 모아 상대 장군을 쓰러뜨려요.',
+        en: 'Collect more pieces and bring down the enemy General 將.',
+    },
+    collectMore: {
+        ko: '5/5 기물을 더 모아요. 4라운드부터 대전이에요.',
+        en: '5/5 Collect more pieces. Versus battles start in Round 4.',
+    },
+    newPieceJoins: { ko: '4/5 새 기물이 합류해요', en: '4/5 A new piece joins you' },
+    waitOpponent: {
+        ko: '4/5 상대 전투가 끝나길 기다려요',
+        en: "4/5 Waiting for the opponent's battle to finish",
+    },
+    gaugeCosts: {
+        ko: ({ attack, move }) => `4/5 공격 ${attack}% · 이동 ${move}%`,
+        en: ({ attack, move }) => `4/5 Attack ${attack}% · Move ${move}%`,
+    },
+    startBossBattle: { ko: '3/5 보스전을 시작해요', en: '3/5 Start the Boss Battle' },
+    tapEmptySquare: {
+        ko: '2/5 내 진영의 빈칸을 눌러요',
+        en: '2/5 Tap an empty square in your territory',
+    },
+    buyPiece: { ko: '1/5 기물을 구매해요', en: '1/5 Buy a piece' },
+    done: { ko: '완료', en: 'Done' },
+    skip: { ko: '건너뛰기', en: 'Skip' },
+});
 
 export function tutorialCompleted() {
     try {
@@ -19,7 +48,7 @@ function finishTutorial() {
     }
     clearCoach();
     invalidate();
-    $('boardHint').textContent = '기물을 더 모아 상대 장군을 쓰러뜨려요.';
+    $('boardHint').textContent = M.afterTutorial();
 }
 function clearCoach() {
     document.querySelectorAll('[data-coach]').forEach((el) => delete el.dataset.coach);
@@ -37,25 +66,25 @@ export function renderTutorial() {
     const done = S.round > 1 || S.phase === 'end';
     if (done) {
         target = S.phase === 'end' ? 'again' : 'shop';
-        label = '5/5 기물을 더 모아요. 4라운드부터 대전이에요.';
+        label = M.collectMore();
     } else if (S.phase === 'deploy') {
-        label = '4/5 새 기물이 합류해요';
+        label = M.newPieceJoins();
     } else if (S.phase === 'battle') {
         if (S.raid?.[0].done) {
-            label = '4/5 상대 전투가 끝나길 기다려요';
+            label = M.waitOpponent();
         } else {
             target = 'cdHud';
-            label = `4/5 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`;
+            label = M.gaugeCosts({ attack: ATTACK_COST, move: MOVE_COST });
         }
     } else if (own.some((u) => u.x !== null)) {
         target = 'start';
-        label = '3/5 보스전을 시작해요';
+        label = M.startBossBattle();
     } else if (own.length) {
         target = 'board';
-        label = '2/5 내 진영의 빈칸을 눌러요';
+        label = M.tapEmptySquare();
     } else {
         target = 'shop';
-        label = '1/5 기물을 구매해요';
+        label = M.buyPiece();
     }
     if ($('boardHint').textContent !== label) $('boardHint').textContent = label;
     document.querySelectorAll('[data-coach]').forEach((el) => {
@@ -63,5 +92,5 @@ export function renderTutorial() {
     });
     if (target) $(target).dataset.coach = 'true';
     $('tutorialExit').hidden = false;
-    $('tutorialExit').textContent = done ? '완료' : '건너뛰기';
+    $('tutorialExit').textContent = done ? M.done() : M.skip();
 }

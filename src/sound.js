@@ -1,6 +1,7 @@
 import { AudioPlayer, audioSettings } from '../vendor/audio.js';
 import { createSave, localStorageAdapter } from '../vendor/save.js';
 import { S, W, localSide, observePresentation } from './game.js';
+import { LOCALE } from './i18n.js';
 import { AUDIO_ASSETS, MIX, PIECE_CUE, BOSS_CUE, MUSIC_LEVEL, DUCK } from './sound-config.js';
 
 const EVENT_LIMIT = 256;
@@ -20,6 +21,21 @@ let phase = 'menu';
 let pending = [];
 let soundError = '';
 const $ = (id) => document.getElementById(id);
+
+const M = LOCALE.messages({
+    settingsSaveFailedSession: {
+        ko: '소리 설정을 저장하지 못했어요. 게임을 닫을 때까지만 적용돼요.',
+        en: "Couldn't save sound settings. They will only apply until you close the game.",
+    },
+    settingsSaveFailed: {
+        ko: '소리 설정을 저장하지 못했어요.',
+        en: "Couldn't save sound settings.",
+    },
+    soundLoadFailed: {
+        ko: '소리를 불러오지 못했어요. 게임은 계속할 수 있어요.',
+        en: "Couldn't load sound. You can keep playing.",
+    },
+});
 
 function report(message, error) {
     soundError = message;
@@ -176,7 +192,7 @@ async function loadSettings() {
     } catch (error) {
         settings?.dispose();
         settings = null;
-        report('소리 설정을 저장하지 못했어요. 게임을 닫을 때까지만 적용돼요.', error);
+        report(M.settingsSaveFailedSession(), error);
         return null;
     }
 }
@@ -236,6 +252,10 @@ function bindControls() {
         dialog.showModal();
         void unlockMusic();
     };
+    $('langKo').setAttribute('aria-pressed', String(LOCALE.locale === 'ko'));
+    $('langEn').setAttribute('aria-pressed', String(LOCALE.locale === 'en'));
+    $('langKo').onclick = () => LOCALE.choose('ko');
+    $('langEn').onclick = () => LOCALE.choose('en');
     $('menuSettings').onclick = () => open($('menuSettings'));
     $('settingsBtn').onclick = () => open($('settingsBtn'));
     $('soundClose').onclick = () => dialog.close();
@@ -290,7 +310,7 @@ export function initSound(boot) {
         player = new AudioPlayer({
             ...MIX,
             settings: saved,
-            onSaveError: (error) => report('소리 설정을 저장하지 못했어요.', error),
+            onSaveError: (error) => report(M.settingsSaveFailed(), error),
         });
         refreshControls();
         await preloadBuffers(() => {
@@ -301,7 +321,7 @@ export function initSound(boot) {
         if (!disposed) {
             // The bank is optional. Cancel outstanding requests and stop counting late decodes.
             abort.abort();
-            report('소리를 불러오지 못했어요. 게임은 계속할 수 있어요.', error);
+            report(M.soundLoadFailed(), error);
             if (remaining) boot.advance('audio', remaining);
         }
     });

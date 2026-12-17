@@ -1,5 +1,21 @@
 import { registerPwa } from '../vendor/pwa.js';
+import { LOCALE } from './i18n.js';
 import { $ } from './view-state.js';
+
+const M = LOCALE.messages({
+    installUnavailable: {
+        ko: '지금은 앱을 설치할 수 없어요. 브라우저에서 계속 즐겨 주세요.',
+        en: "The app can't be installed right now. Please keep playing in your browser.",
+    },
+    installHint: {
+        ko: '브라우저 메뉴에서 ‘앱 설치’를 누르거나 공유 메뉴에서 ‘홈 화면에 추가’를 눌러 주세요.',
+        en: "Tap 'Install app' in your browser menu, or 'Add to Home Screen' in the share menu.",
+    },
+    installFailed: {
+        ko: '브라우저 메뉴에서 ‘홈 화면에 추가’를 눌러 주세요.',
+        en: "Please tap 'Add to Home Screen' in your browser menu.",
+    },
+});
 
 export function initPwa() {
     const button = $('pwaInstall');
@@ -19,8 +35,7 @@ export function initPwa() {
         serviceWorker: './sw.js',
         onError(error) {
             console.warn('PWA registration failed:', error);
-            if (!installed())
-                setNotice('지금은 앱을 설치할 수 없어요. 브라우저에서 계속 즐겨 주세요.');
+            if (!installed()) setNotice(M.installUnavailable());
         },
         onInstallable() {
             sync();
@@ -34,9 +49,7 @@ export function initPwa() {
     });
     button.onclick = async () => {
         if (!pwa.installable) {
-            setNotice(
-                '브라우저 메뉴에서 ‘앱 설치’를 누르거나 공유 메뉴에서 ‘홈 화면에 추가’를 눌러 주세요.',
-            );
+            setNotice(M.installHint());
             return;
         }
         button.disabled = true;
@@ -48,7 +61,7 @@ export function initPwa() {
             }
         } catch (error) {
             console.warn('PWA install failed:', error);
-            setNotice('브라우저 메뉴에서 ‘홈 화면에 추가’를 눌러 주세요.');
+            setNotice(M.installFailed());
         } finally {
             button.disabled = false;
         }

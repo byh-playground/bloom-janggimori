@@ -73,6 +73,47 @@ import {
 } from './impact.js';
 import { RANGED, nextShot, rangedDamage } from './raid-ranged.js';
 import { raidPlan, raidAttack } from './raid.js';
+import { LOCALE } from './i18n.js';
+
+// Action names and decision reasons are presentation only; they never enter
+// match state. FX text and event logs do, so those stay canonical in state
+// and are localized by the renderer instead.
+const canonical = (v) => (typeof v === 'string' ? v : v.ko);
+const M = LOCALE.messages({
+    actAttack: { ko: '공격', en: 'Attacking' },
+    actReturn: { ko: '복귀', en: 'Returning' },
+    actSettle: { ko: '착지', en: 'Landing' },
+    actSummon: { ko: '지원군 합류', en: 'Reinforcements Joining' },
+    actAirborne: { ko: '공중', en: 'Airborne' },
+    actShove: { ko: '밀려나는', en: 'Being Pushed' },
+    actRecover: { ko: '착지 후 복귀', en: 'Returning After Landing' },
+    actCounter: { ko: '반격', en: 'Countering' },
+    actMove: { ko: '이동', en: 'Moving' },
+    actWindup: { ko: '공격 준비', en: 'Preparing Attack' },
+    actWait: { ko: '대기', en: 'Waiting' },
+    inProgress: { ko: ({ action }) => `${action} 중`, en: ({ action }) => action },
+    blockBoss: { ko: '보스 공격 차단', en: 'Blocking Boss Attack' },
+    finishBoss: { ko: '보스 마무리', en: 'Finishing the Boss' },
+    attackBeforeEvade: { ko: '회피 전 공격', en: 'Attacking Before Evading' },
+    attack: { ko: '공격', en: 'Attack' },
+    noMovePath: { ko: '이동 경로 없음', en: 'No Move Path' },
+    waitBossLanding: { ko: '보스 착지 대기', en: 'Waiting for Boss to Land' },
+    evadeBoss: { ko: '보스 공격 회피', en: 'Evading Boss Attack' },
+    takeAttackSpot: { ko: '공격 위치 선점', en: 'Taking Attack Position' },
+    holdGeneral: { ko: '장군 위치 유지', en: 'Holding General Position' },
+    noAttackPath: { ko: '공격 경로 없음 · 대기', en: 'No Attack Path · Waiting' },
+    waitMove: { ko: '이동 대기', en: 'Waiting to Move' },
+    hitWait: { ko: '피격 대기', en: 'Awaiting Hit' },
+    charging: { ko: '행동 충전 중', en: 'Charging Action' },
+    secureGeneral: { ko: '장군 안전 확보', en: 'Securing the General' },
+    waitAttack: { ko: '공격 대기', en: 'Waiting to Attack' },
+    waitRoundEnd: { ko: '라운드 종료 대기', en: 'Waiting for Round End' },
+    waitAttackChance: { ko: '공격 기회 대기', en: 'Waiting for an Opening' },
+    guardAlly: { ko: '아군을 지키려고 대기 중', en: 'Waiting to Guard an Ally' },
+    move: { ko: '이동', en: 'Move' },
+    destinationTaken: { ko: '목적지가 겹쳐 대기 중', en: 'Destination Taken · Waiting' },
+});
+
 // Battle decisions use board geometry only; purchases / unit IDs do not grant priority.
 const EPS = 1e-4;
 const ready = (u, now = S.timeMs) => u.readyAtMs <= now + EPS;
@@ -80,18 +121,18 @@ const ready = (u, now = S.timeMs) => u.readyAtMs <= now + EPS;
 const idle = (u) => !u.act;
 const actionLabel = (k) =>
     ({
-        attack: '공격',
-        return: '복귀',
-        settle: '착지',
-        summon: '지원군 합류',
-        airborne: '공중',
-        shove: '밀려나는',
-        recover: '착지 후 복귀',
-        counter: '반격',
-        counterCapture: '반격',
-        move: '이동',
-        windup: '공격 준비',
-    })[k] || '대기';
+        attack: M.actAttack,
+        return: M.actReturn,
+        settle: M.actSettle,
+        summon: M.actSummon,
+        airborne: M.actAirborne,
+        shove: M.actShove,
+        recover: M.actRecover,
+        counter: M.actCounter,
+        counterCapture: M.actCounter,
+        move: M.actMove,
+        windup: M.actWindup,
+    })[k]?.() || M.actWait();
 // The action owns the hold. Death, interruption and transition to recovery
 // release it without a second queue or any extra online snapshot fields.
 function pendingTarget(source) {
@@ -433,7 +474,7 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, startMoveMs) {
                 abilityFor(u).locomotive &&
                 ramDestination(u, boss, b)
             )
-                return { kind: 'attack', q: hit, reason: '보스 공격 차단' };
+                return { kind: 'attack', q: hit, reason: M.blockBoss() };
             const releasedMs = boundaryMs(hitMs + recoveryMs(u, hit.x, hit.y));
             const nextMs = u.openingPending
                 ? releasedMs
@@ -451,19 +492,19 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, startMoveMs) {
                     kind: 'attack',
                     q: hit,
                     reason: lethal
-                        ? '보스 마무리'
+                        ? M.finishBoss()
                         : exposed && moves.length
-                          ? '회피 전 공격'
-                          : '공격',
+                          ? M.attackBeforeEvade()
+                          : M.attack(),
                 };
         }
     }
     if (!moves.length || elapsed >= roundDurationMs(S.round, S.bossMode) - 180)
-        return { kind: 'wait', reason: '이동 경로 없음' };
+        return { kind: 'wait', reason: M.noMovePath() };
     // Only the first step must be legal now. Evaluate follow-up paths after landing.
     const future = relocating ? landingBoard(boss, x, y, b).b : b;
     if (!exposed && attacksFrom(u, future).length)
-        return { kind: 'wait', reason: '보스 착지 대기' };
+        return { kind: 'wait', reason: M.waitBossLanding() };
     const timely = exposed
         ? moves.filter(
               (q) =>
@@ -471,25 +512,29 @@ function planRaidResponse(u, b, now, elapsed, hit, moves, startMoveMs) {
           )
         : [];
     const q = chooseMove(u, future, timely.length ? timely : moves, timedWarning(a) && exposed);
-    if (q) return { kind: 'move', q, reason: exposed ? '보스 공격 회피' : '공격 위치 선점' };
-    return { kind: 'wait', reason: u.t === 'k' ? '장군 위치 유지' : '공격 경로 없음 · 대기' };
+    if (q) return { kind: 'move', q, reason: exposed ? M.evadeBoss() : M.takeAttackSpot() };
+    return { kind: 'wait', reason: u.t === 'k' ? M.holdGeneral() : M.noAttackPath() };
 }
 function waitForMove(u, q, now) {
     return {
         kind: 'wait',
         q,
-        reason: '이동 대기',
+        reason: M.waitMove(),
         remainingMs: Math.max(0, moveReadyAtMs(u) - now),
     };
 }
 function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
-    if (!idle(u)) return { kind: 'wait', reason: `${actionLabel(motion(u.act, now).kind)} 중` };
-    if (held(u)) return { kind: 'wait', reason: '피격 대기' };
+    if (!idle(u))
+        return {
+            kind: 'wait',
+            reason: M.inProgress({ action: actionLabel(motion(u.act, now).kind) }),
+        };
+    if (held(u)) return { kind: 'wait', reason: M.hitWait() };
     // Skip expensive searches while charging, except for the selected preview.
     if (!predict && !ready(u, now))
         return {
             kind: 'wait',
-            reason: '행동 충전 중',
+            reason: M.charging(),
             remainingMs: Math.max(0, u.readyAtMs - now),
         };
     const opt = legal(u, b),
@@ -505,7 +550,7 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
         hit = chooseAttack(u, att, b, now);
     if (action?.cells) {
         if (!ready(u, now))
-            return { kind: 'wait', reason: '행동 충전 중', remainingMs: u.readyAtMs - now };
+            return { kind: 'wait', reason: M.charging(), remainingMs: u.readyAtMs - now };
         const response = planRaidResponse(u, b, now, elapsed, hit, mov, startMoveMs);
         return response.kind === 'move' && !canMove(u, now)
             ? waitForMove(u, response.q, now)
@@ -519,21 +564,21 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
         threats(u, b) > 0
     ) {
         const q = chooseMove(u, b, mov);
-        if (q) return { kind: 'move', q, reason: '장군 안전 확보' };
+        if (q) return { kind: 'move', q, reason: M.secureGeneral() };
     }
     if (hit) {
         if (!ready(u, now))
             return {
                 kind: 'wait',
                 q: hit,
-                reason: '공격 대기',
+                reason: M.waitAttack(),
                 remainingMs: Math.max(0, u.readyAtMs - now),
             };
         if (!fitsRound(directHitMs(u, now), now, elapsed))
-            return { kind: 'wait', reason: '라운드 종료 대기' };
-        return { kind: 'attack', q: hit, reason: '공격' };
+            return { kind: 'wait', reason: M.waitRoundEnd() };
+        return { kind: 'attack', q: hit, reason: M.attack() };
     }
-    if (opt.some((q) => q.v)) return { kind: 'wait', reason: '공격 기회 대기' };
+    if (opt.some((q) => q.v)) return { kind: 'wait', reason: M.waitAttackChance() };
     // Preserve the shared gauge when an ally is threatened and can be protected.
     // A direct attack above still has priority; an active lunge is handled in
     // planActions. The general's safety move above remains the exception.
@@ -541,7 +586,7 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
     if (protecting.length)
         return {
             kind: 'wait',
-            reason: '아군을 지키려고 대기 중',
+            reason: M.guardAlly(),
             protecting,
             ...(!ready(u, now) ? { remainingMs: Math.max(0, u.readyAtMs - now) } : {}),
         };
@@ -551,14 +596,14 @@ function decide(u, b, now = S.timeMs, elapsed = S.elapsedMs, predict = true) {
             kind: 'wait',
             reason: mov.length
                 ? u.t === 'k'
-                    ? '장군 위치 유지'
-                    : '공격 경로 없음 · 대기'
-                : '이동 경로 없음',
+                    ? M.holdGeneral()
+                    : M.noAttackPath()
+                : M.noMovePath(),
         };
     if (!canMove(u, now)) return waitForMove(u, q, now);
     if (elapsed >= roundDurationMs(S.round, S.bossMode) - 180)
-        return { kind: 'wait', reason: '라운드 종료 대기' };
-    return { kind: 'move', q, reason: '이동' };
+        return { kind: 'wait', reason: M.waitRoundEnd() };
+    return { kind: 'move', q, reason: M.move() };
 }
 function planActions(
     b = occ(),
@@ -590,7 +635,7 @@ function planActions(
             return (
                 p &&
                 !priority.has(v.id) &&
-                !(v.t === 'k' && p.reason === '장군 안전 확보') &&
+                !(v.t === 'k' && p.reason === M.secureGeneral()) &&
                 (committed || p.kind !== 'attack')
             );
         });
@@ -599,7 +644,7 @@ function planActions(
             if (p.kind === 'move' || p.kind === 'attack')
                 out.set(guard.id, {
                     kind: 'wait',
-                    reason: '아군을 지키려고 대기 중',
+                    reason: M.guardAlly(),
                     protecting: [{ x, y }],
                 });
         }
@@ -636,7 +681,7 @@ function planActions(
                 );
             });
             for (const id of ids.slice(1))
-                out.set(id, { kind: 'wait', reason: '목적지가 겹쳐 대기 중' });
+                out.set(id, { kind: 'wait', reason: M.destinationTaken() });
         }
     return out;
 }
@@ -768,7 +813,7 @@ function damage(
     if (!v.summoned && v.raidFor == null && (!S.raid || v.t !== 'k')) S.stats[v.s].lost++;
     if (abilityFor(v).reinforcementCount && summonPawns(v).length) augmentProc(v, 'reinforcements');
     event(
-        `${u.s ? '한' : '초'} ${TYPES[u.t].name} → ${TYPES[v.t].name} ${kind === 'counter' ? '반격 처치' : '처치'}`,
+        `${u.s ? '한' : '초'} ${canonical(TYPES[u.t].name)} → ${canonical(TYPES[v.t].name)} ${kind === 'counter' ? '반격 처치' : '처치'}`,
     );
     fx('death', x, y, '', v.s, raidSide(u));
     Object.assign(S.fx.at(-1), {

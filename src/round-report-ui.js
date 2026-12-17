@@ -2,13 +2,159 @@ import { ART_ICONS } from './rig-art.js';
 import { S, localSide, TYPES, H, W, raidSpec } from './game.js';
 import { AUGMENTS, ELEMENTS } from './progression.js';
 import { $, viewState } from './view-state.js';
+import { LOCALE } from './i18n.js';
+
+const M = LOCALE.messages({
+    dealt: { ko: '가한 피해', en: 'Damage Dealt' },
+    taken: { ko: '받은 피해', en: 'Damage Taken' },
+    healed: { ko: '회복', en: 'Healing' },
+    kills: { ko: '처치', en: 'KOs' },
+    procs: { ko: '증강 발동', en: 'Augment Procs' },
+    pieceName: {
+        ko: ({ support, name, star }) =>
+            `${support ? '지원 ' : ''}${name}${star ? ` ${star}성` : ''}`,
+        en: ({ support, name, star }) =>
+            `${support ? 'Support ' : ''}${star ? `${star}-Star ` : ''}${name}`,
+    },
+    killCount: { ko: ({ n }) => `${n}기`, en: ({ n }) => `${n}` },
+    procCount: { ko: ({ n }) => `${n}회`, en: ({ n }) => `${n}x` },
+    survivedAt: {
+        ko: ({ name, hp }) => `${name} · 체력 ${hp}로 생존`,
+        en: ({ name, hp }) => `${name} · Survived at ${hp} HP`,
+    },
+    procLabel: {
+        ko: ({ name, augment, n }) => `${name} · ${augment} ${n}회`,
+        en: ({ name, augment, n }) => `${name} · ${augment} ${n}x`,
+    },
+    bossDefeated: { ko: '보스 처치', en: 'Boss Defeated' },
+    generalFallen: { ko: '장군 전사', en: 'General Fallen' },
+    timeUp: { ko: '시간 초과', en: 'Time Up' },
+    matchResult: { ko: '대전 결과', en: 'Match Result' },
+    victory: { ko: '승리', en: 'Victory' },
+    defeat: { ko: '패배', en: 'Defeat' },
+    defenseStats: {
+        ko: ({ hits, attempts, counters }) =>
+            `장군 피격 ${hits}회 · 보호 시도 ${attempts}회 · 반격 적중 ${counters}회`,
+        en: ({ hits, attempts, counters }) =>
+            `General hit ${hits}x · Guard attempts ${attempts} · Counter hits ${counters}`,
+    },
+    enemyName: { ko: ({ name }) => `적 ${name}`, en: ({ name }) => `Enemy ${name}` },
+    hpFrom: {
+        ko: ({ general, start }) => `${general ? '장군 ' : ''}체력 ${start} →`,
+        en: ({ general, start }) => `${general ? 'General ' : ''}HP ${start} →`,
+    },
+    damageTaken: { ko: ({ n }) => `피해 ${n}`, en: ({ n }) => `Damage ${n}` },
+    healedAmount: { ko: ({ n }) => `회복 ${n}`, en: ({ n }) => `Healing ${n}` },
+    supportPair: {
+        ko: ({ attempts, hits, healed }) =>
+            `보호 시도 ${attempts}회 · 반격 적중 ${hits}회${healed ? ` · 회복 +${healed}` : ''}`,
+        en: ({ attempts, hits, healed }) =>
+            `Guard attempts ${attempts} · Counter hits ${hits}${healed ? ` · Healing +${healed}` : ''}`,
+    },
+    allyHealing: { ko: '아군 회복량', en: 'Healing to Allies' },
+    receivedHealing: { ko: '받은 회복량', en: 'Healing Received' },
+    selfHealing: { ko: '자가 회복량', en: 'Self Healing' },
+    healedBy: {
+        ko: ({ sources }) => `회복해 준 아군 · ${sources}`,
+        en: ({ sources }) => `Healed by · ${sources}`,
+    },
+    guardRecord: {
+        ko: ({ attempts, hits, unguarded }) =>
+            `보호 시도 ${attempts}회 · 반격 적중 ${hits}회${unguarded ? ` (빈칸을 노린 공격에 ${unguarded}회)` : ''}`,
+        en: ({ attempts, hits, unguarded }) =>
+            `Guard attempts ${attempts} · Counter hits ${hits}${unguarded ? ` (${unguarded} vs attacks on empty cells)` : ''}`,
+    },
+    allyGuardRecord: { ko: '아군별 보호 기록', en: 'Guard Record by Ally' },
+    generalHealing: {
+        ko: ({ sources }) => `장군 회복 · ${sources}`,
+        en: ({ sources }) => `General healed · ${sources}`,
+    },
+    finalBlow: { ko: ({ name }) => `결정타 · ${name}`, en: ({ name }) => `Final Blow · ${name}` },
+    topGeneralDamage: {
+        ko: ({ name, amount }) => `장군에게 가장 많은 피해를 준 적 · ${name} (총 ${amount})`,
+        en: ({ name, amount }) => `Most damage to your General · ${name} (${amount} total)`,
+    },
+    round: { ko: '라운드', en: 'Round' },
+    bossKills: { ko: '보스 처치', en: 'Bosses Defeated' },
+    enemyKills: { ko: '적 처치', en: 'Enemies Defeated' },
+    allyLosses: { ko: '아군 손실', en: 'Allies Lost' },
+    rescued: { ko: '구조', en: 'Rescued' },
+    fallen: { ko: '전사', en: 'Fallen' },
+    totalHealing: {
+        ko: ({ n }) => `총 회복량 ${n} (아군 + 자신)`,
+        en: ({ n }) => `Total Healing ${n} (allies + self)`,
+    },
+    metricTotal: {
+        ko: ({ label, value }) => `${label} 합계 ${value}`,
+        en: ({ label, value }) => `${label} Total ${value}`,
+    },
+    reportMode: {
+        ko: ({ round, raid }) => `${round}라운드 · ${raid ? '보스전' : '대전'}`,
+        en: ({ round, raid }) => `Round ${round} · ${raid ? 'Boss Battle' : 'Match'}`,
+    },
+    reportTitle: {
+        ko: ({ headline }) => `${headline} · 아군 기록`,
+        en: ({ headline }) => `${headline} · Your Record`,
+    },
+    bossReward: { ko: '보스 보상', en: 'Boss Reward' },
+    generalDamage: { ko: '장군이 받은 피해', en: 'Damage to General' },
+    roundIncome: { ko: '라운드 수입', en: 'Round Income' },
+    sortByContribution: { ko: '기여도 정렬', en: 'Sort by contribution' },
+    tapPiece: { ko: '기물을 눌러 자세히 보기', en: 'Tap a piece for details' },
+    howToRead: { ko: '전투 기록 읽는 법', en: 'How to Read the Battle Report' },
+    noteBoard: {
+        ko: '장기판 왼쪽 아래가 A1이에요. 기물 옆 좌표는 전투에 합류한 위치예요.',
+        en: 'The bottom-left of the board is A1. Coordinates show where each piece joined the battle.',
+    },
+    noteDamage: {
+        ko: '실제로 줄어든 체력만 피해량으로 기록해요. 보호막이 막은 피해와 남은 체력을 넘는 피해는 제외해요.',
+        en: 'Only HP actually lost counts as damage. Shielded and overkill damage are excluded.',
+    },
+    noteGuard: {
+        ko: '아군을 지키려고 반격을 시작하면 보호 시도 1회로 기록해요. 적이 빈칸을 노려도 반격할 수 있어요. 반격한 기물이 적과 맞닿아야 적중으로 기록해요.',
+        en: 'Starting a counter to protect an ally counts as one guard attempt, even against attacks on empty cells. It counts as a hit only if the countering piece reaches the enemy.',
+    },
+    noteHealing: {
+        ko: '아군 회복량은 다른 아군의 체력을 회복해 준 양이에요. 받은 회복량은 다른 아군이 내 체력을 회복해 준 양이에요. 스스로 회복한 양은 따로 표시해요.',
+        en: 'Healing to Allies is HP restored to other allies. Healing Received is HP other allies restored to this piece. Self healing is shown separately.',
+    },
+    noteMvp: {
+        ko: '피해를 가장 많이 준 기물이 MVP예요. 동점이면 회복량, 그다음에는 처치 수를 비교해요.',
+        en: 'The piece that dealt the most damage is MVP. Ties break by healing, then KOs.',
+    },
+    toAugments: { ko: '증강 선택으로', en: 'To Augment Choice' },
+    toResult: { ko: '경기 결과로', en: 'To Match Result' },
+    toShop: { ko: '상점으로', en: 'To Shop' },
+    bossRewardResult: {
+        ko: ({ won, gold }) => `${won ? '보스 처치 ' : '보상 '}+${gold}G`,
+        en: ({ won, gold }) => `${won ? 'Boss defeated ' : 'Reward '}+${gold}G`,
+    },
+    enemiesDefeated: {
+        ko: ({ n }) => `적 ${n}기 처치`,
+        en: ({ n }) => `${n} ${n === 1 ? 'enemy' : 'enemies'} defeated`,
+    },
+    alliesLost: {
+        ko: ({ n }) => `아군 ${n}기 손실`,
+        en: ({ n }) => `${n} ${n === 1 ? 'ally' : 'allies'} lost`,
+    },
+    generalHpLoss: { ko: ({ n }) => `장군 체력 −${n}`, en: ({ n }) => `General HP −${n}` },
+    battleReport: { ko: '전투 기록', en: 'Battle Report' },
+    openReport: {
+        ko: ({ round, outcome, highlight }) =>
+            `${round}라운드 전투 기록 열기, ${outcome}, ${highlight}`,
+        en: ({ round, outcome, highlight }) =>
+            `Open Round ${round} battle report, ${outcome}, ${highlight}`,
+    },
+    fullRecord: { ko: '전체 기록', en: 'Full Record' },
+});
+const t = (v) => (typeof v === 'string' ? v : LOCALE.text(v));
 
 const metrics = {
-    dealt: '가한 피해',
-    taken: '받은 피해',
-    healed: '회복',
-    kills: '처치',
-    procs: '증강 발동',
+    dealt: M.dealt(),
+    taken: M.taken(),
+    healed: M.healed(),
+    kills: M.kills(),
+    procs: M.procs(),
 };
 const dialog = $('roundReport');
 const body = $('reportBody');
@@ -19,10 +165,16 @@ const count = (u, k) =>
 const bestFirst = (a, b) =>
     b.dealt - a.dealt || b.healed - a.healed || b.kills - a.kills || a.id - b.id;
 const nameOf = (u) =>
-    (u.summoned ? '지원 ' : '') + TYPES[u.t].name + (u.t === 'k' ? '' : ' ' + u.star + '성');
-const number = (n) => n.toLocaleString('ko-KR');
+    M.pieceName({
+        support: !!u.summoned,
+        name: t(TYPES[u.t].name),
+        star: u.t === 'k' ? 0 : u.star,
+    });
+const number = (n) => LOCALE.number(n);
 function metricValue(key, value) {
-    return number(value) + (key === 'kills' ? '기' : key === 'procs' ? '회' : '');
+    if (key === 'kills') return M.killCount({ n: number(value) });
+    if (key === 'procs') return M.procCount({ n: number(value) });
+    return number(value);
 }
 // Use the frozen report: the shop may have merged or sold the original piece.
 function roundHighlight(units) {
@@ -35,7 +187,7 @@ function roundHighlight(units) {
         return {
             unit: survivor,
             metric: 'taken',
-            label: nameOf(survivor) + ' · 체력 ' + survivor.hp + '로 생존',
+            label: M.survivedAt({ name: nameOf(survivor), hp: survivor.hp }),
         };
     let streak = null;
     for (const unit of ranked) {
@@ -45,7 +197,7 @@ function roundHighlight(units) {
                     unit,
                     metric: 'procs',
                     n,
-                    label: nameOf(unit) + ' · ' + AUGMENTS[id].name + ' ' + n + '회',
+                    label: M.procLabel({ name: nameOf(unit), augment: t(AUGMENTS[id].name), n }),
                 };
         }
     }
@@ -70,29 +222,26 @@ function roundHighlight(units) {
 function headline(report, side) {
     if (report.raid)
         return side.won
-            ? '보스 처치'
+            ? M.bossDefeated()
             : side.units.some((u) => u.t === 'k' && u.dead)
-              ? '장군 전사'
-              : '시간 초과';
-    if (side.won === null) return '대전 결과';
-    return side.won ? '승리' : '패배';
+              ? M.generalFallen()
+              : M.timeUp();
+    if (side.won === null) return M.matchResult();
+    return side.won ? M.victory() : M.defeat();
 }
 
 function defenseSummary(report, side) {
     const team = report.sides[side];
     const total = (key) => team.units.reduce((sum, u) => sum + u[key], 0);
-    const stats =
-        '장군 피격 ' +
-        team.kingHits +
-        '회 · 보호 시도 ' +
-        total('protections') +
-        '회 · 반격 적중 ' +
-        total('counters') +
-        '회';
+    const stats = M.defenseStats({
+        hits: team.kingHits,
+        attempts: total('protections'),
+        counters: total('counters'),
+    });
     if (!team.kingDamage) return { stats };
     // Raid bosses are not participants in the opposing player's report.
     if (report.raid) {
-        const boss = TYPES[raidSpec(report.round, S.bossMode, S.matchSeed).type].name;
+        const boss = t(TYPES[raidSpec(report.round, S.bossMode, S.matchSeed).type].name);
         return {
             stats,
             finisher: team.units.some((u) => u.t === 'k' && u.dead) ? boss : null,
@@ -106,7 +255,7 @@ function defenseSummary(report, side) {
         (best, u) => (u.kingDealt > (best?.kingDealt ?? 0) ? u : best),
         null,
     );
-    const identify = (u) => '적 ' + nameOf(u) + ' (' + positionOf(u, side) + ')';
+    const identify = (u) => M.enemyName({ name: nameOf(u) }) + ' (' + positionOf(u, side) + ')';
     return {
         stats,
         finisher: finisher && identify(finisher),
@@ -142,9 +291,9 @@ function hpChange(unit, support) {
     const hp = unit.hp;
     const recovery = support.received + support.self;
     return `<div class="hp-change">
-        <span>${unit.t === 'k' ? '장군 ' : ''}체력 ${number(unit.startHp)} → <b class="${unit.dead ? 'lost-hp' : 'survived-hp'}">${number(hp)}</b></span>
-        <span class="lost-hp">피해 ${unit.taken ? '−' + number(unit.taken) : '0'}</span>
-        <span class="restored-hp">회복 ${recovery ? '+' + number(recovery) : '0'}</span>
+        <span>${M.hpFrom({ general: unit.t === 'k', start: number(unit.startHp) })} <b class="${unit.dead ? 'lost-hp' : 'survived-hp'}">${number(hp)}</b></span>
+        <span class="lost-hp">${M.damageTaken({ n: unit.taken ? '−' + number(unit.taken) : '0' })}</span>
+        <span class="restored-hp">${M.healedAmount({ n: recovery ? '+' + number(recovery) : '0' })}</span>
     </div>`;
 }
 
@@ -164,18 +313,18 @@ function supportDetails(u, index) {
         unguarded -= item.hits;
         const target = index.get(item.id).unit;
         allies.push(
-            `<div class="support-pair"><span>${participantLabel(target)}</span><span>보호 시도 ${item.attempts}회 · 반격 적중 ${item.hits}회${item.healed ? ' · 회복 +' + number(item.healed) : ''}</span></div>`,
+            `<div class="support-pair"><span>${participantLabel(target)}</span><span>${M.supportPair({ attempts: item.attempts, hits: item.hits, healed: item.healed ? number(item.healed) : 0 })}</span></div>`,
         );
     }
     return `<div class="support-details">
         <div class="healing-totals">
-            <span>아군 회복량 <b>${number(u.healed - info.self)}</b></span>
-            <span>받은 회복량 <b>${number(info.received)}</b></span>
-            <span>자가 회복량 <b>${number(info.self)}</b></span>
+            <span>${M.allyHealing()} <b>${number(u.healed - info.self)}</b></span>
+            <span>${M.receivedHealing()} <b>${number(info.received)}</b></span>
+            <span>${M.selfHealing()} <b>${number(info.self)}</b></span>
         </div>
-        ${info.received ? '<div>회복해 준 아군 · ' + healingSources(info) + '</div>' : ''}
-        <div>보호 시도 ${u.protections}회 · 반격 적중 ${u.counters}회${unguarded ? ' (빈칸을 노린 공격에 ' + unguarded + '회)' : ''}</div>
-        ${allies.length ? '<div class="support-targets">아군별 보호 기록</div>' + allies.join('') : ''}
+        ${info.received ? '<div>' + M.healedBy({ sources: healingSources(info) }) + '</div>' : ''}
+        <div>${M.guardRecord({ attempts: u.protections, hits: u.counters, unguarded })}</div>
+        ${allies.length ? '<div class="support-targets">' + M.allyGuardRecord() + '</div>' + allies.join('') : ''}
     </div>`;
 }
 
@@ -186,9 +335,9 @@ function defenseDetails(report, side) {
     const { stats, finisher, source, amount } = defenseSummary(report, side);
     return `<div class="defense-report">
         ${general ? hpChange(general, support) : ''}
-        ${support?.received ? '<span class="restored-hp">장군 회복 · ' + healingSources(support) + '</span>' : ''}
-        ${finisher ? '<b>결정타 · ' + finisher + '</b>' : ''}
-        ${source ? '<span>장군에게 가장 많은 피해를 준 적 · ' + source + ' (총 ' + number(amount) + ')</span>' : ''}
+        ${support?.received ? '<span class="restored-hp">' + M.generalHealing({ sources: healingSources(support) }) + '</span>' : ''}
+        ${finisher ? '<b>' + M.finalBlow({ name: finisher }) + '</b>' : ''}
+        ${source ? '<span>' + M.topGeneralDamage({ name: source, amount: number(amount) }) + '</span>' : ''}
         <span>${stats}</span>
     </div>`;
 }
@@ -227,9 +376,11 @@ export function renderDefeat(report, side) {
     const statsPanel = $('resultText');
     const { kills, lost } = S.stats[side];
     statsPanel.innerHTML = [
-        ['라운드', S.round],
-        S.bossMode ? ['보스 처치', S.round - Number(!report.sides[side].won)] : ['적 처치', kills],
-        ['아군 손실', lost],
+        [M.round(), S.round],
+        S.bossMode
+            ? [M.bossKills(), S.round - Number(!report.sides[side].won)]
+            : [M.enemyKills(), kills],
+        [M.allyLosses(), lost],
     ]
         .map(([k, v]) => '<div><small>' + k + '</small><strong>' + v + '</strong></div>')
         .join('');
@@ -239,7 +390,10 @@ export function renderDefeat(report, side) {
     if (panel.hidden) return;
     const { finisher, stats } = defenseSummary(report, side);
     panel.innerHTML =
-        (finisher ? '<b>결정타 · ' + finisher + '</b>' : '') + '<span>' + stats + '</span>';
+        (finisher ? '<b>' + M.finalBlow({ name: finisher }) + '</b>' : '') +
+        '<span>' +
+        stats +
+        '</span>';
 }
 
 function unitRow(u, key, max, leader, index) {
@@ -247,11 +401,11 @@ function unitRow(u, key, max, leader, index) {
     const pct = max ? (100 * total) / max : 0;
     const element = ELEMENTS[u.element];
     const position = positionOf(u, player);
-    const tags = [element?.glyph, position, u.rescued ? '구조' : u.dead ? '전사' : null]
+    const tags = [element?.glyph, position, u.rescued ? M.rescued() : u.dead ? M.fallen() : null]
         .filter(Boolean)
         .join(' · ');
     const procs = Object.entries(u.procs)
-        .map(([id, n]) => AUGMENTS[id].name + ' ' + n + '회')
+        .map(([id, n]) => t(AUGMENTS[id].name) + ' ' + M.procCount({ n }))
         .join(' · ');
     return `<details class="report-row" data-participant="${u.id}">
     <summary>
@@ -283,8 +437,8 @@ function renderRanking(key) {
         b.setAttribute('aria-pressed', String(b.dataset.metric === key));
     $('reportTotal').textContent =
         key === 'healed'
-            ? '총 회복량 ' + number(total) + ' (아군 + 자신)'
-            : metrics[key] + ' 합계 ' + metricValue(key, total);
+            ? M.totalHealing({ n: number(total) })
+            : M.metricTotal({ label: metrics[key], value: metricValue(key, total) });
     $('reportRows').dataset.stat = key;
     const index = supportIndex(side.units);
     $('reportRows').innerHTML = units
@@ -295,34 +449,38 @@ function showReport(focus = null) {
     if (!current) return;
     $('gameMenu').open = false;
     const side = current.sides[player];
-    $('reportMode').textContent = current.round + '라운드 · ' + (current.raid ? '보스전' : '대전');
-    $('reportTitle').textContent = headline(current, side) + ' · 아군 기록';
+    $('reportMode').textContent = M.reportMode({ round: current.round, raid: current.raid });
+    $('reportTitle').textContent = M.reportTitle({ headline: headline(current, side) });
     const stats = [
-        ['아군 손실', side.losses + '기'],
-        current.raid ? ['보스 보상', '+' + side.raidGold + 'G'] : ['적 처치', side.kills + '기'],
-        ['장군이 받은 피해', number(side.kingDamage)],
-        ['라운드 수입', '+' + side.income + 'G'],
+        [M.allyLosses(), M.killCount({ n: side.losses })],
+        current.raid
+            ? [M.bossReward(), '+' + side.raidGold + 'G']
+            : [M.enemyKills(), M.killCount({ n: side.kills })],
+        [M.generalDamage(), number(side.kingDamage)],
+        [M.roundIncome(), '+' + side.income + 'G'],
     ];
     body.innerHTML = `<div class="report-stats">${stats.map(([k, v]) => '<div><span>' + k + '</span><strong>' + v + '</strong></div>').join('')}</div>
     ${defenseDetails(current, player)}
-    <div class="report-metrics" role="group" aria-label="기여도 정렬">${Object.entries(metrics)
+    <div class="report-metrics" role="group" aria-label="${M.sortByContribution()}">${Object.entries(
+        metrics,
+    )
         .map(([k, label]) => '<button type="button" data-metric="' + k + '">' + label + '</button>')
         .join('')}</div>
-    <div class="report-subline"><b id="reportTotal" aria-live="polite"></b><span>기물을 눌러 자세히 보기</span></div>
+    <div class="report-subline"><b id="reportTotal" aria-live="polite"></b><span>${M.tapPiece()}</span></div>
     <div id="reportRows"></div>
-    <details class="report-note"><summary>전투 기록 읽는 법</summary>
-    <p>장기판 왼쪽 아래가 A1이에요. 기물 옆 좌표는 전투에 합류한 위치예요.</p>
-    <p>실제로 줄어든 체력만 피해량으로 기록해요. 보호막이 막은 피해와 남은 체력을 넘는 피해는 제외해요.</p>
-    <p>아군을 지키려고 반격을 시작하면 보호 시도 1회로 기록해요. 적이 빈칸을 노려도 반격할 수 있어요. 반격한 기물이 적과 맞닿아야 적중으로 기록해요.</p>
-    <p>아군 회복량은 다른 아군의 체력을 회복해 준 양이에요. 받은 회복량은 다른 아군이 내 체력을 회복해 준 양이에요. 스스로 회복한 양은 따로 표시해요.</p>
-    <p>피해를 가장 많이 준 기물이 MVP예요. 동점이면 회복량, 그다음에는 처치 수를 비교해요.</p>
+    <details class="report-note"><summary>${M.howToRead()}</summary>
+    <p>${M.noteBoard()}</p>
+    <p>${M.noteDamage()}</p>
+    <p>${M.noteGuard()}</p>
+    <p>${M.noteHealing()}</p>
+    <p>${M.noteMvp()}</p>
     </details>`;
     renderRanking(focus?.metric ?? 'dealt');
     $('returnReport').textContent = $('augmentDialog').open
-        ? '증강 선택으로'
+        ? M.toAugments()
         : S.phase === 'end'
-          ? '경기 결과로'
-          : '상점으로';
+          ? M.toResult()
+          : M.toShop();
     if (!dialog.open) dialog.showModal();
     body.scrollTop = 0;
     if (focus) {
@@ -378,25 +536,25 @@ export function renderRoundReport(picked, glyph, skinMode) {
                 : null;
     }
     const result = current.raid
-        ? (side.won ? '보스 처치 ' : '보상 ') + '+' + side.raidGold + 'G'
-        : '적 ' + side.kills + '기 처치';
+        ? M.bossRewardResult({ won: side.won, gold: side.raidGold })
+        : M.enemiesDefeated({ n: side.kills });
     const outcome = [
         result,
-        side.losses && '아군 ' + side.losses + '기 손실',
-        side.kingDamage && '장군 체력 −' + side.kingDamage,
+        side.losses && M.alliesLost({ n: side.losses }),
+        side.kingDamage && M.generalHpLoss({ n: side.kingDamage }),
     ]
         .filter(Boolean)
         .join(' · ');
-    const summary = `<strong>${report.round}R</strong><span>${outcome}</span><b>${highlight?.label ?? '전투 기록'}</b>`;
+    const summary = `<strong>${report.round}R</strong><span>${outcome}</span><b>${highlight?.label ?? M.battleReport()}</b>`;
     for (const id of ['roundRecap', 'augmentRecap']) {
         $(id).innerHTML = summary;
         $(id).setAttribute(
             'aria-label',
-            report.round +
-                '라운드 전투 기록 열기, ' +
-                outcome +
-                ', ' +
-                (highlight?.label ?? '전체 기록'),
+            M.openReport({
+                round: report.round,
+                outcome,
+                highlight: highlight?.label ?? M.fullRecord(),
+            }),
         );
     }
     if (dialog.open) showReport();

@@ -50,6 +50,10 @@
         {
             "file": "boot.js",
             "sha256": "9352ec017b633be6fbdefc0a98b6cdf47f47ac99385b0277da96964215c874d9"
+        },
+        {
+            "file": "i18n.js",
+            "sha256": "e4523ccf348c313bbc9242f03dc376d79bc17940d8349494ddf35866c49bb995"
         }
     ]
 }

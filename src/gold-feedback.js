@@ -2,6 +2,23 @@ import { collectRank, renderRank, clearRank } from './rank-feedback.js';
 import { S, localSide, observePresentation } from './game.js';
 import { $ } from './view-state.js';
 import { viewProj, CW, CH } from './board-art.js';
+import { LOCALE } from './i18n.js';
+
+const M = LOCALE.messages({
+    recovery: {
+        ko: '긴급 구조 · 체력 1로 대기석 복귀',
+        en: 'Emergency Rescue · Back to Bench at 1 HP',
+    },
+    sourceBoss: { ko: '보스', en: 'Boss' },
+    sourceIncome: { ko: '수입', en: 'Income' },
+    sourceSell: { ko: '판매', en: 'Sell' },
+    sourceGain: { ko: '획득', en: 'Gained' },
+    rerollGrant: { ko: '합성 보급 · 무료 리롤 1회 획득', en: 'Merge Supply · 1 Free Reroll' },
+    goldStatus: {
+        ko: ({ total, gold }) => `${total}골드를 얻었어요. 현재 ${gold}골드가 있어요.`,
+        en: ({ total, gold }) => `Gained ${total} gold. You now have ${gold} gold.`,
+    },
+});
 
 let pendingReroll = null;
 let pendingRecovery = null;
@@ -12,7 +29,7 @@ observePresentation((event) => {
         collectRank(event);
     }
     if (event.kind === 'effect' && event.effect.kind === 'rescue' && event.effect.s === localSide)
-        pendingRecovery = '긴급 구조 · 체력 1로 대기석 복귀';
+        pendingRecovery = M.recovery();
 });
 let seen = 0;
 let walletPulse = null;
@@ -105,7 +122,12 @@ function gainChip(receipt, destination) {
     const chip = document.createElement('span');
     chip.className = 'gold-gain-chip';
     chip.dataset.source = receipt.source;
-    const source = { raid: '보스', income: '수입', sell: '판매', combined: '획득' }[receipt.source];
+    const source = {
+        raid: M.sourceBoss(),
+        income: M.sourceIncome(),
+        sell: M.sourceSell(),
+        combined: M.sourceGain(),
+    }[receipt.source];
     chip.textContent = `${source} +${receipt.amount}G`;
     const direction = destination.y < 65 ? 1 : -1;
     chip.style.left = limit(destination.x, 56, innerWidth - 56) + 'px';
@@ -164,7 +186,7 @@ function renderRerollGrant(noticeOffset) {
         return;
     }
     if (!grant) return;
-    showNotice('합성 보급 · 무료 리롤 1회 획득', 'reroll', noticeOffset);
+    showNotice(M.rerollGrant(), 'reroll', noticeOffset);
     if (reducedMotion()) return;
     const benchUnit = $('bench').querySelector('[data-u="' + grant.id + '"]');
     const destination = center($('reroll').getBoundingClientRect());
@@ -229,8 +251,7 @@ export function renderGoldFeedback() {
         const combined = { ...latest, source: 'combined', amount: total };
         gainChip(combined, destination);
     } else gainChip(latest, destination);
-    $('goldStatus').textContent =
-        `${total}골드를 얻었어요. 현재 ${S.gold[localSide]}골드가 있어요.`;
+    $('goldStatus').textContent = M.goldStatus({ total, gold: S.gold[localSide] });
     walletPulse?.cancel();
     walletPulse = pulse(target, reducedMotion() ? 0 : 220);
     if (receipts.some((r) => r.source === 'raid') && S.raid) {

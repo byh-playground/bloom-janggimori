@@ -349,3 +349,54 @@ dialog button:active:not(:disabled),
         }
     }
 }
+
+/* 언어 선택: 설정 다이얼로그가 작은 화면에서도 한 화면에 들어가게 압축한다. */
+#soundDialog .language-controls .duel-choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 4px 0 8px;
+}
+#soundDialog .language-controls button {
+    min-height: 36px;
+    border: 2px solid #54364b;
+    border-radius: 10px;
+    background: #fff;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+}
+#soundDialog .language-controls button[aria-pressed='true'] {
+    background: var(--honey);
+}
+@media (max-height: 640px) {
+    #soundDialog .duel-card {
+        gap: 6px;
+        padding: 10px 14px 12px;
+    }
+    #soundDialog .duel-caption {
+        display: none;
+    }
+    #soundDialog input[type='range'] {
+        height: 44px;
+    }
+}
+@media (max-height: 460px) {
+    #soundDialog .duel-card {
+        gap: 4px;
+        padding: 6px 12px 8px;
+    }
+    #soundDialog h2 {
+        font-size: 18px;
+        margin: 0;
+    }
+    #soundDialog .language-controls button {
+        min-height: 30px;
+    }
+    #soundDialog .language-controls .duel-choices {
+        padding: 2px 0 5px;
+    }
+    #soundDialog .primary {
+        height: 38px;
+    }
+}

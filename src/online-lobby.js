@@ -8,9 +8,67 @@ import {
 } from './online-config.js';
 import { $, viewState } from './view-state.js';
 import { startOnlineRuntime } from './online-runtime.js';
+import { LOCALE } from './i18n.js';
 
-const versionMismatch = '게임 버전이 서로 달라요. 두 분 모두 새로고침해 주세요.';
-const retryMatch = '상대를 찾지 못했어요. 다시 시도해 주세요.';
+const M = LOCALE.messages({
+    versionMismatch: {
+        ko: '게임 버전이 서로 달라요. 두 분 모두 새로고침해 주세요.',
+        en: 'Your game versions differ. Both players, please refresh.',
+    },
+    retryMatch: {
+        ko: '상대를 찾지 못했어요. 다시 시도해 주세요.',
+        en: 'Could not find an opponent. Please try again.',
+    },
+    checkingQueue: { ko: '매칭 상태 확인 중…', en: 'Checking matchmaking…' },
+    queueWaiting: { ko: '대기 중인 상대가 있어요.', en: 'An opponent is waiting.' },
+    queueEmpty: {
+        ko: '지금은 대기 중인 사람이 없어요. ‘자동 매칭’으로 상대를 찾아보세요.',
+        en: 'No one is waiting right now. Try Auto Match to find an opponent.',
+    },
+    queueUnknown: {
+        ko: '지금은 대기 중인 사람이 있는지 알 수 없어요.',
+        en: 'Cannot tell if anyone is waiting right now.',
+    },
+    idle: {
+        ko: '상대를 자동으로 찾거나 친구와 대전해 보세요.',
+        en: 'Find an opponent automatically or play a friend.',
+    },
+    close: { ko: '닫기', en: 'Close' },
+    inviteCopied: { ko: '친구 초대 링크를 복사했어요.', en: 'Friend invite link copied.' },
+    enterCode: { ko: '4자리 방 코드를 입력하세요.', en: 'Enter the 4-digit room code.' },
+    cancel: { ko: '취소', en: 'Cancel' },
+    findingOpponent: { ko: '상대 찾는 중…', en: 'Finding an opponent…' },
+    preparingFriend: { ko: '친구 대전 준비 중…', en: 'Preparing friend match…' },
+    waitingOpponent: { ko: '상대를 기다리고 있어요…', en: 'Waiting for an opponent…' },
+    connecting: { ko: '상대와 연결 중…', en: 'Connecting to opponent…' },
+    waitingFriend: {
+        ko: '친구가 들어오기를 기다리고 있어요.',
+        en: 'Waiting for your friend to join.',
+    },
+    roomInUse: {
+        ko: '이미 사용 중인 방 코드예요. 방을 다시 만들어 주세요.',
+        en: 'That room code is already in use. Please create a new room.',
+    },
+    peerLeft: {
+        ko: '상대가 나갔어요. 다른 상대를 찾아보세요.',
+        en: 'Your opponent left. Please find another opponent.',
+    },
+    connectFailedCode: {
+        ko: '상대와 연결하지 못했어요. 방 코드와 인터넷 연결을 확인해 주세요.',
+        en: 'Could not connect. Check the room code and your internet connection.',
+    },
+    connectFailed: {
+        ko: '상대와 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
+        en: 'Could not connect. Check your internet connection.',
+    },
+    startFailed: {
+        ko: '온라인 대전을 시작할 수 없어요. 다시 시도하거나 AI와 대전해 보세요.',
+        en: 'Could not start the online match. Try again or play the AI.',
+    },
+});
+
+const versionMismatch = M.versionMismatch();
+const retryMatch = M.retryMatch();
 const queue = { url: MATCHMAKING_URL, gameCode: GAME_CODE, version: NETWORK_VERSION };
 
 export function createOnlineLobby() {
@@ -26,24 +84,24 @@ export function createOnlineLobby() {
         stopPresence();
         const controller = new AbortController();
         presence = controller;
-        $('queuePresence').textContent = '매칭 상태 확인 중…';
+        $('queuePresence').textContent = M.checkingQueue();
         try {
             const state = await checkOneToOneQueue({ ...queue, signal: controller.signal });
             if (!controller.signal.aborted)
                 $('queuePresence').textContent = {
-                    waiting: '대기 중인 상대가 있어요.',
-                    empty: '지금은 대기 중인 사람이 없어요. ‘자동 매칭’으로 상대를 찾아보세요.',
-                    unknown: '지금은 대기 중인 사람이 있는지 알 수 없어요.',
+                    waiting: M.queueWaiting(),
+                    empty: M.queueEmpty(),
+                    unknown: M.queueUnknown(),
                 }[state];
         } catch {
             // Cancellation is not a queue result.
         }
     }
-    function showIdle(message = '상대를 자동으로 찾거나 친구와 대전해 보세요.') {
+    function showIdle(message = M.idle()) {
         $('onlineLobbyStatus').textContent = message;
         $('onlineChoices').hidden = false;
         $('onlineInvite').hidden = true;
-        $('onlineCancel').textContent = '닫기';
+        $('onlineCancel').textContent = M.close();
         if (dialog.open) void probe();
     }
     function cancel() {
@@ -62,7 +120,7 @@ export function createOnlineLobby() {
             url.searchParams.set('room', code);
             try {
                 await navigator.clipboard.writeText(url.href);
-                $('onlineLobbyStatus').textContent = '친구 초대 링크를 복사했어요.';
+                $('onlineLobbyStatus').textContent = M.inviteCopied();
             } catch {
                 $('onlineInviteLink').hidden = false;
                 $('onlineInviteLink').value = url.href;
@@ -74,7 +132,7 @@ export function createOnlineLobby() {
         if (attempt) return;
         const code = $('onlineCode').value.trim();
         if (kind === 'join' && !/^\d{4}$/.test(code)) {
-            $('onlineLobbyStatus').textContent = '4자리 방 코드를 입력하세요.';
+            $('onlineLobbyStatus').textContent = M.enterCode();
             return;
         }
         stopPresence();
@@ -82,9 +140,9 @@ export function createOnlineLobby() {
         attempt = current;
         $('onlineChoices').hidden = true;
         $('onlineInvite').hidden = true;
-        $('onlineCancel').textContent = '취소';
+        $('onlineCancel').textContent = M.cancel();
         $('onlineLobbyStatus').textContent =
-            kind === 'auto' ? '상대 찾는 중…' : '친구 대전 준비 중…';
+            kind === 'auto' ? M.findingOpponent() : M.preparingFriend();
         try {
             const invite =
                 kind === 'auto'
@@ -93,7 +151,7 @@ export function createOnlineLobby() {
                           signal: current.controller.signal,
                           onQueued() {
                               if (attempt === current)
-                                  $('onlineLobbyStatus').textContent = '상대를 기다리고 있어요…';
+                                  $('onlineLobbyStatus').textContent = M.waitingOpponent();
                           },
                       })
                     : {
@@ -103,7 +161,7 @@ export function createOnlineLobby() {
                           version: NETWORK_VERSION,
                       };
             if (attempt !== current) return;
-            $('onlineLobbyStatus').textContent = '상대와 연결 중…';
+            $('onlineLobbyStatus').textContent = M.connecting();
             const room = await createNostrRoom({
                 ...ROOM_OPTIONS,
                 ...invite,
@@ -122,7 +180,7 @@ export function createOnlineLobby() {
             current.room = room;
             if (kind === 'host') {
                 showInvite(room.room);
-                $('onlineLobbyStatus').textContent = '친구가 들어오기를 기다리고 있어요.';
+                $('onlineLobbyStatus').textContent = M.waitingFriend();
             }
             await room.opened;
             if (attempt !== current) return;
@@ -146,16 +204,11 @@ export function createOnlineLobby() {
                 'queue-timeout': retryMatch,
                 'client-timeout': retryMatch,
                 'version-mismatch': versionMismatch,
-                'room-in-use': '이미 사용 중인 방 코드예요. 방을 다시 만들어 주세요.',
-                'peer-left': '상대가 나갔어요. 다른 상대를 찾아보세요.',
-                timeout:
-                    kind === 'join'
-                        ? '상대와 연결하지 못했어요. 방 코드와 인터넷 연결을 확인해 주세요.'
-                        : '상대와 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
+                'room-in-use': M.roomInUse(),
+                'peer-left': M.peerLeft(),
+                timeout: kind === 'join' ? M.connectFailedCode() : M.connectFailed(),
             }[error?.code];
-            showIdle(
-                message ?? '온라인 대전을 시작할 수 없어요. 다시 시도하거나 AI와 대전해 보세요.',
-            );
+            showIdle(message ?? M.startFailed());
             console.warn('Online connection failed:', error?.code ?? error?.name);
         }
     }

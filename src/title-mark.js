@@ -1,4 +1,10 @@
-export const MOTTO = '한 수로 뒤집는 승부';
+import { LOCALE } from './i18n.js';
+
+const M = LOCALE.messages({
+    motto: { ko: '한 수로 뒤집는 승부', en: 'One move turns the tide' },
+});
+
+export const MOTTO = M.motto();
 
 export function titleMark() {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 366 151" aria-hidden="true">

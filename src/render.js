@@ -80,6 +80,88 @@ import {
 } from './game.js';
 import { guardsAt, planActions, boundaryMs, decide } from './combat.js';
 import { $, viewState, isCriticalHp, isKingInDanger, DEPLOYMENT } from './view-state.js';
+import { LOCALE } from './i18n.js';
+
+const M = LOCALE.messages({
+    recovering: { ko: '게임 화면을 복구하고 있어요…', en: 'Restoring the game screen…' },
+    skinCute: { ko: '캐릭터', en: 'Characters' },
+    skinClassic: { ko: '장기말', en: 'Pieces' },
+    skinSymbol: { ko: '심볼', en: 'Symbols' },
+    skinAria: {
+        ko: ({ mode }) => `현재 ${mode} 모드예요. 누르면 표시 방식이 바뀌어요.`,
+        en: ({ mode }) => `Currently ${mode} mode. Tap to change display style.`,
+    },
+    strikeIn: { ko: ({ time }) => `${time} 후 타격`, en: ({ time }) => `Hit in ${time}` },
+    readyIn: { ko: ({ time }) => `${time} 후`, en: ({ time }) => `in ${time}` },
+    readyNow: { ko: '즉시', en: 'Now' },
+    attackSuffix: { ko: ' 공격', en: ' Attack' },
+    moveSuffix: { ko: ' 이동', en: ' Move' },
+    guard: { ko: '보호', en: 'Guard' },
+    wait: { ko: '대기', en: 'Wait' },
+    visibleBasis: { ko: '보이는 기물 기준', en: 'Visible Pieces' },
+    waitKey: { ko: '▪ 대기', en: '▪ Wait' },
+    guardKey: { ko: '┄ 보호', en: '┄ Guard' },
+    attackForecast: {
+        ko: ({ name }) => ` 공격 예상 · 대상 ${name}`,
+        en: ({ name }) => ` Attack · Target ${name}`,
+    },
+    moveForecast: { ko: ' 이동 예상', en: ' Move' },
+    chargeIn: { ko: ({ time }) => `충전까지 ${time} · `, en: ({ time }) => `Charge ${time} · ` },
+    steppingStone: { ko: ' · 징검다리', en: ' · Stepping Stone' },
+    screenSuffix: { ko: ({ cell }) => ` · ${cell} 발판`, en: ({ cell }) => ` · ${cell} Screen` },
+    counterRisk: { ko: ' · 반격 위험', en: ' · Counter Risk' },
+    screen: { ko: '발판', en: 'Screen' },
+    procAssault: { ko: '돌격', en: 'Charge' },
+    procGuardian: { ko: '수호', en: 'Guard' },
+    procSteppingStone: { ko: '경유', en: 'Relay' },
+    procQuake: { ko: '강타', en: 'Slam' },
+    procPiercing: { ko: '관통', en: 'Pierce' },
+    procBreakthrough: { ko: '돌파', en: 'Breakthrough' },
+    procLocomotive: { ko: '폭주', en: 'Rampage' },
+    procReinforcements: { ko: '지원', en: 'Support' },
+    procJudgment: { ko: '심판', en: 'Judgment' },
+    procFragmentation: { ko: '분열', en: 'Split' },
+    fxCommandCharge: { ko: '정예 지휘 · 충전', en: 'Elite Command · Charge' },
+    fxInstantCharge: { ko: '즉시 충전', en: 'Instant Charge' },
+    fxRescue: { ko: '긴급 구조', en: 'Emergency Rescue' },
+    fxMiss: { ko: '빗나감', en: 'Miss' },
+    fxCritical: { ko: ({ n }) => `치명타 −${n}`, en: ({ n }) => `Critical −${n}` },
+    fxCounter: { ko: ({ n }) => `반격 −${n}`, en: ({ n }) => `Counter −${n}` },
+    finalBlow: {
+        ko: ({ name, star }) => `결정타 · ${name}${star ? ` ${star}성` : ''}`,
+        en: ({ name, star }) => `Final Blow · ${star ? `${star}-Star ` : ''}${name}`,
+    },
+    mergeOnDrop: {
+        ko: '빈칸에 놓으면 구매와 함께 합성돼요',
+        en: 'Drop on an empty cell to buy and merge',
+    },
+    generalThreat: { ko: '장군 위협 · ', en: 'General Threatened · ' },
+    visibleBasisPrefix: { ko: '보이는 기물 기준 · ', en: 'Visible Pieces · ' },
+    forecastLegend: {
+        ko: ({ attack, move }) => `${attack} 공격 · ${move} 이동 · 갈색은 차단 · 파란색은 보호`,
+        en: ({ attack, move }) => `${attack} Attack · ${move} Move · Brown blocks · Blue guards`,
+    },
+    defenseCounts: {
+        ko: ({ threats, guards }) => `장군을 노리는 적 ${threats}기 · 방어 가능한 아군 ${guards}기`,
+        en: ({ threats, guards }) =>
+            `${threats} enemies targeting your General · ${guards} allies can guard`,
+    },
+});
+const t = (v) => (typeof v === 'string' ? v : LOCALE.text(v));
+// FX text is canonical Korean inside synchronized match state; localize the
+// caption only, never the stored text.
+function fxCaption(text) {
+    if (text === '지휘 충전') return M.fxCommandCharge();
+    if (text === '즉시 충전') return M.fxInstantCharge();
+    if (text === '긴급 구조') return M.fxRescue();
+    if (text === '빗나감') return M.fxMiss();
+    const critical = /^치명타 −(.+)$/.exec(text);
+    if (critical) return M.fxCritical({ n: critical[1] });
+    const counter = /^반격 −(.+)$/.exec(text);
+    if (counter) return M.fxCounter({ n: counter[1] });
+    return text;
+}
+
 const displaced = (kind) => kind === 'airborne' || kind === 'shove';
 const stepLength = (a) => Math.min(1, Math.hypot(a.toX - a.fromX, a.toY - a.fromY));
 function recoveryStep(a, time) {
@@ -255,7 +337,7 @@ async function initRenderer(boot) {
     world.prepareBoard();
     world.prepareEffects();
     cv.addEventListener('webglcontextlost', () => {
-        $('renderStatus').textContent = '게임 화면을 복구하고 있어요…';
+        $('renderStatus').textContent = M.recovering();
         $('renderStatus').hidden = false;
     });
     cv.addEventListener('webglcontextrestored', () => {
@@ -309,7 +391,7 @@ try {
 } catch {
     /* storage unavailable; keep the current skin */
 }
-const SKIN_LABELS = { cute: '캐릭터', classic: '장기말', symbol: '심볼' };
+const SKIN_LABELS = { cute: M.skinCute(), classic: M.skinClassic(), symbol: M.skinSymbol() };
 function setSkin(mode) {
     if (!SKIN_LABELS[mode]) return;
     skinMode = mode;
@@ -320,10 +402,7 @@ function setSkin(mode) {
         /* storage unavailable; keep the current skin */
     }
     $('skinBtn').textContent = SKIN_LABELS[mode];
-    $('skinBtn').setAttribute(
-        'aria-label',
-        '현재 ' + SKIN_LABELS[mode] + ' 모드예요. 누르면 표시 방식이 바뀌어요.',
-    );
+    $('skinBtn').setAttribute('aria-label', M.skinAria({ mode: SKIN_LABELS[mode] }));
     $('shop').dataset.sig = '';
     $('bench').dataset.sig = '';
     invalidate();
@@ -668,11 +747,18 @@ function drawCuteStatus(u, pos, time) {
     drawHealth(u, sx, sy, bw, bh, 1.5, viewTeam(u.s) ? '#ff7867' : '#4ae5a4');
     drawGauge(u, time, sx, sy + bh + 2, bw, chargeHeight, v);
     if (v?.cast)
-        drawLabel(secondsLeft(v.remainingMs) + ' 후 타격', p.x, sy - 13 * sc, 15 * sc, '#fff0ce', {
-            weight: 900,
-            stroke: '#561c16',
-            strokeWidth: 4,
-        });
+        drawLabel(
+            M.strikeIn({ time: secondsLeft(v.remainingMs) }),
+            p.x,
+            sy - 13 * sc,
+            15 * sc,
+            '#fff0ce',
+            {
+                weight: 900,
+                stroke: '#561c16',
+                strokeWidth: 4,
+            },
+        );
     drawRank(u, p.x, sy, sc);
 }
 
@@ -694,7 +780,7 @@ function forecastDelay(u, moving = false) {
     return boundaryMs(Math.max(0, deadline - S.timeMs));
 }
 function readinessText(delayMs) {
-    return delayMs ? secondsLeft(delayMs) + ' 후' : '즉시';
+    return delayMs ? M.readyIn({ time: secondsLeft(delayMs) }) : M.readyNow();
 }
 
 // Only the visible shop board is passed here. A shield describes geometry,
@@ -772,10 +858,11 @@ function deploymentField(u, b) {
         const plan = decide(candidate, board, S.timeMs + STEP_MS, STEP_MS);
         // Charging units still have a prospective target on the public board.
         const action = plan.q
-            ? readinessText(forecastDelay(candidate, !plan.q.v)) + (plan.q.v ? ' 공격' : ' 이동')
+            ? readinessText(forecastDelay(candidate, !plan.q.v)) +
+              (plan.q.v ? M.attackSuffix() : M.moveSuffix())
             : plan.protecting
-              ? '보호'
-              : '대기';
+              ? M.guard()
+              : M.wait();
         const help = mergePending ? null : defenseOption(defense, board, candidate);
         options.push({ candidate, plan, action, help });
     }
@@ -868,11 +955,11 @@ function drawForecast({ candidate, plan }) {
 }
 function drawForecastKey(candidate) {
     const parts = [
-        ['보이는 기물 기준', '#ffffff', 176],
-        [readinessText(forecastDelay(candidate)) + ' 공격', '#78efb2', 150],
-        [readinessText(forecastDelay(candidate, true)) + ' 이동', '#ffda73', 150],
-        ['▪ 대기', '#ffffff'],
-        ['┄ 보호', '#90d4ff'],
+        [M.visibleBasis(), '#ffffff', 176],
+        [readinessText(forecastDelay(candidate)) + M.attackSuffix(), '#78efb2', 150],
+        [readinessText(forecastDelay(candidate, true)) + M.moveSuffix(), '#ffda73', 150],
+        [M.waitKey(), '#ffffff'],
+        [M.guardKey(), '#90d4ff'],
     ];
     const width = parts.reduce((sum, [, , span = 93]) => sum + span, 0);
     let x = (CW - width) / 2;
@@ -946,14 +1033,16 @@ function previewFor(u, spot = null) {
                   .filter((v) => p.kind !== 'attack' || plans.get(v.id)?.kind !== 'attack')
                   .map((v) => ({ x: v.x, y: v.y }))
             : [];
-        const prediction = p.q?.v ? ' 공격 예상 · 대상 ' + TYPES[p.q.v.t].name : ' 이동 예상';
+        const prediction = p.q?.v
+            ? M.attackForecast({ name: t(TYPES[p.q.v.t].name) })
+            : M.moveForecast();
         const label =
             (p.q
                 ? readinessText(delayMs) + prediction
-                : (delayMs ? '충전까지 ' + secondsLeft(delayMs) + ' · ' : '') + p.reason) +
-            (p.q?.via ? ' · 징검다리' : '') +
-            (p.q?.screen ? ' · ' + viewCell(p.q.screen) + ' 발판' : '') +
-            (risk.length ? ' · 반격 위험' : '');
+                : (delayMs ? M.chargeIn({ time: secondsLeft(delayMs) }) : '') + p.reason) +
+            (p.q?.via ? M.steppingStone() : '') +
+            (p.q?.screen ? M.screenSuffix({ cell: viewCell(p.q.screen) }) : '') +
+            (risk.length ? M.counterRisk() : '');
         const result = {
             ...p,
             x: u.x,
@@ -999,7 +1088,7 @@ function markCannonScreen(screen, label) {
         world.line(from, tip, '#ffbd61', 5);
     }
     if (label)
-        drawLabel('발판', p.x, y - 16, 19, '#fff1ab', {
+        drawLabel(M.screen(), p.x, y - 16, 19, '#fff1ab', {
             weight: 900,
             stroke: '#55371c',
             strokeWidth: 6,
@@ -1056,16 +1145,16 @@ function drawIntent(p, unit) {
 }
 // Two-syllable callouts leave room for adjacent damage numbers.
 const PROC_CAPTION = {
-    assault: '돌격',
-    guardian: '수호',
-    steppingStone: '경유',
-    quake: '강타',
-    piercing: '관통',
-    breakthrough: '돌파',
-    locomotive: '폭주',
-    reinforcements: '지원',
-    judgment: '심판',
-    fragmentation: '분열',
+    assault: M.procAssault(),
+    guardian: M.procGuardian(),
+    steppingStone: M.procSteppingStone(),
+    quake: M.procQuake(),
+    piercing: M.procPiercing(),
+    breakthrough: M.procBreakthrough(),
+    locomotive: M.procLocomotive(),
+    reinforcements: M.procReinforcements(),
+    judgment: M.procJudgment(),
+    fragmentation: M.procFragmentation(),
 };
 // Multiple procs from one charging piece share the newest impact position.
 // Keep the original events intact for sound, reports and world-space effects.
@@ -1081,7 +1170,7 @@ function combatCaptions(effects) {
             chains.set(e.sourceId, { e, caption });
         } else if (e.text) {
             // FX text is part of the synchronized match snapshot. Localize only its caption.
-            const caption = e.text === '지휘 충전' ? '정예 지휘 · 충전' : e.text;
+            const caption = fxCaption(e.text);
             hits.push({ e, caption });
         }
     }
@@ -1182,8 +1271,10 @@ function drawFinalBlow(focus, time, wall) {
     drawKingDefeat(world, finish, progress);
     drawActor(defeated, finish.toX, finish.toY);
     const point = proj(finish.toX, finish.toY);
-    const caption =
-        '결정타 · ' + TYPES[source.t].name + (source.t === 'k' ? '' : ' ' + source.star + '성');
+    const caption = M.finalBlow({
+        name: t(TYPES[source.t].name),
+        star: source.t === 'k' ? 0 : source.star,
+    });
     const y = point.y > CH / 2 ? 56 : CH - 84;
     drawLabel(caption, CW / 2, y, 26, '#ffe4a3', {
         weight: 900,
@@ -1346,9 +1437,9 @@ function drawBoard() {
     }
     if (defense) drawDefenseBadges(defense, preview ? null : options);
     if (merging) {
-        drawForecastLabel('빈칸에 놓으면 구매와 함께 합성돼요');
+        drawForecastLabel(M.mergeOnDrop());
     } else if (preview) {
-        drawForecastLabel((defense ? '장군 위협 · ' : '보이는 기물 기준 · ') + preview.label);
+        drawForecastLabel((defense ? M.generalThreat() : M.visibleBasisPrefix()) + preview.label);
     } else if (options?.length) {
         if (mergePending) {
             options.forEach(({ candidate }, i) => {
@@ -1362,21 +1453,17 @@ function drawBoard() {
         } else {
             if (defense) {
                 drawForecastLabel(
-                    readinessText(forecastDelay(options[0].candidate)) +
-                        ' 공격 · ' +
-                        readinessText(forecastDelay(options[0].candidate, true)) +
-                        ' 이동 · 갈색은 차단 · 파란색은 보호',
+                    M.forecastLegend({
+                        attack: readinessText(forecastDelay(options[0].candidate)),
+                        move: readinessText(forecastDelay(options[0].candidate, true)),
+                    }),
                 );
             } else drawForecastKey(options[0].candidate);
         }
     }
     if (defense && !merging && !preview && !options?.length)
         drawForecastLabel(
-            '장군을 노리는 적 ' +
-                defense.threats.length +
-                '기 · 방어 가능한 아군 ' +
-                defense.guards.size +
-                '기',
+            M.defenseCounts({ threats: defense.threats.length, guards: defense.guards.size }),
         );
     drawCombatCaptions(effects, time);
     endLabels();

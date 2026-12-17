@@ -1,4 +1,5 @@
 import { TYPES, diagonals, legal, occ } from './game.js';
+import { LOCALE } from './i18n.js';
 import { $ } from './view-state.js';
 
 // Examples are positions, not a second movement implementation.
@@ -83,9 +84,11 @@ export function movementDiagram(type) {
 function card(example, glyph) {
     const { type, shared } = example;
     const info = TYPES[type];
-    const name = shared ? `${info.name} · ${TYPES[shared].name}` : info.name;
+    const name = shared
+        ? `${LOCALE.text(info.name)} · ${LOCALE.text(TYPES[shared].name)}`
+        : LOCALE.text(info.name);
     const icons = glyph(type) + (shared ? glyph(shared) : '');
-    return `<article class="movement-card" data-type="${type}"><header class="movement-heading">${icons}<strong>${name}</strong></header>${diagram(example)}<p>${info.movement}</p></article>`;
+    return `<article class="movement-card" data-type="${type}"><header class="movement-heading">${icons}<strong>${name}</strong></header>${diagram(example)}<p>${LOCALE.text(info.movement)}</p></article>`;
 }
 
 export function renderMovementGuide(glyph) {
