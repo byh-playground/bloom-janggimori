@@ -977,6 +977,7 @@ function drawForecastKey(candidate) {
     }
 }
 function drawForecastLabel(label) {
+    if (viewState.shopFusion) return;
     const width = CW - 2 * (cameraInset + 8);
     const size = Math.min(20, (20 * (width - 20)) / Math.max(1, measureLabel(label, 20, 800)));
     const w = Math.min(width, measureLabel(label, size, 800) + 24);

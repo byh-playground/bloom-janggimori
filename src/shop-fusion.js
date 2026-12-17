@@ -9,7 +9,7 @@ const M = LOCALE.messages({
         en: ({ star, elements }) => 'Merge preview · ' + star + '-star ' + elements,
     },
     keeper: { ko: ' · 남긴 기물의 속성', en: " · Keeps the chosen piece's element" },
-    buy: { ko: ' · 다시 탭해 구매', en: ' · Tap again to buy' },
+    buy: { ko: ' · 다시 탭: 구매', en: ' · Tap again to buy' },
 });
 
 export class ShopFusion {
@@ -30,6 +30,7 @@ export class ShopFusion {
             if (message.textContent !== label) message.textContent = label;
         }
         message.hidden = !preview;
+        $('boardHint').hidden = !!preview;
         for (const button of $('bench').querySelectorAll('[data-u]')) {
             if (preview) {
                 button.dataset.fusion = preview.ids.has(Number(button.dataset.u))

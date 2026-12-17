@@ -1910,26 +1910,14 @@ html[lang='en'] .finish-focus #skipFinish::after {
 }
 
 #shopFusionStatus:not([hidden]) {
-    display: block;
-    position: absolute;
-    z-index: 2;
-    inset-inline: 0;
-    bottom: 100%;
-    justify-self: center;
-    width: max-content;
-    max-width: 100%;
-    padding: 4px 8px;
-    border: 1px solid var(--edge);
-    border-radius: 8px;
-    color: #43230c;
-    background: #fff4d2;
-    text-align: center;
+    flex: 1;
+    min-width: 0;
+    color: #73460c;
     font-size: 11px;
-    font-weight: 800;
-    pointer-events: none;
-}
-.shop-dock {
-    position: relative;
+    line-height: 1.18;
+    font-weight: 900;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 #bench [data-fusion='dimmed'] {
     opacity: 0.35;

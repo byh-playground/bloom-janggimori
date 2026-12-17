@@ -1014,6 +1014,7 @@ function startDrag(e) {
     drag.timer = setTimeout(() => {
         if (!validDrag()) return cancelDrag();
         drag.mode = 'info';
+        ShopFusion.clear();
         suppressClick = true;
         toggleDetail(false);
         showShopTip(index, el.getBoundingClientRect(), glyph);
@@ -1348,6 +1349,7 @@ export function startSession(
     { side = 0, online = null, bossMode = false, submit, restart, hostMode } = {},
 ) {
     cancelDrag();
+    ShopFusion.clear();
     resetClock = resetTiming;
     viewState.online = online;
     setLocalSide(side);
