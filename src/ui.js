@@ -327,7 +327,6 @@ const M = LOCALE.messages({
         ko: ({ thresholds }) => `같은 속성 ${thresholds}기일 때 강화 (같은 종류 포함)`,
         en: ({ thresholds }) => `Same element x${thresholds} grants a bonus (duplicates count)`,
     },
-    startDeploy: { ko: '배치 시작', en: 'Start Deploying' },
     ok: { ko: '확인', en: 'OK' },
     gaugeGuide: {
         ko: ({ attack, move, left }) =>
@@ -350,6 +349,7 @@ function resetGame(seed = Date.now() >>> 0, online = false, round = 1, bossMode 
     viewState.offsetMs = 0;
     viewState.deployment = null;
     viewState.hover = null;
+    viewState.keyCursor = null;
     clearPreview();
     $('gameMenu').open = false;
     toggleDetail(false);
@@ -1178,14 +1178,177 @@ document.addEventListener('pointerdown', (event) => {
     const menu = $('gameMenu');
     if (menu.open && !menu.contains(event.target)) menu.open = false;
 });
+// Keyboard play goes through the same command() path as pointer input, so
+// online submission and deterministic recording never fork by device.
+function setKeyCursor(x, y) {
+    const cursor = {
+        x: Math.max(0, Math.min(W - 1, x)),
+        y: Math.max(0, Math.min(H - 1, y)),
+    };
+    viewState.keyCursor = cursor;
+    viewState.hover = cursor;
+    invalidate();
+}
+function clearKeyCursor() {
+    viewState.keyCursor = null;
+    viewState.hover = null;
+    invalidate();
+}
+function cycleFocus(items, step) {
+    const enabled = items.filter((el) => el && !el.disabled && !el.closest('[hidden]'));
+    if (!enabled.length) return;
+    const index = enabled.indexOf(document.activeElement);
+    enabled[(index + step + enabled.length) % enabled.length].focus();
+}
+function cycleBench(step) {
+    if (!canEditInputs()) return;
+    const bench = ownUnits(localSide).filter((u) => u.x === null);
+    if (!bench.length) return;
+    const index = bench.findIndex((u) => u.id === placementId);
+    select(bench[(index + step + bench.length) % bench.length].id);
+    if (!viewState.keyCursor) setKeyCursor(4, localSide === 0 ? 7 : 2);
+    renderUI();
+}
 document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') $('gameMenu').open = false;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target;
+    if (target.matches?.('input, textarea, select, [contenteditable]')) return;
+    const dialog = document.querySelector('dialog[open]');
+    const digit = /^Digit([1-9])$/.test(event.code) ? Number(event.code.slice(5)) : 0;
+    if (dialog) {
+        if (dialog.id === 'augmentDialog' && digit >= 1 && digit <= 3) {
+            event.preventDefault();
+            dialog.querySelectorAll('[data-augment]')[digit - 1]?.click();
+        } else if (dialog.id === 'modeDialog' && digit >= 1 && digit <= 3) {
+            event.preventDefault();
+            [$('modeSolo'), $('modeOnline'), $('modeRaid')][digit - 1].click();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            cycleFocus([...dialog.querySelectorAll('button')], event.key === 'ArrowDown' ? 1 : -1);
+        }
+        return;
+    }
+    if (!$('mainMenu').hidden) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            cycleFocus(
+                [$('menuStart'), $('menuTutorial'), $('pwaInstall'), $('menuSettings')],
+                event.key === 'ArrowDown' ? 1 : -1,
+            );
+        } else if (digit === 1) $('menuStart').click();
+        else if (digit === 2) $('menuTutorial').click();
+        return;
+    }
+    if (document.body.classList.contains('showcase-mode') || !S) return;
+    if (
+        event.repeat &&
+        !event.code.startsWith('Arrow') &&
+        !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)
+    )
+        return;
+    const arrows = {
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+        ArrowUp: [0, localSide === 0 ? -1 : 1],
+        ArrowDown: [0, localSide === 0 ? 1 : -1],
+        KeyA: [-1, 0],
+        KeyD: [1, 0],
+        KeyW: [0, localSide === 0 ? -1 : 1],
+        KeyS: [0, localSide === 0 ? 1 : -1],
+    };
+    if (arrows[event.code] && S.phase === 'shop') {
+        event.preventDefault();
+        const cursor = viewState.keyCursor ?? { x: 4, y: localSide === 0 ? 7 : 2 };
+        setKeyCursor(cursor.x + arrows[event.code][0], cursor.y + arrows[event.code][1]);
+        return;
+    }
+    switch (event.code) {
+        case 'Escape':
+            $('gameMenu').open = false;
+            toggleDetail(false);
+            clearKeyCursor();
+            break;
+        case 'Enter': {
+            if (target.id === 'start' || target.id === 'again') return;
+            if (target.matches?.('button, summary, a')) target.blur();
+            if (S.phase === 'end') {
+                event.preventDefault();
+                $('again').click();
+                return;
+            }
+            if (S.phase !== 'shop' || !viewState.keyCursor) return;
+            event.preventDefault();
+            const cursor = viewState.keyCursor;
+            if (mergePending) {
+                const keeper = mergePending.eligible
+                    .map((id) => get(id))
+                    .find((u) => u && u.x === cursor.x && u.y === cursor.y);
+                if (keeper) command('merge', { id: keeper.id });
+                else say(M.chooseMergeKeeper());
+            } else {
+                const u = get(placementId);
+                if (u && u.x === null) {
+                    if (!placeFromUI(u, cursor)) say(M.placeOnEmpty());
+                } else {
+                    const found = at(visibleOcc(), cursor.x, cursor.y);
+                    select(found ? found.id : null);
+                }
+            }
+            renderUI();
+            break;
+        }
+        case 'Space':
+            if (target.id === 'start' || target.id === 'again') return;
+            if (target.matches?.('button, summary, a')) target.blur();
+            event.preventDefault();
+            if (!$('start').disabled) $('start').click();
+            break;
+        case 'KeyR':
+            if (!$('reroll').disabled) $('reroll').click();
+            break;
+        case 'KeyL':
+            if (!$('lock').disabled) $('lock').click();
+            break;
+        case 'KeyX':
+            if (!$('quickSell').hidden && !$('quickSell').disabled) $('quickSell').click();
+            break;
+        case 'KeyQ':
+            cycleBench(-1);
+            break;
+        case 'KeyE':
+            cycleBench(1);
+            break;
+        case 'KeyI':
+            toggleDetail(!$('detailPop').classList.contains('show'));
+            break;
+        case 'KeyH':
+            openHelp();
+            break;
+        case 'KeyM':
+            $('gameMenu').open = !$('gameMenu').open;
+            if ($('gameMenu').open) $('helpBtn').focus();
+            break;
+        case 'KeyF':
+            if (!$('speed').disabled && !$('speed').hidden) $('speed').click();
+            break;
+        default:
+            if (digit >= 1 && digit <= 5 && canEditInputs() && !mergePending) {
+                event.preventDefault();
+                command('buy', { index: digit - 1 });
+                if (!viewState.keyCursor) setKeyCursor(4, localSide === 0 ? 7 : 2);
+                renderUI();
+            } else if (digit >= 1 && mergePending?.eligible[digit - 1]) {
+                event.preventDefault();
+                command('merge', { id: mergePending.eligible[digit - 1] });
+                renderUI();
+            }
+    }
 });
 $('skinBtn').onclick = () => {
     setSkin({ cute: 'classic', classic: 'symbol', symbol: 'cute' }[skinMode]);
     renderUI();
 };
-function openHelp(firstRun = false) {
+function openHelp() {
     if ($('help').open || S.phase === 'deploy') return;
     $('gameMenu').open = false;
     if ($('augmentDialog').open) $('augmentDialog').close();
@@ -1193,7 +1356,7 @@ function openHelp(firstRun = false) {
         thresholds: SYNERGY_THRESHOLDS.join('·'),
     });
     renderMovementGuide(glyph);
-    $('closeHelp').textContent = firstRun ? M.startDeploy() : M.ok();
+    $('closeHelp').textContent = M.ok();
     $('help').showModal();
     resetClock();
 }
@@ -1307,6 +1470,5 @@ export function startSession(
     resetGame(seed, !!online, 1, bossMode);
     setSkin(skinMode);
     renderUI();
-    if (viewState.tutorialActive) openHelp(true);
 }
 export { renderUI };

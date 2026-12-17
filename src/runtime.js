@@ -64,6 +64,8 @@ export function switchArena(preview) {
     else $('mainMenu').after(screen);
     screen.hidden = false;
     screen.inert = preview;
+    if (preview && matchMedia('(hover: hover)').matches)
+        $('menuStart').focus({ preventScroll: true });
     configureArenaCamera(preview);
 }
 export function startLocal(preview, bossMode = false) {

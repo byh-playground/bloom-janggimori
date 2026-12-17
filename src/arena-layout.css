@@ -511,7 +511,8 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
         grid-template-areas:
             'context tools tools'
             'bench shop start'
-            'ready ready ready';
+            'ready ready ready'
+            'hints hints hints';
         align-items: end;
     }
     #gameScreen .arena-context {
@@ -542,7 +543,9 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
         height: 66px;
     }
     body.battle-mode:not(.showcase-mode) #gameScreen .command-dock {
-        grid-template-areas: 'context start';
+        grid-template-areas:
+            'context start'
+            'hints hints';
     }
     body.battle-mode:not(.showcase-mode) #gameScreen .startrow {
         flex-direction: row;
@@ -771,4 +774,11 @@ body.battle-mode:not(.showcase-mode) #gameScreen .startrow .speed {
         0 0 12px #ffca4b40;
     transform-origin: center;
     will-change: transform, opacity;
+}
+
+/* Keyboard hint line inside the command dock (desktop only, see home.css). */
+.command-dock .key-hints {
+    grid-area: hints;
+    padding: 2px 6px 0;
+    color: #6b5468;
 }

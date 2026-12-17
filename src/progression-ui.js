@@ -116,5 +116,6 @@ export function renderProgressionUI() {
     if (!dialog.open && !blocked && allowed) {
         dialog.showModal();
         dialog.scrollTop = 0;
+        dialog.querySelector('[data-augment]:not([disabled])')?.focus();
     }
 }

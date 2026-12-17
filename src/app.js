@@ -37,7 +37,10 @@ export async function prepareGame(boot) {
     initUI();
     viewState.returnHome = home;
     lobby = createOnlineLobby();
-    $('menuStart').onclick = () => $('modeDialog').showModal();
+    $('menuStart').onclick = () => {
+        $('modeDialog').showModal();
+        $('modeSolo').focus();
+    };
     $('modeSolo').onclick = () => play(tutorialCompleted() ? 'play' : 'tutorial');
     $('modeRaid').onclick = () => play('raid');
     $('modeClose').onclick = () => $('modeDialog').close();

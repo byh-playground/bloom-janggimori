@@ -1228,3 +1228,20 @@ html[lang='en']
     .command-dock:not(:has(#cdHud[data-active='true'], #tutorialExit:not([hidden])))::before {
     content: 'Orange: incoming attack · Red: hits soon';
 }
+
+/* Desktop keyboard hint row spans the dock without creating implicit tracks. */
+@media (min-width: 820px) and (min-height: 541px) {
+    body:not(.battle-mode) #gameScreen .command-dock {
+        grid-template-areas:
+            'bench bench shop shop'
+            'info info actions start'
+            'ready ready ready ready'
+            'hints hints hints hints';
+        grid-template-rows: auto 55px auto auto;
+    }
+    body.battle-mode:not(.showcase-mode) #gameScreen .command-dock {
+        grid-template-areas:
+            'info start'
+            'hints hints';
+    }
+}
