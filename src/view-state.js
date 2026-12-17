@@ -17,4 +17,7 @@ export const viewState = {
     tutorialActive: false,
     online: null,
     returnHome: null,
+    submit: null,
+    restart: null,
+    hostMode: null,
 };

@@ -19,7 +19,7 @@
 
 ## 로컬 실행
 
-WebGL 2가 지원되는 브라우저가 필요합니다. GameKit 고정 배포 모듈을 `vendor/`에 포함합니다. 별도 빌드 없이 실행합니다. 저장소 루트에서 `python3 -m http.server 8000`을 실행한 뒤 http://localhost:8000/ 을 엽니다.
+WebGL 2가 지원되는 브라우저가 필요합니다. GameKit 고정 배포 모듈을 `vendor/`에 포함합니다. 저장소 루트에서 `npm ci` 후 `npm run serve`를 실행해 공통 Worker 패키지를 만든 뒤 http://localhost:8000/ 을 엽니다.
 
 라운드가 끝나면 요약을 눌러 직전 전투의 아군 기여도를 확인할 수 있습니다. 증강 선택 중에도 기록을 열 수 있습니다. 병과 증강은 2성부터 발동하며, 선택한 병과는 상점과 대기석에 표시됩니다.
 
@@ -27,6 +27,6 @@ WebGL 2가 지원되는 브라우저가 필요합니다. GameKit 고정 배포 �
 
 ## OpenGame 패키징
 
-OpenGame Game Jam 제출용 메타데이터는 루트 `opengame.json`, 제출에서 제외할 개발 전용 파일은 `.opengameignore`에 있습니다. 제출 전 `opengame check .`로 검증합니다. iframe에 임베드된 상태에서는 서비스 워커 등록과 앱 설치 버튼을 건너뛰고, 온라인 매칭은 온라인 대전에 직접 들어갈 때만 연결합니다.
+OpenGame Game Jam 제출용 메타데이터는 루트 `opengame.json`, 제출에서 제외할 개발 전용 파일은 `.opengameignore`에 있습니다. 제출용 팩은 `npm run build:game`으로 생성하고 `dist/`에서 `opengame check .`로 검증합니다. iframe에 임베드된 상태에서는 서비스 워커 등록과 앱 설치 버튼을 건너뛰고, 온라인 매칭은 온라인 대전에 직접 들어갈 때만 연결합니다.
 
 [기획 및 전투 규칙](docs/PRD.md) · [렌더링·런타임 구조](docs/architecture.md) · [초기 이관 기록](docs/handoff.md) · [BLOOM Reference](https://github.com/byh-playground/bloom-reference) · [BLOOM GameKit](https://github.com/byh-playground/bloom-gamekit)

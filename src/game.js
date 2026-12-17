@@ -1507,7 +1507,7 @@ function finish(w) {
 // Canonical commands carry a side assigned by the session, never by the packet.
 export function applyShopCommand(side, command) {
     if (
-        !S.online ||
+        (!S.online && side !== 0) ||
         S.phase !== 'shop' ||
         (side !== 0 && side !== 1) ||
         !command ||
@@ -1517,7 +1517,12 @@ export function applyShopCommand(side, command) {
     const { kind, id, x, y, index, ready } = command;
     if (kind === 'augment') return typeof id === 'string' && chooseAugment(side, id);
     if (kind === 'ready') {
-        if (typeof ready !== 'boolean' || S.pending[side] || S.augmentOffers[side].length)
+        if (
+            !S.online ||
+            typeof ready !== 'boolean' ||
+            S.pending[side] ||
+            S.augmentOffers[side].length
+        )
             return false;
         S.ready[side] = ready;
         invalidate();
@@ -1560,6 +1565,79 @@ export function captureMatchState() {
     delete state.timeMs;
     delete state.elapsedMs;
     return { uid, seed, state };
+}
+
+// Presentation DTO is distinct from the match snapshot: no RNG, command ledger,
+// round accumulator or simulation ownership is sent over the frame lane.
+export function projectMatch() {
+    return {
+        phase: S.phase,
+        tick: S.tick,
+        timeMs: S.timeMs,
+        elapsedMs: S.elapsedMs,
+        round: S.round,
+        roundStartTick: S.roundStartTick,
+        online: S.online,
+        bossMode: S.bossMode,
+        deployElapsedMs: S.deployElapsedMs,
+        winner: S.winner,
+        lastRound: S.lastRound,
+        units: S.units,
+        fx: S.fx,
+        fragments: S.fragments,
+        judgments: S.judgments,
+        raid: S.raid,
+        ready: S.ready,
+        pending: S.pending,
+        gold: S.gold,
+        goldReceipts: S.goldReceipts,
+        shops: S.shops,
+        lock: S.lock,
+        augments: S.augments,
+        augmentOffers: S.augmentOffers,
+        augmentUses: S.augmentUses,
+        roundSynergies: S.roundSynergies,
+        matchSeed: S.matchSeed,
+        stats: S.stats,
+    };
+}
+function updateProjectionRecord(previous, next) {
+    for (const key of Object.keys(previous)) {
+        if (!Object.hasOwn(next, key)) delete previous[key];
+    }
+    return Object.assign(previous, next);
+}
+function reuseProjectedUnits(previous, next) {
+    const actors = new Map(previous.map((unit) => [unit.id, unit]));
+    return next.map((unit) => {
+        const actor = actors.get(unit.id);
+        if (!actor) return unit;
+        // Keep identity for renderer WeakMap caches and currently picked/dragged views.
+        if (
+            actor.act &&
+            unit.act &&
+            actor.act.kind === unit.act.kind &&
+            actor.act.startMs === unit.act.startMs
+        ) {
+            unit.act = updateProjectionRecord(actor.act, unit.act);
+        }
+        return updateProjectionRecord(actor, unit);
+    });
+}
+export function applyMatchProjection(state, message, changeScene = false) {
+    const wasShop = S?.phase === 'shop';
+    if (S && !changeScene) state.units = reuseProjectedUnits(S.units, state.units);
+    S = state;
+    mergePending = S.pending[localSide];
+    if (changeScene) {
+        selection = placementId = null;
+    } else {
+        placementId = benchChoice(placementId);
+        if (mergePending || (wasShop && S.phase === 'deploy') || !isVisible(get(selection)))
+            selection = placementId;
+    }
+    if (message !== null) msg = message;
+    invalidate();
 }
 
 function validImpactState(u, state) {

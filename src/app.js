@@ -13,19 +13,19 @@ let lobby;
 // Only go back to a menu created by this document. A refreshed deep link
 // can retain history.state even though its previous document is gone.
 let hasLocalMenu = false;
-function home(rematch = false) {
+async function home(rematch = false) {
     if (!rematch && hasLocalMenu && history.state?.localMatch) {
         history.back();
         return;
     }
     history.replaceState(null, '', location.pathname + (rematch ? '?match=1' : ''));
-    startLocal(true);
+    await startLocal(true);
     if (rematch) lobby.open({ auto: true });
 }
-function play(mode) {
+async function play(mode) {
     hasLocalMenu = true;
     history.pushState({ localMatch: true }, '', '?' + mode + '=1');
-    enterGame();
+    await enterGame();
 }
 export async function prepareGame(boot) {
     initPwa();
@@ -54,16 +54,16 @@ export async function prepareGame(boot) {
         else enterGame();
     });
     // Warm the actual board and HUD before revealing either the title or a direct link.
-    startLocal(true);
+    await enterGame();
     boot.finish('scene');
 }
 
-export function enterGame() {
+export async function enterGame() {
     const params = new URLSearchParams(location.search);
     const bossMode = params.has('raid');
     const playing = bossMode || params.has('play') || params.has('tutorial');
     if (playing || !document.body.classList.contains('showcase-mode'))
-        startLocal(!playing, bossMode);
+        await startLocal(!playing, bossMode);
     const code = params.get('room');
     if (!playing && (code || params.has('match'))) lobby.open({ code, auto: params.has('match') });
 }
