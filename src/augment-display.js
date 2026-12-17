@@ -1,5 +1,27 @@
 import { TYPES, ownUnits, MERGE_COUNT } from './game.js';
 import { AUGMENTS, describeAugment } from './progression.js';
+import { LOCALE } from './i18n.js';
+
+const M = LOCALE.messages({
+    stockCount: {
+        ko: ({ tier, count }) => `${tier}성 ${count}기`,
+        en: ({ tier, count }) => `${count}× ${tier}-star`,
+    },
+    field: { ko: '전장', en: 'Battlefield' },
+    bench: { ko: '대기석', en: 'Bench' },
+    noPiece: { ko: '해당 기물 없음', en: 'No matching piece' },
+    active: { ko: '적용 중', en: 'Active' },
+    activeOnPick: { ko: '선택 즉시 적용', en: 'Applies immediately on selection' },
+    activeWhenDeployed: { ko: '배치하면 적용', en: 'Applies when deployed' },
+    needMore: { ko: ({ n }) => `${n}기 더 필요`, en: ({ n }) => `Need ${n} more` },
+    mergeReady: { ko: '합성 대기', en: 'Ready to Merge' },
+    mergeNeed: {
+        ko: ({ n }) => `1성 ${n}기 합성 필요`,
+        en: ({ n }) => `Need ${n} 1-star pieces to Merge`,
+    },
+    star: { ko: ({ star }) => `${star}성`, en: ({ star }) => `${star}-star` },
+    tier: { ko: '등급', en: 'Tier' },
+});
 
 const augmentIcons = {
     recruits:
@@ -34,43 +56,47 @@ function stockSummary(a, group, owned) {
     const field = group?.field ?? {},
         bench = group?.bench ?? {};
     const describe = (location, stars) => {
-        const labels = Object.entries(stars).map(([tier, count]) => tier + '성 ' + count + '기');
+        const labels = Object.entries(stars).map(([tier, count]) => M.stockCount({ tier, count }));
         return labels.length ? location + ' ' + labels.join(' · ') : '';
     };
-    const counts = [describe('전장', field), describe('대기석', bench)].filter(Boolean).join(' / ');
+    const counts = [describe(M.field(), field), describe(M.bench(), bench)]
+        .filter(Boolean)
+        .join(' / ');
     const tiers = Object.keys(a.tiers);
     const missing = MERGE_COUNT - (field[1] ?? 0) - (bench[1] ?? 0);
     let state = 'empty',
-        hint = '해당 기물 없음';
+        hint = M.noPiece();
     if (tiers.some((star) => field[star])) {
         state = 'active';
-        hint = owned ? '적용 중' : '선택 즉시 적용';
+        hint = owned ? M.active() : M.activeOnPick();
     } else if (tiers.some((star) => bench[star])) {
         state = 'bench';
-        hint = '배치하면 적용';
+        hint = M.activeWhenDeployed();
     } else if (group) {
         state = 'progress';
-        hint = missing > 0 ? missing + '기 더 필요' : '합성 대기';
+        hint = missing > 0 ? M.needMore({ n: missing }) : M.mergeReady();
     }
-    return `<span class="augment-stock" data-state="${state}"><b>${hint}</b> <span>${counts || '1성 ' + MERGE_COUNT + '기 합성 필요'}</span></span>`;
+    return `<span class="augment-stock" data-state="${state}"><b>${hint}</b> <span>${counts || M.mergeNeed({ n: MERGE_COUNT })}</span></span>`;
 }
 function augmentTierTable(a, activeStar) {
     if (!a.tiers) return '';
     const { columns, values } = a;
     const stars = Array.isArray(activeStar) ? activeStar : [activeStar];
     const entry = (star, cells, active = false) =>
-        `<span class="augment-tier${active ? ' in-field' : ''}"><b>${star}</b>${cells.map((value) => `<span>${value}</span>`).join('')}</span>`;
+        `<span class="augment-tier${active ? ' in-field' : ''}"><b>${star}</b>${cells.map((value) => `<span>${LOCALE.text(value)}</span>`).join('')}</span>`;
     const rows = Object.entries(a.tiers).map(([star, tier]) =>
-        entry(star + '성', values(tier, Number(star)), stars.includes(Number(star))),
+        entry(M.star({ star }), values(tier, Number(star)), stars.includes(Number(star))),
     );
-    return `<span class="augment-matrix">${entry('등급', columns)}${rows.join('')}</span>`;
+    return `<span class="augment-matrix">${entry(M.tier(), columns)}${rows.join('')}</span>`;
 }
 
 function augmentContent(id, roster, owned = false) {
     const a = AUGMENTS[id];
-    const title = a.unit ? TYPES[a.unit].name + ' · ' + a.name : a.name;
-    const line = describeAugment(id);
-    const summary = `<span class="augment-head"><strong>${title}</strong><span>${line.replace(/\d+(?:\.\d+)?(?:%p?|기|성|회|초|칸|G)/g, '<b>$&</b>')}</span></span>`;
+    const title = a.unit
+        ? LOCALE.text(TYPES[a.unit].name) + ' · ' + LOCALE.text(a.name)
+        : LOCALE.text(a.name);
+    const line = LOCALE.text(describeAugment(id));
+    const summary = `<span class="augment-head"><strong>${title}</strong><span>${line.replace(/\d+(?:\.\d+)?(?:%p?|-star|s(?![a-z])|기|성|회|초|칸|G)/g, '<b>$&</b>')}</span></span>`;
     if (!a.unit) return summary;
     const group = roster[a.unit];
     const activeStars = Object.keys(group?.field ?? {}).map(Number);

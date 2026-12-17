@@ -1,9 +1,9 @@
 // Solo-only attacks. Keep all positions in board coordinates until rendering.
 export const RANGED = {
-    pierce: { name: '관통 사격', range: 5, damage: [1] },
-    blast: { name: '폭발탄', range: 4, damage: [1], splash: 0.6 },
-    bounce: { name: '도탄', range: 4, damage: [1, 0.7, 0.5], jump: 2 },
-    burst: { name: '연속 사격', range: 4, damage: [0.7, 0.7] },
+    pierce: { name: { ko: '관통 사격', en: 'Piercing Shot' }, range: 5, damage: [1] },
+    blast: { name: { ko: '폭발탄', en: 'Explosive Shell' }, range: 4, damage: [1], splash: 0.6 },
+    bounce: { name: { ko: '도탄', en: 'Ricochet' }, range: 4, damage: [1, 0.7, 0.5], jump: 2 },
+    burst: { name: { ko: '연속 사격', en: 'Burst Fire' }, range: 4, damage: [0.7, 0.7] },
 };
 const distance = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const cell = ({ x, y }) => [x, y];

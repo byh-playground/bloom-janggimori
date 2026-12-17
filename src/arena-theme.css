@@ -1209,3 +1209,22 @@ body.boss-run.battle-mode
     .command-dock:not(:has(#cdHud[data-active='true'], #tutorialExit:not([hidden])))::before {
     content: '주황은 공격 예정 · 빨강은 곧 타격';
 }
+
+/* 영어 모드: CSS content 문구의 영어판 (applyPage가 html lang을 설정한다). */
+html[lang='en']
+    #gameScreen
+    .arena-context:not(:has(#roundRecap:not([hidden]), #cdHud[data-active='true']))::before {
+    content: 'Bench';
+}
+html[lang='en']
+    body.battle-mode
+    #gameScreen
+    .command-dock:not(:has(#cdHud[data-active='true'], #tutorialExit:not([hidden])))::before {
+    content: 'In battle · Tap a piece to inspect it';
+}
+html[lang='en']
+    body.boss-run.battle-mode
+    #gameScreen
+    .command-dock:not(:has(#cdHud[data-active='true'], #tutorialExit:not([hidden])))::before {
+    content: 'Orange: incoming attack · Red: hits soon';
+}

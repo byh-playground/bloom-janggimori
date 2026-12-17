@@ -51,30 +51,54 @@
             <div class="splash-meter">
                 <progress
                     id="bootProgress"
+                    data-i18n-aria-label="bootProgressLabel"
                     aria-label="게임 준비 진행률"
                     max="1"
                     value="0"
                 ></progress>
-                <span id="bootStatus" role="status">게임 준비 중</span>
+                <span id="bootStatus" role="status" data-i18n="bootPreparing">게임 준비 중</span>
             </div>
-            <button id="bootRetry" hidden>다시 시도</button>
+            <button id="bootRetry" hidden data-i18n="bootRetry">다시 시도</button>
         </section>
-        <section hidden id="mainMenu" class="main-menu" aria-label="메인 화면">
+        <section
+            hidden
+            id="mainMenu"
+            class="main-menu"
+            data-i18n-aria-label="mainScreenLabel"
+            aria-label="메인 화면"
+        >
             <div class="menu-stage">
                 <div id="showcaseHost" class="showcase-host" aria-hidden="true"></div>
                 <div class="menu-brand">
                     <div class="eyebrow">BLOOM · JANGGIMORI</div>
-                    <h1>장기모리</h1>
+                    <h1 data-i18n="gameTitle">장기모리</h1>
                     <p></p>
                 </div>
             </div>
             <div class="menu-actions">
-                <button id="menuStart" class="primary" type="button">게임 시작</button>
-                <button id="menuTutorial" type="button">튜토리얼</button>
-                <button id="pwaInstall" class="pwa-install" type="button" hidden>앱 설치</button>
+                <button id="menuStart" class="primary" type="button" data-i18n="menuStart">
+                    게임 시작
+                </button>
+                <button id="menuTutorial" type="button" data-i18n="menuTutorial">튜토리얼</button>
+                <button
+                    id="pwaInstall"
+                    class="pwa-install"
+                    type="button"
+                    hidden
+                    data-i18n="pwaInstall"
+                >
+                    앱 설치
+                </button>
                 <p id="pwaNotice" class="pwa-notice" role="status" hidden></p>
                 <div class="menu-footer">
-                    <button id="menuSettings" class="menu-settings" type="button">설정</button>
+                    <button
+                        id="menuSettings"
+                        class="menu-settings"
+                        type="button"
+                        data-i18n="settings"
+                    >
+                        설정
+                    </button>
                     <span id="menuVersion" class="menu-version"></span>
                 </div>
             </div>
@@ -84,7 +108,7 @@
                 <div class="boardbar">
                     <div class="team">
                         <div class="team-name team-wallet-line">
-                            <span id="myTeam">초 · 나</span>
+                            <span id="myTeam" data-i18n="myTeam">초 · 나</span>
                             <span id="battleGold" class="battle-gold" hidden>10G</span>
                         </div>
                         <div class="kinghp">
@@ -95,10 +119,11 @@
                         </div>
                     </div>
                     <div class="phase">
-                        <span id="roundLabel">1라운드</span><b id="clock">배치</b>
+                        <span id="roundLabel" data-i18n="roundOne">1라운드</span
+                        ><b id="clock" data-i18n="deploy">배치</b>
                     </div>
                     <div class="team right">
-                        <div class="team-name" id="enemyTeam">한 · AI</div>
+                        <div class="team-name" id="enemyTeam" data-i18n="enemyTeam">한 · AI</div>
                         <div class="kinghp">
                             <span id="hp1">320</span>
                             <div class="hpbar">
@@ -108,14 +133,37 @@
                     </div>
                 </div>
                 <details class="game-menu" id="gameMenu">
-                    <summary aria-label="게임 메뉴">메뉴</summary>
+                    <summary
+                        data-i18n-aria-label="gameMenuLabel"
+                        aria-label="게임 메뉴"
+                        data-i18n="menu"
+                    >
+                        메뉴
+                    </summary>
                     <div class="game-menu-pop">
-                        <strong>장기모리 <span id="version">v0.29.0</span></strong>
-                        <button class="small" id="skinBtn" aria-label="그래픽 변경">캐릭터</button>
-                        <button class="small" id="reportMenu" hidden>이전 전투 기록</button>
-                        <button class="small" id="helpBtn">기물과 규칙</button>
-                        <button class="small" id="settingsBtn" type="button">설정</button>
-                        <button class="small" id="resetBtn">메인으로</button>
+                        <strong
+                            ><span data-i18n="gameTitle">장기모리</span>
+                            <span id="version">v0.29.1</span></strong
+                        >
+                        <button
+                            class="small"
+                            id="skinBtn"
+                            data-i18n-aria-label="changeGraphics"
+                            aria-label="그래픽 변경"
+                            data-i18n="characters"
+                        >
+                            캐릭터
+                        </button>
+                        <button class="small" id="reportMenu" hidden data-i18n="previousBattleLog">
+                            이전 전투 기록
+                        </button>
+                        <button class="small" id="helpBtn" data-i18n="piecesAndRules">
+                            기물과 규칙
+                        </button>
+                        <button class="small" id="settingsBtn" type="button" data-i18n="settings">
+                            설정
+                        </button>
+                        <button class="small" id="resetBtn" data-i18n="mainMenu">메인으로</button>
                     </div>
                 </details>
                 <div class="timer"><i id="timerBar"></i></div>
@@ -128,6 +176,7 @@
                                 id="board"
                                 width="760"
                                 height="650"
+                                data-i18n-aria-label="boardLabel"
                                 aria-label="장기판: 대기석에서 기물을 고른 뒤 내 진영의 빈칸을 눌러 주세요"
                             ></canvas>
                             <svg
@@ -142,53 +191,84 @@
                             id="synergyBar"
                             type="button"
                             class="synergy-bar"
+                            data-i18n-aria-label="synergyBarLabel"
                             aria-label="오행 시너지와 증강 상세"
                         ></button>
-                        <button id="fieldReport" type="button" hidden>전투 기록</button>
-                        <div id="renderStatus" class="render-status" role="status">
+                        <button id="fieldReport" type="button" hidden data-i18n="battleLog">
+                            전투 기록
+                        </button>
+                        <div
+                            id="renderStatus"
+                            class="render-status"
+                            role="status"
+                            data-i18n="preparingGraphics"
+                        >
                             그래픽 준비 중…
                         </div>
                         <div class="overlay" id="endOverlay">
                             <button
                                 id="skipFinish"
                                 type="button"
+                                data-i18n-aria-label="skipFinishingBlow"
                                 aria-label="결정타 연출 건너뛰기"
                             ></button>
                             <div class="result">
                                 <div class="eyebrow" id="resultCause"></div>
-                                <h2 id="resultTitle">승리</h2>
+                                <h2 id="resultTitle" data-i18n="victory">승리</h2>
                                 <div id="resultDefense" hidden></div>
                                 <div id="resultText"></div>
-                                <button type="button" id="endReport" hidden>
+                                <button
+                                    type="button"
+                                    id="endReport"
+                                    hidden
+                                    data-i18n="finalBattleLog"
+                                >
                                     마지막 전투 기록
                                 </button>
-                                <button id="again" class="primary">다시 시작</button>
+                                <button id="again" class="primary" data-i18n="playAgain">
+                                    다시 시작
+                                </button>
                             </div>
                         </div>
                         <aside class="detail-pop" id="detailPop">
                             <div class="section-top">
-                                <h2>기물 정보</h2>
-                                <button id="closeDetail" aria-label="기물 정보 닫기">닫기</button>
+                                <h2 data-i18n="pieceInfo">기물 정보</h2>
+                                <button
+                                    id="closeDetail"
+                                    data-i18n-aria-label="closePieceInfo"
+                                    aria-label="기물 정보 닫기"
+                                    data-i18n="close"
+                                >
+                                    닫기
+                                </button>
                             </div>
                             <div class="inspect" id="inspect"></div>
                         </aside>
                     </div>
                 </section>
                 <div class="side">
-                    <section class="panel dock command-dock" aria-label="배치 및 상점">
+                    <section
+                        class="panel dock command-dock"
+                        data-i18n-aria-label="dockLabel"
+                        aria-label="배치 및 상점"
+                    >
                         <div class="arena-context">
                             <button id="roundRecap" type="button" hidden></button>
                             <div
                                 class="cd-hud"
                                 id="cdHud"
                                 data-active="false"
+                                data-i18n-aria-label="actionGaugeLabel"
                                 aria-label="행동 게이지"
                             >
-                                <span class="cd-unit" id="cdUnit">행동</span>
+                                <span class="cd-unit" id="cdUnit" data-i18n="action">행동</span>
                                 <div class="cd-chip" id="hud-action">
                                     <div class="cd-label">
-                                        <b id="hud-action-label">한 수</b
-                                        ><span class="cd-value" id="hud-action-value"
+                                        <b id="hud-action-label" data-i18n="oneMove">한 수</b
+                                        ><span
+                                            class="cd-value"
+                                            id="hud-action-value"
+                                            data-i18n="chargeAmount"
                                             >충전량 표시</span
                                         >
                                     </div>
@@ -199,14 +279,32 @@
                                 </div>
                             </div>
                             <div class="boardhint">
-                                <span id="boardHint" role="status"
+                                <span id="boardHint" role="status" data-i18n="boardHint"
                                     >기물을 사서 내 진영에 놓아 보세요.</span
                                 >
-                                <button id="tutorialExit" class="tutorial-exit" hidden>
+                                <button
+                                    id="tutorialExit"
+                                    class="tutorial-exit"
+                                    hidden
+                                    data-i18n="skip"
+                                >
                                     건너뛰기
                                 </button>
-                                <button id="quickSell" type="button" hidden disabled>판매</button>
-                                <button id="infoBtn" class="context-info" aria-expanded="false">
+                                <button
+                                    id="quickSell"
+                                    type="button"
+                                    hidden
+                                    disabled
+                                    data-i18n="sell"
+                                >
+                                    판매
+                                </button>
+                                <button
+                                    id="infoBtn"
+                                    class="context-info"
+                                    aria-expanded="false"
+                                    data-i18n="pieceInfo"
+                                >
                                     기물 정보
                                 </button>
                             </div>
@@ -214,15 +312,27 @@
                         <div class="dock-tools">
                             <div class="wallet">
                                 <span class="coins" id="gold">10G</span>
-                                <span class="income">수입 <b id="income">+6G</b></span>
+                                <span class="income"
+                                    ><span data-i18n="income">수입</span>
+                                    <b id="income">+6G</b></span
+                                >
                             </div>
-                            <span class="bench-count" title="대기석"
-                                ><span class="sr-only">대기석 </span
+                            <span class="bench-count" data-i18n-title="bench" title="대기석"
+                                ><span class="sr-only" data-i18n="bench">대기석</span
                                 ><span id="benchCount">0 / 9</span></span
                             >
                             <div class="actions">
-                                <button id="reroll" type="button">리롤 2G</button>
-                                <button id="lock" type="button" aria-pressed="false">잠금</button>
+                                <button id="reroll" type="button" data-i18n="reroll">
+                                    리롤 2G
+                                </button>
+                                <button
+                                    id="lock"
+                                    type="button"
+                                    aria-pressed="false"
+                                    data-i18n="lock"
+                                >
+                                    잠금
+                                </button>
                             </div>
                         </div>
                         <div class="bench-dock">
@@ -230,17 +340,30 @@
                                 id="mergeMsg"
                                 class="merge-msg"
                                 role="group"
+                                data-i18n-aria-label="mergeChoiceLabel"
                                 aria-label="합성 후 남길 위치 선택"
                             ></div>
-                            <div class="bench" id="bench" aria-label="대기석"></div>
+                            <div
+                                class="bench"
+                                id="bench"
+                                data-i18n-aria-label="bench"
+                                aria-label="대기석"
+                            ></div>
                         </div>
                         <div class="shop-dock">
-                            <div id="shop" class="shop" aria-label="상점"></div>
+                            <div
+                                id="shop"
+                                class="shop"
+                                data-i18n-aria-label="shop"
+                                aria-label="상점"
+                            ></div>
                             <span id="shopStatus" hidden></span>
                         </div>
                         <div id="onlineReady" class="online-ready" hidden></div>
                         <div class="startrow">
-                            <button id="start" class="primary">전투 시작</button>
+                            <button id="start" class="primary" data-i18n="startBattle">
+                                전투 시작
+                            </button>
                             <button class="speed" id="speed">1×</button>
                         </div>
                     </section>
@@ -254,37 +377,41 @@
             <div class="report-head">
                 <div>
                     <span id="reportMode"></span>
-                    <h2 id="reportTitle">전투 기록</h2>
+                    <h2 id="reportTitle" data-i18n="battleLog">전투 기록</h2>
                 </div>
-                <button type="button" id="closeReport" autofocus>닫기</button>
+                <button type="button" id="closeReport" autofocus data-i18n="close">닫기</button>
             </div>
             <div id="reportBody"></div>
             <footer class="report-foot">
-                <button type="button" id="returnReport" class="primary">상점으로</button>
+                <button type="button" id="returnReport" class="primary" data-i18n="toShop">
+                    상점으로
+                </button>
             </footer>
         </dialog>
         <dialog class="help duel-dialog" id="augmentDialog" aria-labelledby="augmentTitle">
             <div class="duel-card">
-                <h2 id="augmentTitle">전술 증강</h2>
-                <p>하나를 고르세요. 기물별 효과는 2성부터 적용돼요.</p>
+                <h2 id="augmentTitle" data-i18n="tacticalAugment">전술 증강</h2>
+                <p data-i18n="augmentPrompt">하나를 고르세요. 기물별 효과는 2성부터 적용돼요.</p>
                 <button id="augmentRecap" type="button" hidden></button>
                 <div id="augmentChoices" class="augment-choices"></div>
-                <button id="augmentExit" type="button">메인으로 나가기</button>
+                <button id="augmentExit" type="button" data-i18n="exitToMainMenu">
+                    메인으로 나가기
+                </button>
             </div>
         </dialog>
         <dialog class="help duel-dialog" id="synergyDialog" aria-labelledby="synergyTitle">
             <div class="duel-card">
-                <h2 id="synergyTitle">오행 시너지</h2>
+                <h2 id="synergyTitle" data-i18n="fiveElementsSynergy">오행 시너지</h2>
                 <p class="duel-caption" id="synergyRule"></p>
                 <div id="synergyDetail" class="trait-list"></div>
-                <h2>선택한 증강</h2>
+                <h2 data-i18n="selectedAugments">선택한 증강</h2>
                 <div id="ownedAugments" class="duel-caption"></div>
-                <button id="synergyClose" class="primary" type="button">확인</button>
+                <button id="synergyClose" class="primary" type="button" data-i18n="ok">확인</button>
             </div>
         </dialog>
         <dialog class="help duel-dialog" id="modeDialog" aria-labelledby="modeTitle">
             <div class="duel-card">
-                <h2 id="modeTitle">어떻게 즐길까요?</h2>
+                <h2 id="modeTitle" data-i18n="modeTitle">어떻게 즐길까요?</h2>
                 <button id="modeSolo" class="primary" type="button">
                     <svg
                         viewBox="0 0 60 60"
@@ -306,7 +433,10 @@
                             stroke-linecap="round"
                         />
                         <path d="M27 37q3 4 6 0" fill="none" stroke="white" stroke-width="2" /></svg
-                    ><span>AI 대전<small>혼자서 차근차근</small></span>
+                    ><span
+                        ><span data-i18n="vsAi">AI 대전</span
+                        ><small data-i18n="vsAiCaption">혼자서 차근차근</small></span
+                    >
                 </button>
                 <button id="modeOnline" type="button">
                     <svg
@@ -334,23 +464,37 @@
                             fill="#ffde63"
                             stroke-width="1.6"
                         /></svg
-                    ><span>1대1 온라인 대전<small>자동 매칭 또는 친구와 대전</small></span>
+                    ><span
+                        ><span data-i18n="onlineVersus">1대1 온라인 대전</span
+                        ><small data-i18n="onlineVersusCaption"
+                            >자동 매칭 또는 친구와 대전</small
+                        ></span
+                    >
                 </button>
                 <button id="modeRaid" type="button">
                     <canvas id="raidPortrait" width="128" height="128" aria-hidden="true"></canvas>
-                    <span>보스 레이드<small>12연전 · 보스당 30초</small></span>
+                    <span
+                        ><span data-i18n="bossRaid">보스 레이드</span
+                        ><small data-i18n="bossRaidCaption">12연전 · 보스당 30초</small></span
+                    >
                 </button>
-                <button id="modeClose" type="button">닫기</button>
+                <button id="modeClose" type="button" data-i18n="close">닫기</button>
             </div>
         </dialog>
         <dialog class="help duel-dialog" id="onlineLobby" aria-labelledby="onlineLobbyTitle">
             <div class="duel-card">
-                <h2 id="onlineLobbyTitle">1대1 대전</h2>
-                <p id="onlineLobbyStatus" role="status">대전 상대를 찾는 방법을 골라 주세요.</p>
+                <h2 id="onlineLobbyTitle" data-i18n="versusOneOnOne">1대1 대전</h2>
+                <p id="onlineLobbyStatus" role="status" data-i18n="onlineLobbyStatus">
+                    대전 상대를 찾는 방법을 골라 주세요.
+                </p>
                 <div id="onlineChoices" class="duel-choices">
-                    <button id="onlineFind" class="primary" type="button">자동 매칭</button>
+                    <button id="onlineFind" class="primary" type="button" data-i18n="autoMatch">
+                        자동 매칭
+                    </button>
                     <p id="queuePresence" class="duel-caption" aria-live="polite"></p>
-                    <button id="onlineHost" type="button">친구 초대 방 만들기</button>
+                    <button id="onlineHost" type="button" data-i18n="createFriendRoom">
+                        친구 초대 방 만들기
+                    </button>
                     <div class="duel-join">
                         <input
                             id="onlineCode"
@@ -358,85 +502,141 @@
                             maxlength="4"
                             inputmode="numeric"
                             autocomplete="off"
+                            data-i18n-placeholder="roomCodePlaceholder"
                             placeholder="4자리 방 코드"
+                            data-i18n-aria-label="friendRoomCodeLabel"
                             aria-label="친구 방 코드"
                         />
-                        <button id="onlineJoin" type="button">참가</button>
+                        <button id="onlineJoin" type="button" data-i18n="join">참가</button>
                     </div>
                 </div>
                 <div id="onlineInvite" class="duel-choices" hidden>
                     <strong id="onlineRoomCode" class="duel-code"></strong>
-                    <button id="onlineCopyInvite" type="button">초대 링크 복사</button>
-                    <input id="onlineInviteLink" aria-label="초대 링크" readonly hidden />
+                    <button id="onlineCopyInvite" type="button" data-i18n="copyInviteLink">
+                        초대 링크 복사
+                    </button>
+                    <input
+                        id="onlineInviteLink"
+                        data-i18n-aria-label="inviteLinkLabel"
+                        aria-label="초대 링크"
+                        readonly
+                        hidden
+                    />
                 </div>
-                <button id="onlineCancel" type="button">닫기</button>
+                <button id="onlineCancel" type="button" data-i18n="close">닫기</button>
             </div>
         </dialog>
         <dialog class="help duel-dialog" id="connectionDialog" aria-labelledby="connectionTitle">
             <div class="duel-card">
-                <h2 id="connectionTitle">연결 확인 중</h2>
+                <h2 id="connectionTitle" data-i18n="checkingConnection">연결 확인 중</h2>
                 <p id="connectionMessage" role="status"></p>
-                <button id="connectionRetry" class="primary" type="button" hidden>
+                <button
+                    id="connectionRetry"
+                    class="primary"
+                    type="button"
+                    hidden
+                    data-i18n="findNewOpponent"
+                >
                     새 상대 찾기
                 </button>
-                <button id="connectionCopy" type="button">연결 정보 복사</button>
+                <button id="connectionCopy" type="button" data-i18n="copyConnectionInfo">
+                    연결 정보 복사
+                </button>
                 <textarea
                     id="connectionDiagnostics"
                     readonly
                     hidden
+                    data-i18n-aria-label="connectionInfoLabel"
                     aria-label="연결 정보"
                 ></textarea>
-                <button id="connectionExit" type="button">메인으로 나가기</button>
+                <button id="connectionExit" type="button" data-i18n="exitToMainMenu">
+                    메인으로 나가기
+                </button>
             </div>
         </dialog>
         <dialog class="help" id="help" aria-labelledby="helpTitle">
             <div class="guide-content">
-                <h2 id="helpTitle">기물 이동 한눈에 보기</h2>
+                <h2 id="helpTitle" data-i18n="movementGuideTitle">기물 이동 한눈에 보기</h2>
                 <p class="guide-intro" id="gaugeGuide"></p>
                 <div class="guide-legend">
-                    <span><i class="legend-origin"></i> 내 기물</span>
-                    <span><i class="legend-destination"></i> 이동 가능</span>
-                    <span><i class="legend-screen"></i> 포 발판</span>
-                    <span><i class="legend-attack"></i> 공격 가능</span>
+                    <span
+                        ><i class="legend-origin"></i>
+                        <span data-i18n="legendMine">내 기물</span></span
+                    >
+                    <span
+                        ><i class="legend-destination"></i>
+                        <span data-i18n="legendMovable">이동 가능</span></span
+                    >
+                    <span
+                        ><i class="legend-screen"></i>
+                        <span data-i18n="legendScreen">포 발판</span></span
+                    >
+                    <span
+                        ><i class="legend-attack"></i>
+                        <span data-i18n="legendAttackable">공격 가능</span></span
+                    >
                 </div>
                 <div class="movement-cards" id="movementCards"></div>
                 <div class="guide-summary">
-                    <span><b>목표</b> <span id="guideGoal"></span></span>
-                    <span><b>상점</b> 탭해서 구매 · 길게 눌러 정보 확인 · 끌어서 배치</span>
-                    <span><b>성장</b> 종류와 등급이 같은 기물 3기를 모으면 합성돼요.</span>
-                    <span><b>오행</b> <span id="guideSynergy"></span></span>
-                    <span><b>전투</b> <span id="guideTime"></span></span>
+                    <span><b data-i18n="guideGoalLabel">목표</b> <span id="guideGoal"></span></span>
+                    <span
+                        ><b data-i18n="guideShopLabel">상점</b>
+                        <span data-i18n="guideShopText"
+                            >탭해서 구매 · 길게 눌러 정보 확인 · 끌어서 배치</span
+                        ></span
+                    >
+                    <span
+                        ><b data-i18n="guideGrowthLabel">성장</b>
+                        <span data-i18n="guideGrowthText"
+                            >종류와 등급이 같은 기물 3기를 모으면 합성돼요.</span
+                        ></span
+                    >
+                    <span
+                        ><b data-i18n="guideSynergyLabel">오행</b> <span id="guideSynergy"></span
+                    ></span>
+                    <span
+                        ><b data-i18n="guideBattleLabel">전투</b> <span id="guideTime"></span
+                    ></span>
                 </div>
-                <button id="closeHelp" class="primary" autofocus>확인</button>
+                <button id="closeHelp" class="primary" autofocus data-i18n="ok">확인</button>
             </div>
         </dialog>
         <dialog class="help duel-dialog" id="soundDialog" aria-labelledby="soundTitle">
             <div class="duel-card settings-card">
-                <h2 id="soundTitle">설정</h2>
-                <p id="soundStatus" class="duel-caption" role="status">소리 준비 중…</p>
+                <h2 id="soundTitle" data-i18n="settings">설정</h2>
+                <p id="soundStatus" class="duel-caption" role="status" data-i18n="preparingSound">
+                    소리 준비 중…
+                </p>
+                <fieldset class="language-controls">
+                    <legend>언어 / Language</legend>
+                    <div class="duel-choices" role="group" aria-label="언어 / Language">
+                        <button id="langKo" type="button" aria-pressed="false">한국어</button>
+                        <button id="langEn" type="button" aria-pressed="false">English</button>
+                    </div>
+                </fieldset>
                 <fieldset id="soundControls" disabled>
-                    <legend>사운드</legend>
+                    <legend data-i18n="sound">사운드</legend>
                     <div class="sound-control">
-                        <label for="soundVolume">전체 음량</label>
+                        <label for="soundVolume" data-i18n="masterVolume">전체 음량</label>
                         <input id="soundVolume" type="range" min="0" max="100" value="85" />
                         <output id="soundVolumeValue" for="soundVolume">85%</output>
                     </div>
                     <div class="sound-control">
-                        <label for="musicVolume">배경 음악</label>
+                        <label for="musicVolume" data-i18n="backgroundMusic">배경 음악</label>
                         <input id="musicVolume" type="range" min="0" max="100" value="65" />
                         <output id="musicVolumeValue" for="musicVolume">65%</output>
                     </div>
                     <div class="sound-control">
-                        <label for="effectsVolume">효과음</label>
+                        <label for="effectsVolume" data-i18n="soundEffects">효과음</label>
                         <input id="effectsVolume" type="range" min="0" max="100" value="100" />
                         <output id="effectsVolumeValue" for="effectsVolume">100%</output>
                     </div>
                     <label class="sound-mute">
-                        <span>음소거</span>
+                        <span data-i18n="mute">음소거</span>
                         <input id="soundMute" type="checkbox" />
                     </label>
                 </fieldset>
-                <button id="soundClose" class="primary" type="button">확인</button>
+                <button id="soundClose" class="primary" type="button" data-i18n="ok">확인</button>
             </div>
         </dialog>
         <script type="module" src="src/entry.js"></script>

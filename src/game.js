@@ -1,4 +1,5 @@
 import { validStrike } from './strike.js';
+import { LOCALE } from './i18n.js';
 import {
     beginReport,
     registerParticipant,
@@ -31,6 +32,75 @@ import {
     raidRewardGold,
 } from './raid.js';
 export { isRaidRound, raidSpec, RAID_ROUND_MS, RAID_REWARD_GOLD };
+const M = LOCALE.messages({
+    seconds: { ko: ({ n }) => `${n}초`, en: ({ n }) => `${n}s` },
+    augmentChosen: {
+        ko: ({ name }) => `전술 증강 · ${name} 선택 완료`,
+        en: ({ name }) => `Tactical Augment · ${name} chosen`,
+    },
+    placed: {
+        ko: ({ name, attack, move }) => `${name} 배치 완료 · 공격 ${attack}% · 이동 ${move}%`,
+        en: ({ name, attack, move }) => `${name} placed · Attack ${attack}% · Move ${move}%`,
+    },
+    placedNext: {
+        ko: ({ name, next }) => `${name} 배치 완료 · 다음은 ${next}`,
+        en: ({ name, next }) => `${name} placed · Next: ${next}`,
+    },
+    mergeResult: {
+        ko: ({ name, star, result }) => `${name} ${star}성 · ${result}`,
+        en: ({ name, star, result }) => `${name} ${star}-star · ${result}`,
+    },
+    mergeActivated: {
+        ko: ({ names }) => `${names} 활성화`,
+        en: ({ names }) => `${names} activated`,
+    },
+    mergeUpgraded: { ko: ({ names }) => `${names} 강화`, en: ({ names }) => `${names} upgraded` },
+    fullHeal: { ko: '체력 완전 회복', en: 'HP fully restored' },
+    bought: {
+        ko: ({ name }) => `${name} 구매 완료 · 맨 앞 기물부터 놓아요`,
+        en: ({ name }) => `${name} purchased · Place pieces from the front`,
+    },
+    sold: {
+        ko: ({ name, price }) => `${name} 판매 · +${price}G`,
+        en: ({ name, price }) => `${name} sold · +${price}G`,
+    },
+    introBoss: {
+        ko: '장군을 지키며 30초 안에 보스를 처치하세요.',
+        en: 'Protect your General and defeat the boss within 30 seconds.',
+    },
+    introShop: {
+        ko: '상점에서 기물을 사서 내 진영에 놓아 보세요.',
+        en: 'Buy pieces from the shop and place them on your side.',
+    },
+    deployRaid: { ko: '새 기물이 보스전에 합류해요.', en: 'New pieces join the boss battle.' },
+    deployVersus: {
+        ko: '양쪽의 새 기물이 전장에 합류해요.',
+        en: 'New pieces from both sides join the battlefield.',
+    },
+    battleRaid: {
+        ko: '기물이 보스의 공격을 피해 싸워요.',
+        en: 'Your pieces fight while dodging the attacks of the boss.',
+    },
+    battleVersus: { ko: '기물들이 자동으로 싸워요.', en: 'The pieces fight automatically.' },
+    raidEnd: {
+        ko: '보스전 종료 · 남은 체력 그대로 원래 자리로 돌아가요.',
+        en: 'Boss battle over · Pieces return to their original spots with their remaining HP.',
+    },
+    roundEnd: {
+        ko: '살아남은 기물은 위치와 체력을 유지해요.',
+        en: 'Surviving pieces keep their position and HP.',
+    },
+    battleOver: { ko: '전투 종료', en: 'Battle over' },
+    shopRefreshed: {
+        ko: '상점에 새 기물 5기가 나왔어요.',
+        en: '5 new pieces arrived in the shop.',
+    },
+    shopLocked: {
+        ko: '남은 기물은 다음 라운드에도 살 수 있어요.',
+        en: 'Remaining pieces can still be bought next round.',
+    },
+    shopUnlocked: { ko: '상점 잠금 해제', en: 'Shop unlocked' },
+});
 export const TICK_RATE = 10;
 export const FRAGMENT_FLIGHT_MS = 500;
 const SUMMON_FLIGHT_MS = 400;
@@ -47,94 +117,114 @@ export const W = 9,
     MAX_STAR = 3;
 export const roundDurationMs = (round, bossMode = false) =>
     isRaidRound(round, bossMode) ? RAID_ROUND_MS : ROUND_MS;
-const palaceMovement = '궁성 안에서 선을 따라 한 칸씩 움직여요.';
+const palaceMovement = {
+    ko: '궁성 안에서 선을 따라 한 칸씩 움직여요.',
+    en: 'Moves one cell at a time along the lines inside the palace.',
+};
 const TYPES = {
     ...BOSS_TYPES,
     p: {
         cooldownMs: 1200,
         mass: 1,
         windupMs: 200,
-        name: '졸',
+        name: { ko: '졸', en: 'Soldier' },
         glyph: '卒',
         cost: 1,
         hp: 100,
         atk: 30,
-        role: '전선',
-        movement: '앞이나 양옆으로 한 칸 가요. 적 궁성에선 대각선을 따라 앞으로도 갈 수 있어요.',
+        role: { ko: '전선', en: 'Frontline' },
+        movement: {
+            ko: '앞이나 양옆으로 한 칸 가요. 적 궁성에선 대각선을 따라 앞으로도 갈 수 있어요.',
+            en: 'Moves one cell forward or sideways. In the enemy palace, it can also move diagonally forward.',
+        },
     },
     g: {
         cooldownMs: 1200,
         mass: 1,
         palaceBound: true,
         windupMs: 200,
-        name: '사',
+        name: { ko: '사', en: 'Guard' },
         glyph: '士',
         cost: 1,
         hp: 150,
         atk: 30,
-        role: '호위',
+        role: { ko: '호위', en: 'Escort' },
         movement: palaceMovement,
     },
     h: {
         cooldownMs: 800,
         mass: 1,
         windupMs: 300,
-        name: '마',
+        name: { ko: '마', en: 'Horse' },
         glyph: '馬',
         cost: 2,
         hp: 150,
         atk: 25,
-        role: '기동',
-        movement: '상하좌우로 한 칸 간 뒤 대각선으로 한 칸 가요. 길이 막히면 갈 수 없어요.',
+        role: { ko: '기동', en: 'Mobility' },
+        movement: {
+            ko: '상하좌우로 한 칸 간 뒤 대각선으로 한 칸 가요. 길이 막히면 갈 수 없어요.',
+            en: 'Moves one cell orthogonally, then one cell diagonally. It cannot pass a blocked path.',
+        },
     },
     e: {
         cooldownMs: 1500,
         mass: 1.5,
         windupMs: 200,
-        name: '상',
+        name: { ko: '상', en: 'Elephant' },
         glyph: '象',
         cost: 2,
         hp: 250,
         atk: 40,
-        role: '우회',
-        movement: '상하좌우로 한 칸 간 뒤 대각선으로 두 칸 가요. 길이 막히면 갈 수 없어요.',
+        role: { ko: '우회', en: 'Flanking' },
+        movement: {
+            ko: '상하좌우로 한 칸 간 뒤 대각선으로 두 칸 가요. 길이 막히면 갈 수 없어요.',
+            en: 'Moves one cell orthogonally, then two cells diagonally. It cannot pass a blocked path.',
+        },
     },
     c: {
         cooldownMs: 2000,
         mass: 1.25,
         windupMs: 100,
-        name: '포',
+        name: { ko: '포', en: 'Cannon' },
         glyph: '包',
         cost: 3,
         hp: 200,
         atk: 100,
-        role: '화력',
-        movement:
-            '기물 하나를 뛰어넘어 이동하거나 공격해요. 다른 포는 넘을 수도, 잡을 수도 없어요.',
+        role: { ko: '화력', en: 'Firepower' },
+        movement: {
+            ko: '기물 하나를 뛰어넘어 이동하거나 공격해요. 다른 포는 넘을 수도, 잡을 수도 없어요.',
+            en: 'Jumps over one piece to move or attack. It can neither jump over nor capture another Cannon.',
+        },
     },
     r: {
         cooldownMs: 1000,
         mass: 1.25,
         windupMs: 300,
-        name: '차',
+        name: { ko: '차', en: 'Chariot' },
         glyph: '車',
         cost: 3,
         hp: 175,
         atk: 40,
-        role: '돌파',
-        movement: '가로세로로 움직여요. 궁성에서는 대각선도 따라가요. 기물은 넘을 수 없어요.',
+        role: { ko: '돌파', en: 'Breakthrough' },
+        movement: {
+            ko: '가로세로로 움직여요. 궁성에서는 대각선도 따라가요. 기물은 넘을 수 없어요.',
+            en: 'Moves horizontally and vertically. In the palace, it also follows the diagonals. It cannot jump over pieces.',
+        },
     },
     k: {
         cooldownMs: 2000,
         mass: 1.25,
         palaceBound: true,
         windupMs: 100,
-        name: '장군',
+        name: { ko: '장군', en: 'General' },
         glyph: '將',
         cost: 0,
         hp: 500,
         atk: 25,
-        role: '장군이 쓰러지면 대전에서는 패배해요. 보스전에서는 다음 라운드에 체력 1로 돌아와요.',
+        role: {
+            ko: '장군이 쓰러지면 대전에서는 패배해요. 보스전에서는 다음 라운드에 체력 1로 돌아와요.',
+            en: 'If the General falls, you lose in versus battles. In boss battles, it returns next round with 1 HP.',
+        },
         movement: palaceMovement,
     },
 };
@@ -175,11 +265,13 @@ export function nextChargeMs(u, counts) {
     return lowMs + (statelessRandom(stream, S.tick) % (highMs - lowMs + 1));
 }
 const formatCooldown = (u) =>
-    (
-        (typeof u === 'string'
-            ? actionCooldownMs(u)
-            : (u.chargeDurationMs ?? actionCooldownMs(u))) / 1000
-    ).toFixed(1) + '초';
+    M.seconds({
+        n: (
+            (typeof u === 'string'
+                ? actionCooldownMs(u)
+                : (u.chargeDurationMs ?? actionCooldownMs(u))) / 1000
+        ).toFixed(1),
+    });
 const initialReadyAtMs = (u) =>
     S.timeMs + (typeof u === 'string' ? actionCooldownMs(u) : TYPES[u.t].cooldownMs);
 // readyAtMs is the attack threshold. A past deadline represents banked charge.
@@ -368,7 +460,7 @@ export function chooseAugment(side, id) {
     if (S.phase !== 'shop' || S.ready[side] || !S.augmentOffers[side]?.includes(id)) return false;
     S.augments[side].push(id);
     S.augmentOffers[side] = [];
-    if (side === localSide) say(`전술 증강 · ${AUGMENTS[id].name} 선택 완료`);
+    if (side === localSide) say(M.augmentChosen({ name: LOCALE.text(AUGMENTS[id].name) }));
     emitPresentation({ kind: 'augment', side });
     invalidate();
     return true;
@@ -836,6 +928,8 @@ function say(t) {
     msg = t;
     dirty = true;
 }
+// Event logs live in hashed match state, so they stay canonical Korean on
+// every client regardless of locale; only say() text is localized.
 function event(t) {
     S.logs.unshift(t);
     if (S.logs.length > 8) S.logs.pop();
@@ -879,8 +973,15 @@ function commitPlacement(u, x, y) {
         focusBench(u.id);
         say(
             placementId === null
-                ? `${TYPES[u.t].name} 배치 완료 · 공격 ${ATTACK_COST}% · 이동 ${MOVE_COST}%`
-                : `${TYPES[u.t].name} 배치 완료 · 다음은 ${TYPES[get(placementId).t].name}`,
+                ? M.placed({
+                      name: LOCALE.text(TYPES[u.t].name),
+                      attack: ATTACK_COST,
+                      move: MOVE_COST,
+                  })
+                : M.placedNext({
+                      name: LOCALE.text(TYPES[u.t].name),
+                      next: LOCALE.text(TYPES[get(placementId).t].name),
+                  }),
         );
     }
     emitPresentation({ kind: 'place', side: u.s, x });
@@ -934,14 +1035,17 @@ function mergeGroup(g, anchor) {
     });
     anchor.hp = stat(anchor.t, anchor.star, 'hp');
     anchor.act = null;
-    event(`${anchor.s ? '한' : '초'} ${TYPES[anchor.t].name} ${anchor.star}성 합성!`);
+    event(`${anchor.s ? '한' : '초'} ${TYPES[anchor.t].name.ko} ${anchor.star}성 합성!`);
     if (anchor.s === localSide) {
         selection = anchor.id;
         const bonus = unitAugments(anchor);
+        const names = bonus.map((a) => LOCALE.text(a.name)).join(' · ');
         const result = bonus.length
-            ? bonus.map((a) => a.name).join(' · ') + (anchor.star === 2 ? ' 활성화' : ' 강화')
-            : '체력 완전 회복';
-        say(TYPES[anchor.t].name + ' ' + anchor.star + '성 · ' + result);
+            ? anchor.star === 2
+                ? M.mergeActivated({ names })
+                : M.mergeUpgraded({ names })
+            : M.fullHeal();
+        say(M.mergeResult({ name: LOCALE.text(TYPES[anchor.t].name), star: anchor.star, result }));
     }
     dirty = true;
 }
@@ -1017,7 +1121,7 @@ function purchase(s, i, spot) {
     if (spot && !merge) {
         commitPlacement(u, spot.x, spot.y);
     } else {
-        if (s === localSide) say(`${TYPES[t].name} 구매 완료 · 맨 앞 기물부터 놓아요`);
+        if (s === localSide) say(M.bought({ name: LOCALE.text(TYPES[t].name) }));
         resolveMerges(s);
     }
     dirty = true;
@@ -1032,7 +1136,7 @@ function sell(id = selection, s = localSide) {
     u.act = null;
     if (s === localSide) {
         focusBench();
-        say(`${TYPES[u.t].name} 판매 · +${price(u)}G`);
+        say(M.sold({ name: LOCALE.text(TYPES[u.t].name), price: price(u) }));
     }
     dirty = true;
     return true;
@@ -1188,11 +1292,7 @@ function reset(useSeed = 1, { online = false, round = 1, bossMode = false } = {}
     msg = '';
     prepareAugments();
     if (!S.online && !S.bossMode) aiShop();
-    say(
-        S.bossMode
-            ? '장군을 지키며 30초 안에 보스를 처치하세요.'
-            : '상점에서 기물을 사서 내 진영에 놓아 보세요.',
-    );
+    say(S.bossMode ? M.introBoss() : M.introShop());
     emitPresentation({ kind: 'reset' });
     dirty = true;
 }
@@ -1209,7 +1309,7 @@ function beginDeployment() {
     emitPresentation({ kind: 'phase', phase: S.phase });
     S.deployElapsedMs = 0;
     placementId = selection = null;
-    say(S.raid ? '새 기물이 보스전에 합류해요.' : '양쪽의 새 기물이 전장에 합류해요.');
+    say(S.raid ? M.deployRaid() : M.deployVersus());
     return true;
 }
 function startBattle() {
@@ -1234,7 +1334,7 @@ function startBattle() {
     if (S.raid) beginRaid();
     placementId = null;
     if (!get(selection) || !onBoard(get(selection))) selection = null;
-    say(S.raid ? '기물이 보스의 공격을 피해 싸워요.' : '기물들이 자동으로 싸워요.');
+    say(S.raid ? M.battleRaid() : M.battleVersus());
     event(`라운드 ${S.round} 전투 시작`);
     dirty = true;
 }
@@ -1278,11 +1378,7 @@ function endRound() {
     prepareAugments();
     if (!S.online && !S.bossMode) aiShop();
     focusBench(selection);
-    say(
-        wasRaid
-            ? '보스전 종료 · 남은 체력 그대로 원래 자리로 돌아가요.'
-            : '살아남은 기물은 위치와 체력을 유지해요.',
-    );
+    say(wasRaid ? M.raidEnd() : M.roundEnd());
     event(`라운드 ${S.round} · 병력 보충`);
     dirty = true;
 }
@@ -1405,7 +1501,7 @@ function finish(w) {
     S.ramChains = [];
     S.fragments = [];
     S.judgments = [];
-    say('전투 종료');
+    say(M.battleOver());
     dirty = true;
 }
 // Canonical commands carry a side assigned by the session, never by the packet.
@@ -1434,13 +1530,12 @@ export function applyShopCommand(side, command) {
     if (kind === 'buyPlace') return buyPlace(side, index, x, y);
     if (kind === 'reroll') {
         const applied = reroll(side);
-        if (applied && side === localSide) say('상점에 새 기물 5기가 나왔어요.');
+        if (applied && side === localSide) say(M.shopRefreshed());
         return applied;
     }
     if (kind === 'lock') {
         const applied = toggleLock(side);
-        if (applied && side === localSide)
-            say(S.lock[side] ? '남은 기물은 다음 라운드에도 살 수 있어요.' : '상점 잠금 해제');
+        if (applied && side === localSide) say(S.lock[side] ? M.shopLocked() : M.shopUnlocked());
         return applied;
     }
     if (kind === 'sell') return Number.isInteger(id) && sell(id, side);

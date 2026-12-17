@@ -1904,3 +1904,7 @@ body.showcase-mode .wrap {
         padding: 1px 2px;
     }
 }
+
+html[lang='en'] .finish-focus #skipFinish::after {
+    content: 'Tap to skip';
+}

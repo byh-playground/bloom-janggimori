@@ -1,10 +1,15 @@
+import { LOCALE } from './i18n.js';
 import { MOTTO, titleMark } from './title-mark.js';
+
+const M = LOCALE.messages({
+    gameTitle: { ko: '장기모리', en: 'Janggimori' },
+});
 
 export function initSplash() {
     const brand = document.getElementById('splashBrand');
     brand.dataset.motto = MOTTO;
     brand.setAttribute('role', 'img');
-    brand.setAttribute('aria-label', '장기모리');
+    brand.setAttribute('aria-label', M.gameTitle());
     // Both logos can coexist while the first menu frame is prepared.
     brand.innerHTML = titleMark().replaceAll('logo', 'splashLogo');
     brand.insertAdjacentHTML(

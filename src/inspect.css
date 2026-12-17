@@ -291,3 +291,10 @@ body:has(#goldFxLayer [data-source='recovery']) #detailPop h2::after {
         font-size: 11px;
     }
 }
+
+html[lang='en'] body:has(#goldFxLayer [data-source='rank']) #detailPop h2::after {
+    content: 'Merge complete';
+}
+html[lang='en'] body:has(#goldFxLayer [data-source='recovery']) #detailPop h2::after {
+    content: 'HP recovered';
+}

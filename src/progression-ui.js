@@ -11,12 +11,35 @@ import { $ } from './view-state.js';
 import { updateSynergyFeedback, highlightElement } from './synergy-feedback.js';
 import { augmentIcon, augmentRoster, augmentContent } from './augment-display.js';
 import { renderSynergyDetails } from './synergy-display.js';
+import { LOCALE } from './i18n.js';
+
+const M = LOCALE.messages({
+    elementTitle: {
+        ko: ({ name }) => `${name} 속성`,
+        en: ({ name }) => `${name} element`,
+    },
+    inactive: { ko: '비활성', en: 'Inactive' },
+    chipTitle: {
+        ko: ({ name, count, effect }) => `${name} ${count}기 · ${effect}`,
+        en: ({ name, count, effect }) =>
+            `${name} · ${count} piece${count === 1 ? '' : 's'} · ${effect}`,
+    },
+    augmentLabel: { ko: '증강', en: 'Augment' },
+    augmentCountTitle: {
+        ko: ({ count }) => `증강 ${count}개`,
+        en: ({ count }) => `Augments: ${count}`,
+    },
+    augmentTitle: {
+        ko: ({ round }) => `${round}라운드 · 전술 증강`,
+        en: ({ round }) => `Round ${round} · Tactical Augment`,
+    },
+});
 
 let callbacks;
 export function elementBadge(element) {
     const e = ELEMENTS[element];
     return e
-        ? `<span class="element-badge" style="--element-color:${e.color}" title="${e.name} 속성">${e.glyph}</span>`
+        ? `<span class="element-badge" style="--element-color:${e.color}" title="${M.elementTitle({ name: LOCALE.text(e.name) })}">${e.glyph}</span>`
         : '';
 }
 
@@ -55,10 +78,12 @@ export function renderProgressionUI() {
                 const e = ELEMENTS[id];
                 const level = synergyLevel(counts[id]);
                 const max = level === SYNERGY_THRESHOLDS.length;
-                const effect = level ? describeEffect(e.effect, e.values[level - 1]) : '비활성';
-                return `<span data-element="${id}" class="synergy-chip${level ? ' active' : ''}${max ? ' max' : ''}" style="--element-color:${e.color};--tier-fill:${(100 * level) / SYNERGY_THRESHOLDS.length}%" title="${e.name} ${counts[id]}기 · ${effect}"><b>${e.glyph}</b><span>${counts[id]}</span></span>`;
+                const effect = level
+                    ? LOCALE.text(describeEffect(e.effect, e.values[level - 1]))
+                    : M.inactive();
+                return `<span data-element="${id}" class="synergy-chip${level ? ' active' : ''}${max ? ' max' : ''}" style="--element-color:${e.color};--tier-fill:${(100 * level) / SYNERGY_THRESHOLDS.length}%" title="${M.chipTitle({ name: LOCALE.text(e.name), count: counts[id], effect })}"><b>${e.glyph}</b><span>${counts[id]}</span></span>`;
             }).join('') +
-            `<span class="augment-count" title="증강 ${owned.length}개"><b>증강</b><span>${owned.length}</span></span>`;
+            `<span class="augment-count" title="${M.augmentCountTitle({ count: owned.length })}"><b>${M.augmentLabel()}</b><span>${owned.length}</span></span>`;
     }
     if ($('synergyDialog').open) {
         const members = visibleBoard().filter(
@@ -78,7 +103,7 @@ export function renderProgressionUI() {
     const offerSig = JSON.stringify([S.round, offers, allowed, roster, document.body.dataset.skin]);
     if ($('augmentChoices').dataset.sig !== offerSig) {
         $('augmentChoices').dataset.sig = offerSig;
-        $('augmentTitle').textContent = `${S.round}라운드 · 전술 증강`;
+        $('augmentTitle').textContent = M.augmentTitle({ round: S.round });
         $('augmentChoices').innerHTML = offers
             .map(
                 (id) =>

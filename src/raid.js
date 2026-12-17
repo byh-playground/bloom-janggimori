@@ -31,7 +31,7 @@ export function raidAttack(type, pattern) {
 }
 const STANDARD = {
     bt: {
-        name: '수호 거북',
+        name: { ko: '수호 거북', en: 'Guardian Turtle' },
         glyph: '龜',
         cost: 0,
         hp: 350,
@@ -42,11 +42,14 @@ const STANDARD = {
         strikeMs: 300,
         pattern: 'slam',
         impact: { direction: 'radial', push: 2.5, lift: 6 },
-        role: '범위 압박',
-        movement: '한 칸씩 다가와 주변 8칸을 내려찍어요.',
+        role: { ko: '범위 압박', en: 'Area Pressure' },
+        movement: {
+            ko: '한 칸씩 다가와 주변 8칸을 내려찍어요.',
+            en: 'Move one cell at a time and slam the 8 surrounding cells.',
+        },
     },
     bb: {
-        name: '산멧돼지',
+        name: { ko: '산멧돼지', en: 'Mountain Boar' },
         glyph: '豕',
         cost: 0,
         hp: 550,
@@ -60,12 +63,14 @@ const STANDARD = {
         pattern: 'charge',
         melee: SWEEP,
         impact: { direction: 'forward', push: 5, lift: 5 },
-        role: '직선 돌진',
-        movement:
-            '아군이 가까이 붙으면 주변 5칸을 반원 모양으로 휩쓸어요. 떨어져 있으면 최대 5칸까지 돌진하고, 세 번째 칸부터는 양옆도 공격해요.',
+        role: { ko: '직선 돌진', en: 'Linear Charge' },
+        movement: {
+            ko: '아군이 가까이 붙으면 주변 5칸을 반원 모양으로 휩쓸어요. 떨어져 있으면 최대 5칸까지 돌진하고, 세 번째 칸부터는 양옆도 공격해요.',
+            en: 'If allies are close, sweep 5 surrounding cells in a semicircle. If they are far, charge up to 5 cells, also attacking both sides from the third cell on.',
+        },
     },
     bg: {
-        name: '산군 호랑이',
+        name: { ko: '산군 호랑이', en: 'Mountain Tiger' },
         glyph: '虎',
         cost: 0,
         hp: 750,
@@ -77,9 +82,11 @@ const STANDARD = {
         pattern: 'pounce',
         melee: SWEEP,
         impact: { direction: 'radial', push: 3.5, lift: 7 },
-        role: '도약 습격',
-        movement:
-            '아군이 가까이 붙으면 주변 5칸을 반원 모양으로 휩쓸어요. 떨어져 있으면 멀리 있는 아군 옆으로 뛰어들어 착지한 칸과 상하좌우 4칸, 앞쪽 대각선 2칸을 공격해요.',
+        role: { ko: '도약 습격', en: 'Leaping Ambush' },
+        movement: {
+            ko: '아군이 가까이 붙으면 주변 5칸을 반원 모양으로 휩쓸어요. 떨어져 있으면 멀리 있는 아군 옆으로 뛰어들어 착지한 칸과 상하좌우 4칸, 앞쪽 대각선 2칸을 공격해요.',
+            en: 'If allies are close, sweep 5 surrounding cells in a semicircle. If they are far, leap beside a distant ally and attack the landing cell, the 4 orthogonal cells, and the 2 front-diagonal cells.',
+        },
     },
 };
 const STANDARD_ORDER = Object.keys(STANDARD);
@@ -94,11 +101,18 @@ export const BOSS_TYPES = Object.freeze({
                 ...STANDARD.bt,
                 ...SOLO_PATTERNS[id],
                 melee: SWEEP,
-                movement:
-                    SOLO_PATTERNS[id].movement +
-                    ' 가까이 붙으면 주변 5칸을 휩쓸고, 떨어지면 ' +
-                    RANGED[SOLO_PATTERNS[id].ranged].name +
-                    ' 기술을 써요.',
+                movement: {
+                    ko:
+                        SOLO_PATTERNS[id].movement.ko +
+                        ' 가까이 붙으면 주변 5칸을 휩쓸고, 떨어지면 ' +
+                        RANGED[SOLO_PATTERNS[id].ranged].name.ko +
+                        ' 기술을 써요.',
+                    en:
+                        SOLO_PATTERNS[id].movement.en +
+                        ' Up close it sweeps 5 surrounding cells; from afar it uses ' +
+                        RANGED[SOLO_PATTERNS[id].ranged].name.en +
+                        '.',
+                },
             },
         ]),
     ),

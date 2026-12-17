@@ -34,7 +34,7 @@ const server = spawn(
     { stdio: 'ignore' },
 );
 const probe = 'pwa-probe-' + port + '.txt';
-const url = 'http://127.0.0.1:' + port + '/';
+const url = 'http://127.0.0.1:' + port + '/?lang=ko';
 let browser;
 const timeout = setTimeout(() => {
     server.kill();
@@ -402,7 +402,7 @@ try {
     assert.equal(await page.locator('#quickSell').isVisible(), true);
     const selectedMovement = await page.evaluate(() => {
         const g = window.__game;
-        return g.types[g.state.units.find((u) => u.id === g.selected).t].movement;
+        return g.types[g.state.units.find((u) => u.id === g.selected).t].movement.ko;
     });
     const movement = page.locator('#selectedMove');
     assert.equal(await movement.getAttribute('title'), selectedMovement);

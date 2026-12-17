@@ -9,6 +9,14 @@ import {
 import { drawLabel } from './board-labels.js';
 import { viewProj, unitViewScale } from './board-art.js';
 import { $, viewState } from './view-state.js';
+import { LOCALE } from './i18n.js';
+
+const M = LOCALE.messages({
+    gain: {
+        ko: ({ name, count, effect }) => `${name} ${count}기 달성 · ${effect}`,
+        en: ({ name, count, effect }) => `${name} ${count}-piece tier reached · ${effect}`,
+    },
+});
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const notice = document.createElement('div');
@@ -70,12 +78,11 @@ export function updateSynergyFeedback(counts) {
     const level = synergyLevel(counts[id]);
     clearGain();
     pulse = { id, level, startMs: viewState.frameTimeMs };
-    notice.textContent =
-        e.name +
-        ' ' +
-        SYNERGY_THRESHOLDS[level - 1] +
-        '기 달성 · ' +
-        describeEffect(e.effect, e.values[level - 1]);
+    notice.textContent = M.gain({
+        name: LOCALE.text(e.name),
+        count: SYNERGY_THRESHOLDS[level - 1],
+        effect: LOCALE.text(describeEffect(e.effect, e.values[level - 1])),
+    });
     notice.style.setProperty('--element-color', e.color);
     notice.hidden = false;
     timer = setTimeout(clearGain, 1500);

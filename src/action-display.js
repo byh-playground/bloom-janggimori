@@ -2,6 +2,28 @@ import { motion } from './strike.js';
 import { RANGED } from './raid-ranged.js';
 import { S, clamp, raidSide, ATTACK_COST, MOVE_COST } from './game.js';
 import { actionLabel, boundaryMs, cdState } from './combat.js';
+import { LOCALE } from './i18n.js';
+
+const M = LOCALE.messages({
+    hitCount: {
+        ko: ({ n, total }) => `${n}/${total}타`,
+        en: ({ n, total }) => `Hit ${n}/${total}`,
+    },
+    sweep: { ko: '반원 휩쓸기', en: 'Arc Sweep' },
+    shot: { ko: '이동 사격', en: 'Moving Shot' },
+    melee: { ko: '근접 타격', en: 'Melee Strike' },
+    windup: { ko: '공격 준비', en: 'Preparing Attack' },
+    attacking: { ko: '공격 중', en: 'Attacking' },
+    battleOver: { ko: '전투 종료', en: 'Battle Over' },
+    hitWait: { ko: '피격 대기', en: 'Awaiting Hit' },
+    canMove: { ko: '이동 가능', en: 'Can Move' },
+    canAttack: { ko: '공격 가능', en: 'Can Attack' },
+    charging: { ko: '충전 중', en: 'Charging' },
+    airborne: { ko: '공중', en: 'Airborne' },
+    inProgress: { ko: ({ action }) => `${action} 중`, en: ({ action }) => action },
+    seconds: { ko: ({ n }) => `${n}초`, en: ({ n }) => `${n}s` },
+});
+const t = (v) => (typeof v === 'string' ? v : LOCALE.text(v));
 
 // Use the same simulation boundary for the pose, trail and gauge.
 export function actionPhase(action, timeMs) {
@@ -31,19 +53,20 @@ export function gaugeLabel(pct) {
 export const actionEnded = (u) => S.phase === 'battle' && S.raid?.[raidSide(u)].done;
 
 function strikeLabel({ kind, pattern, projectile, sequence }) {
-    if (projectile) return RANGED[pattern].name;
+    if (projectile) return t(RANGED[pattern].name);
     if (sequence?.type === 'fixed' && (sequence.index || sequence.remaining.length)) {
         const number = sequence.index + 1;
-        return number + '/' + (number + sequence.remaining.length) + '타';
+        return M.hitCount({ n: number, total: number + sequence.remaining.length });
     }
-    if (pattern === 'sweep') return '반원 휩쓸기';
-    if (pattern === 'shot') return '이동 사격';
-    if (pattern === 'melee') return '근접 타격';
-    return kind === 'windup' ? '공격 준비' : '공격 중';
+    if (pattern === 'sweep') return M.sweep();
+    if (pattern === 'shot') return M.shot();
+    if (pattern === 'melee') return M.melee();
+    return kind === 'windup' ? M.windup() : M.attacking();
 }
 
 export function actionDisplay(u, timeMs = S.timeMs) {
-    if (actionEnded(u)) return { label: '전투 종료', ended: true, progress: 0, color: '#a6b9be' };
+    if (actionEnded(u))
+        return { label: M.battleOver(), ended: true, progress: 0, color: '#a6b9be' };
     const a = motion(u.act, S.timeMs);
     if (!a) {
         const cd = cdState(u, timeMs);
@@ -51,12 +74,12 @@ export function actionDisplay(u, timeMs = S.timeMs) {
             ...cd,
             label:
                 cd.ready && !cd.available
-                    ? '피격 대기'
+                    ? M.hitWait()
                     : cd.moveReady
-                      ? '이동 가능'
+                      ? M.canMove()
                       : cd.ready
-                        ? '공격 가능'
-                        : '충전 중',
+                        ? M.canAttack()
+                        : M.charging(),
             color: cd.moveReady ? '#83c9ff' : cd.ready ? '#65e6ae' : '#f5b24d',
         };
     }
@@ -74,7 +97,7 @@ export function actionDisplay(u, timeMs = S.timeMs) {
     }
     if (a.kind === 'airborne')
         return {
-            label: '공중',
+            label: M.airborne(),
             progress: actionPhase(a, timeMs),
             remainingMs: Math.max(0, a.endMs - timeMs),
             color: '#9dc7ff',
@@ -87,11 +110,11 @@ export function actionDisplay(u, timeMs = S.timeMs) {
         a.kind === 'return' ||
         a.kind === 'settle';
     return {
-        label: actionLabel(a.kind) + ' 중',
+        label: M.inProgress({ action: actionLabel(a.kind) }),
         progress: actionPhase(a, timeMs),
         remainingMs: Math.max(0, boundaryMs(a.endMs) - timeMs),
         color: moving ? '#67c8ff' : '#ff7866',
     };
 }
 
-export const secondsLeft = (ms) => (Math.ceil(ms / 100 - 1e-8) / 10).toFixed(1) + '초';
+export const secondsLeft = (ms) => M.seconds({ n: (Math.ceil(ms / 100 - 1e-8) / 10).toFixed(1) });

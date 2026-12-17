@@ -1,5 +1,17 @@
 import { S, localSide, TYPES, unitAugments } from './game.js';
 import { $, viewState } from './view-state.js';
+import { LOCALE } from './i18n.js';
+
+const M = LOCALE.messages({
+    title: {
+        ko: ({ stars, name, star }) => `${stars} ${name} ${star}성 완성!`,
+        en: ({ stars, name, star }) => `${stars} ${star}-Star ${name} Complete!`,
+    },
+    restored: { ko: ' · 체력 완전 회복', en: ' · HP Fully Restored' },
+    upgraded: { ko: ' 강화', en: ' Upgraded' },
+    activated: { ko: ' 활성화', en: ' Activated' },
+});
+const t = (v) => (typeof v === 'string' ? v : LOCALE.text(v));
 
 const durationMs = 700;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -52,12 +64,12 @@ export function renderRank(project, appendFx) {
     pending = null;
     if (S.phase !== 'shop') return;
     const elite = rank.star === 3;
-    const name = TYPES[rank.t].name;
-    const upgrades = unitAugments({ s: localSide, t: rank.t }).map((a) => a.name);
-    const title = '★'.repeat(rank.star) + ' ' + name + ' ' + rank.star + '성 완성!';
-    const headline = title + (rank.restored ? ' · 체력 완전 회복' : '');
+    const name = t(TYPES[rank.t].name);
+    const upgrades = unitAugments({ s: localSide, t: rank.t }).map((a) => t(a.name));
+    const title = M.title({ stars: '★'.repeat(rank.star), name, star: rank.star });
+    const headline = title + (rank.restored ? M.restored() : '');
     const message = upgrades.length
-        ? headline + '\n' + upgrades.join(' · ') + (elite ? ' 강화' : ' 활성화')
+        ? headline + '\n' + upgrades.join(' · ') + (elite ? M.upgraded() : M.activated())
         : headline;
     if (!reduced.matches) {
         if (elite) crest = { id: rank.id, startMs: viewState.frameTimeMs };
