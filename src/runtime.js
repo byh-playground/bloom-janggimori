@@ -2,6 +2,7 @@ import {
     S,
     TIME,
     dirty,
+    invalidate,
     emitPresentation,
     applyMatchProjection,
     deploymentDurationMs,
@@ -81,8 +82,13 @@ export async function launchSimulation(epoch, init, hooks = {}) {
             init: { ...init, language: LOCALE.locale, reducedMotion: reducedMotion.matches },
             onEvent(event) {
                 if (epoch !== generation) return;
-                if (event.type === 'effect') emitPresentation(event.event);
-                else if (event.type === 'sound-reset') resetSoundPresentation();
+                if (event.type === 'effect') {
+                    emitPresentation(event.event);
+                    // Effects travel separately from state frames; without this
+                    // a merge effect collected after the frame was consumed
+                    // would wait for the next dirty render (next action).
+                    invalidate();
+                } else if (event.type === 'sound-reset') resetSoundPresentation();
                 else if (event.type === 'fatal') hooks.onError?.(new Error(event.reason));
                 else hooks.onEvent?.(event);
             },
