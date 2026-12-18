@@ -1919,8 +1919,25 @@ html[lang='en'] .finish-focus #skipFinish::after {
     white-space: normal;
     overflow-wrap: anywhere;
 }
-#bench [data-fusion='dimmed'] {
-    opacity: 0.35;
+/* Keeper choice: blur the board except the two candidate pieces. */
+#gameScreen .arena-camera .merge-blur {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: calc(100% * var(--source-width) / var(--camera-width));
+    height: 100%;
+    transform: translateX(-50%);
+    pointer-events: none;
+    backdrop-filter: blur(5px) brightness(0.72) saturate(0.65);
+    -webkit-backdrop-filter: blur(5px) brightness(0.72) saturate(0.65);
+    -webkit-mask-image:
+        radial-gradient(circle var(--r) at var(--ax) var(--ay), transparent 96%, #000 100%),
+        radial-gradient(circle var(--r) at var(--bx) var(--by), transparent 96%, #000 100%);
+    -webkit-mask-composite: source-in;
+    mask-image:
+        radial-gradient(circle var(--r) at var(--ax) var(--ay), transparent 96%, #000 100%),
+        radial-gradient(circle var(--r) at var(--bx) var(--by), transparent 96%, #000 100%);
+    mask-composite: intersect;
 }
 #bench [data-fusion='material'],
 #shop [data-fusion='offer'] {
