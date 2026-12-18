@@ -152,6 +152,7 @@ body:not(.showcase-mode) #gameScreen {
 #gameScreen .arena-head .timer {
     display: none;
 }
+body.timed-plan #gameScreen .arena-head .timer,
 body.battle-mode #gameScreen .arena-head .timer {
     display: block;
     height: 3px;

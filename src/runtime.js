@@ -14,6 +14,7 @@ import { initShowcase, updateShowcase, showcasePaused } from './showcase.js';
 import { $, viewState } from './view-state.js';
 import { flushSound, resetSoundPresentation } from './sound.js';
 import { LOCALE } from './i18n.js';
+import { DeploymentDisplay } from './deployment-display.js';
 import { createSimulationHost, runtimeModuleUrl, workerUrl } from './simulation-assets.js';
 import { readPresentation, SIMULATION_FRAME_BYTES } from './simulation-frame.js';
 
@@ -37,12 +38,12 @@ export async function stopSimulation(expectedEpoch = generation) {
 }
 
 // The menu preview and every match share the same canvas and GPU resources.
-export async function switchArena(preview) {
+export async function switchArena(preview, retainedDialog = null) {
     const stopped = stopSimulation();
     const nextEpoch = generation;
-    await stopped;
-    if (generation !== nextEpoch) return null;
-    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    for (const dialog of document.querySelectorAll('dialog[open]')) {
+        if (dialog !== retainedDialog) dialog.close();
+    }
     const screen = $('gameScreen');
     document.body.classList.toggle('showcase-mode', preview);
     $('mainMenu').hidden = !preview;
@@ -53,7 +54,9 @@ export async function switchArena(preview) {
     if (preview && matchMedia('(hover: hover)').matches)
         $('menuStart').focus({ preventScroll: true });
     configureArenaCamera(preview);
-    return nextEpoch;
+    // Lay out the live board while the stopped preview acknowledges shutdown.
+    await stopped;
+    return generation === nextEpoch ? nextEpoch : null;
 }
 
 export async function launchSimulation(epoch, init, hooks = {}) {
@@ -68,6 +71,7 @@ export async function launchSimulation(epoch, init, hooks = {}) {
     };
     current = running;
     const preview = init.mode === 'preview';
+    const online = init.mode === 'online';
     let revision = -1;
     let message = null;
     function consume() {
@@ -81,7 +85,9 @@ export async function launchSimulation(epoch, init, hooks = {}) {
         });
     }
     const sendClock = () => {
-        const paused = document.hidden || (preview ? showcasePaused() : $('help').open);
+        // A presentation overlay (or merely switching tabs) cannot pause the peer.
+        const paused =
+            !online && (document.hidden || (preview ? showcasePaused() : $('help').open));
         if (paused === running.paused && viewState.speed === running.speed) return;
         running.paused = paused;
         running.speed = viewState.speed;
@@ -136,15 +142,13 @@ export async function launchSimulation(epoch, init, hooks = {}) {
         });
         function draw(now = performance.now()) {
             if (epoch !== generation) return;
-            const phase = S.phase;
             consume();
             sendClock();
-            if (phase !== S.phase) {
-                if (S.phase === 'deploy') {
-                    viewState.hover = null;
-                    clearPreview();
-                    viewState.deployment = { elapsedMs: 0 };
-                } else viewState.deployment = null;
+            if (S.phase !== 'deploy') viewState.deployment = null;
+            else if (viewState.deployment?.round !== S.round) {
+                viewState.hover = null;
+                clearPreview();
+                viewState.deployment = new DeploymentDisplay(S.round, deploymentDurationMs);
             }
             hooks.present?.();
             if (preview) updateShowcase(now, running.paused);
@@ -155,11 +159,10 @@ export async function launchSimulation(epoch, init, hooks = {}) {
                     S.phase === 'battle' && !running.paused
                         ? Math.min(TIME.stepMs, lagMs * running.speed)
                         : 0;
-                if (viewState.deployment && !S.online && !running.paused) {
-                    viewState.deployment.elapsedMs = Math.min(
-                        deploymentDurationMs,
-                        viewState.deployment.elapsedMs + now - (running.lastDraw ?? now),
-                    );
+                if (!running.paused) {
+                    const deploy = viewState.deployment;
+                    if (S.online) deploy?.advanceConfirmed(S.deployElapsedMs, now, TIME.stepMs);
+                    else deploy?.advanceLocal(now - (running.lastDraw ?? now));
                 }
                 flushSound();
                 drawBoard();

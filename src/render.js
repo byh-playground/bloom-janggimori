@@ -186,7 +186,7 @@ function mountedLeap(u, from, to, phase, height) {
         : leap(u, bend, to, (phase - turn) / (1 - turn), height, phase);
 }
 function visual(u, t) {
-    const deploymentMs = S.online ? S.deployElapsedMs : viewState.deployment?.elapsedMs;
+    const deploymentMs = viewState.deployment?.elapsedMs;
     if (S.phase === 'deploy' && u.deployedRound === S.round && deploymentMs !== undefined) {
         const delayMs = ((u.s ? 8 - u.x : u.x) / 8) * DEPLOYMENT.staggerMs;
         const ageMs = deploymentMs - delayMs;

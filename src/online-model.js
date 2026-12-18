@@ -2,7 +2,7 @@ import { createValueCodec, hashBytes } from '../vendor/deterministic.js';
 import {
     S,
     applyShopCommand,
-    beginDeployment,
+    advanceOnlineShop,
     advanceDeployment,
     captureMatchState,
     restoreMatchState,
@@ -41,26 +41,27 @@ export const matchAdapter = {
             return false;
         }
     },
-    step(frame) {
-        // Both peers consume identical, confirmed input order. The shop does not advance combat time.
-        if (S.phase === 'shop') {
-            for (const [side, role] of ['host', 'guest'].entries()) {
-                const input = frame.inputs.find((entry) => entry.playerId === role);
-                for (const command of input?.commands ?? []) {
+    step(frame, onApplied) {
+        // Both peers consume identical confirmed command order, even at the deadline.
+        const shopping = S.phase === 'shop';
+        for (const [side, role] of ['host', 'guest'].entries()) {
+            const input = frame.inputs.find((entry) => entry.playerId === role);
+            for (const command of input?.commands ?? []) {
+                let accepted = false;
+                if (shopping) {
                     let decoded;
                     try {
                         decoded = commandCodec.decode(command.payload);
                     } catch {
-                        continue;
+                        // A malformed input still gets a rejected acknowledgement.
                     }
-                    applyShopCommand(side, decoded);
+                    accepted = applyShopCommand(side, decoded);
                 }
+                onApplied?.(role, command.sequence, accepted);
             }
-            if (S.ready.every(Boolean)) beginDeployment();
-        } else if (S.phase === 'deploy') {
-            advanceDeployment();
-        } else if (S.phase === 'battle') {
-            step();
         }
+        if (shopping) advanceOnlineShop();
+        else if (S.phase === 'deploy') advanceDeployment();
+        else if (S.phase === 'battle') step();
     },
 };
