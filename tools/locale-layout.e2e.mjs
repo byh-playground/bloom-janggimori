@@ -45,6 +45,13 @@ async function checkShopAndRecap(page) {
     assert.ok(geometry.recapVisible && geometry.recapClear && geometry.duplicateHidden);
 }
 
+function waitForShop(page, round) {
+    return page.waitForFunction((expected) => {
+        const state = window.__game.state;
+        return state.phase === 'shop' && state.round === expected;
+    }, round);
+}
+
 export async function verifyLocaleAndLayout(browser, pages) {
     const context = await browser.newContext({
         viewport: { width: 390, height: 844 },
@@ -75,13 +82,10 @@ export async function verifyLocaleAndLayout(browser, pages) {
         );
         await page.keyboard.press('KeyF');
         await page.keyboard.press('KeyF');
-        for (const round of [2, 3]) {
-            await page.keyboard.press('Space');
-            await page.waitForFunction((expected) => {
-                const state = window.__game.state;
-                return state.phase === 'shop' && state.round === expected;
-            }, round);
-        }
+        await page.locator('#start[data-coach="true"]').click();
+        await waitForShop(page, 2);
+        await page.locator('#start:enabled').press('Enter');
+        await waitForShop(page, 3);
         await checkShopAndRecap(page);
 
         const before = await page.evaluate(readRun);
@@ -102,7 +106,7 @@ export async function verifyLocaleAndLayout(browser, pages) {
             assert.equal(/[가-힣]/u.test(names), locale === 'ko');
         }
         await page.locator('#soundClose').click();
-        await page.locator('#start').press('Space');
+        await page.locator('#start').press('Enter');
         await page.waitForFunction((started) => {
             const state = window.__game.state;
             return state.phase === 'battle' && state.round === 3 && state.tick > started;

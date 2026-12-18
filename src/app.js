@@ -17,9 +17,8 @@ let hasLocalMenu = false;
 function playAddress(mode) {
     const current = new URLSearchParams(location.search);
     const params = new URLSearchParams();
-    for (const key of ['lang', 'debug']) {
-        if (current.has(key)) params.set(key, current.get(key));
-    }
+    if (current.has('lang')) params.set('lang', LOCALE.locale);
+    if (current.has('debug')) params.set('debug', current.get('debug'));
     if (mode) params.set(mode, '1');
     return location.pathname + (params.size ? '?' + params : '');
 }
@@ -65,6 +64,15 @@ export async function prepareGame(boot) {
     };
     $('menuTutorial').onclick = () => play('tutorial');
     window.addEventListener('popstate', () => {
+        // Returning to a same-document menu must not resurrect the old language URL.
+        const address = new URL(location.href);
+        if (
+            address.searchParams.has('lang') &&
+            address.searchParams.get('lang') !== LOCALE.locale
+        ) {
+            address.searchParams.set('lang', LOCALE.locale);
+            history.replaceState(history.state, '', address);
+        }
         if (viewState.online) viewState.online.exit();
         else enterGame();
     });
