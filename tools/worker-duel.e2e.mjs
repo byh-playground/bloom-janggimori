@@ -149,9 +149,10 @@ export async function verifyWorkerDuel(browser, base, loopback) {
                         const deadline = performance.now() + 20_000;
                         function sample() {
                             const state = window.__game.state;
-                            if (state.phase === 'battle' && state.tick >= 8) {
+                            const elapsed = state.tick - state.roundStartTick;
+                            if (state.phase === 'battle' && elapsed >= 2) {
                                 samples[state.tick] = JSON.stringify([state.gold, state.units]);
-                                if (state.tick >= 24) return resolve(samples);
+                                if (elapsed >= 30) return resolve(samples);
                             }
                             if (performance.now() > deadline)
                                 reject(
@@ -176,7 +177,8 @@ export async function verifyWorkerDuel(browser, base, loopback) {
         const common = Object.keys(host).filter((tick) => Object.hasOwn(guest, tick));
         assert.ok(
             common.length >= 2,
-            'Two or more equal-tick samples must be visible on both peers',
+            'Two or more equal-tick samples must be visible on both peers: ' +
+                JSON.stringify({ host: Object.keys(host), guest: Object.keys(guest) }),
         );
         for (const tick of common)
             assert.equal(host[tick], guest[tick], 'Mismatch at combat tick ' + tick);

@@ -63,9 +63,12 @@ async function exerciseMatch(page, address, mode, bossMode) {
     await page.locator('#augmentDialog').waitFor({ state: 'visible' });
     await page.locator('#augmentChoices [data-augment]').first().click();
     await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
-    const gold = await page.evaluate(() => window.__game.state.gold[0]);
-    await page.locator('#shop button[data-i]').first().click();
-    await page.waitForFunction((before) => window.__game.state.gold[0] < before, gold);
+    await page.locator('#shop button[data-i="0"]').click();
+    // Troop Support can make the first purchase free; observe the offer and acquired piece.
+    await page.waitForFunction(() => {
+        const state = window.__game.state;
+        return state.shops[0][0] === null && state.units.some((u) => u.s === 0 && u.x === null);
+    });
     await page.locator('#start').click();
     await page.waitForFunction(
         () => window.__game.state.phase === 'battle' && window.__game.state.tick >= 4,
