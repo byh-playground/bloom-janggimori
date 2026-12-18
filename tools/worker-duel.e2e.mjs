@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
 
+// WebGL startup and UI are exercised before this point. Keep the deterministic
+// lockstep assertions independent of two simultaneous software rasterizers.
+async function releaseRaster(frame) {
+    await frame.evaluate(() => {
+        const canvas = document.querySelector('#board');
+        canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    });
+}
+
 export async function verifyWorkerDuel(browser, base, loopback, { timeout = false } = {}) {
     const page = await browser.newPage({ viewport: { width: 820, height: 870 } });
     try {
@@ -130,6 +139,7 @@ export async function verifyWorkerDuel(browser, base, loopback, { timeout = fals
             await frame.locator('#connectionDialog').waitFor({ state: 'hidden' });
         }
         if (timeout) {
+            await Promise.all(peers.map(releaseRaster));
             for (const [index, frame] of peers.entries()) {
                 await frame.locator('#augmentClock').waitFor({ state: 'visible' });
                 assert.match(
@@ -220,6 +230,7 @@ export async function verifyWorkerDuel(browser, base, loopback, { timeout = fals
                         sample();
                     }),
             );
+        await Promise.all(peers.map(releaseRaster));
         const observed = peers.map(observe);
         for (const frame of peers) await frame.locator('#start').click();
         const [host, guest] = await Promise.all(observed);
