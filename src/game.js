@@ -467,9 +467,14 @@ export function chooseAugment(side, id) {
 }
 function prepareAugments() {
     if (!AUGMENT_ROUNDS.includes(S.round)) return;
-    S.augmentOffers = S.augments.map((owned, side) =>
-        S.bossMode && side === 1 ? [] : offerAugments(S.matchSeed, S.round, owned),
-    );
+    S.augmentOffers = S.augments.map((owned, side) => {
+        if (S.bossMode && side === 1) return [];
+        const obtainableTypes =
+            S.round === AUGMENT_ROUNDS[0]
+                ? new Set([...ownUnits(side), ...S.shops[side].filter(Boolean)].map(({ t }) => t))
+                : null;
+        return offerAugments(S.matchSeed, S.round, owned, obtainableTypes);
+    });
     if (!S.online && !S.bossMode) chooseAugment(1, S.augmentOffers[1][0]);
 }
 function freezeRoundSynergies() {

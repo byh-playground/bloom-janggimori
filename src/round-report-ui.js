@@ -150,11 +150,11 @@ const M = LOCALE.messages({
 const t = (v) => (typeof v === 'string' ? v : LOCALE.text(v));
 
 const metrics = {
-    dealt: M.dealt(),
-    taken: M.taken(),
-    healed: M.healed(),
-    kills: M.kills(),
-    procs: M.procs(),
+    dealt: M.dealt,
+    taken: M.taken,
+    healed: M.healed,
+    kills: M.kills,
+    procs: M.procs,
 };
 const dialog = $('roundReport');
 const body = $('reportBody');
@@ -213,7 +213,7 @@ function roundHighlight(units) {
             'MVP ' +
             nameOf(unit) +
             ' · ' +
-            metrics[metric] +
+            metrics[metric]() +
             ' ' +
             metricValue(metric, unit[metric]),
     };
@@ -418,7 +418,7 @@ function unitRow(u, key, max, leader, index) {
     ${hpChange(u, index.get(u.id))}
     ${Object.entries(metrics)
         .filter(([k]) => k !== 'healed' && k !== 'taken')
-        .map(([k, label]) => '<span>' + label + ' ' + metricValue(k, count(u, k)) + '</span>')
+        .map(([k, label]) => '<span>' + label() + ' ' + metricValue(k, count(u, k)) + '</span>')
         .join('')}
     ${supportDetails(u, index)}
     ${procs ? '<strong>' + procs + '</strong>' : ''}
@@ -438,7 +438,7 @@ function renderRanking(key) {
     $('reportTotal').textContent =
         key === 'healed'
             ? M.totalHealing({ n: number(total) })
-            : M.metricTotal({ label: metrics[key], value: metricValue(key, total) });
+            : M.metricTotal({ label: metrics[key](), value: metricValue(key, total) });
     $('reportRows').dataset.stat = key;
     const index = supportIndex(side.units);
     $('reportRows').innerHTML = units
@@ -464,7 +464,10 @@ function showReport(focus = null) {
     <div class="report-metrics" role="group" aria-label="${M.sortByContribution()}">${Object.entries(
         metrics,
     )
-        .map(([k, label]) => '<button type="button" data-metric="' + k + '">' + label + '</button>')
+        .map(
+            ([k, label]) =>
+                '<button type="button" data-metric="' + k + '">' + label() + '</button>',
+        )
         .join('')}</div>
     <div class="report-subline"><b id="reportTotal" aria-live="polite"></b><span>${M.tapPiece()}</span></div>
     <div id="reportRows"></div>

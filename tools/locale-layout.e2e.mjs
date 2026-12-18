@@ -62,17 +62,26 @@ export async function verifyLocaleAndLayout(browser, pages) {
         const page = await context.newPage();
         const errors = [];
         page.on('pageerror', (error) => errors.push(error.message));
-        await page.goto(pages + '?lang=en', { waitUntil: 'commit' });
+        await page.goto(pages + '?lang=ko', { waitUntil: 'commit' });
         await page.locator('#splash').waitFor({ state: 'hidden' });
         await page.keyboard.press('1');
         await page.locator('#modeDialog').waitFor({ state: 'visible' });
         await page.keyboard.press('1');
         await page.locator('#augmentDialog').waitFor({ state: 'visible' });
+        const augments = page.locator('#augmentChoices [data-augment]');
+        assert.equal(await augments.count(), 3);
+        assert.ok(
+            (await augments.evaluateAll((cards) => cards.map((card) => card.dataset.augment))).some(
+                (id) => id === 'recruits' || id === 'opening',
+            ),
+        );
+        assert.equal(await page.locator('#augmentChoices [data-state="empty"]').count(), 0);
         await page.keyboard.press('1');
         await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
-        const initial = await page.evaluate(readRun);
         await page.keyboard.press('1');
-        await page.waitForFunction((gold) => window.__game.state.gold[0] < gold, initial.gold[0]);
+        const sold = page.locator('.offer.sold').first();
+        assert.equal(await sold.getAttribute('aria-label'), '구매 완료');
+        assert.equal(await sold.textContent(), '✓');
         await page.keyboard.press('ArrowLeft');
         await page.keyboard.press('Enter');
         await page.waitForFunction(() =>
@@ -106,6 +115,28 @@ export async function verifyLocaleAndLayout(browser, pages) {
             assert.equal(/[가-힣]/u.test(names), locale === 'ko');
         }
         await page.locator('#soundClose').click();
+        await page.locator('#roundRecap').click();
+        assert.match(
+            await page.locator('#roundReport [data-metric="dealt"]').textContent(),
+            /Damage Dealt/,
+        );
+        assert.doesNotMatch(await page.locator('#reportBody').innerText(), /[가-힣]/u);
+        await page.keyboard.press('Escape');
+        await menu.locator('summary').click();
+        await page.locator('#helpBtn').click();
+        assert.doesNotMatch(await page.locator('#help').innerText(), /[가-힣]/u);
+        await page.locator('#closeHelp').click();
+        const firstOffer = await page.locator('#shop .offer:not(.sold)').first().boundingBox();
+        await page.mouse.move(
+            firstOffer.x + firstOffer.width / 2,
+            firstOffer.y + firstOffer.height / 2,
+        );
+        await page.mouse.down();
+        const tip = page.locator('#shopTip');
+        await tip.waitFor({ state: 'visible' });
+        assert.match(await tip.innerText(), /Movement & Attack/);
+        assert.doesNotMatch(await tip.innerText(), /[가-힣]/u);
+        await page.mouse.up();
         await page.locator('#start').press('Enter');
         await page.waitForFunction((started) => {
             const state = window.__game.state;

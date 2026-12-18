@@ -127,6 +127,7 @@ export function renderInspect(u, shown, glyph, sellable) {
         ? gauge.label
         : (shown === u ? M.gauge() : M.expectedStart()) + gaugeLabel(pct);
     const signature = JSON.stringify([
+        LOCALE.locale,
         u.id,
         u.t,
         u.star,

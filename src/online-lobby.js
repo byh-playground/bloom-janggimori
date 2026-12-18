@@ -67,8 +67,6 @@ const M = LOCALE.messages({
     },
 });
 
-const versionMismatch = M.versionMismatch();
-const retryMatch = M.retryMatch();
 const queue = { url: MATCHMAKING_URL, gameCode: GAME_CODE, version: NETWORK_VERSION };
 
 export function createOnlineLobby() {
@@ -170,7 +168,7 @@ export function createOnlineLobby() {
                 onStatus(event) {
                     if (attempt !== current) return;
                     if (event.type === 'version-mismatch')
-                        $('onlineLobbyStatus').textContent = versionMismatch;
+                        $('onlineLobbyStatus').textContent = M.versionMismatch();
                 },
             });
             if (attempt !== current) {
@@ -201,9 +199,9 @@ export function createOnlineLobby() {
             attempt = null;
             if (!dialog.open) dialog.showModal();
             const message = {
-                'queue-timeout': retryMatch,
-                'client-timeout': retryMatch,
-                'version-mismatch': versionMismatch,
+                'queue-timeout': M.retryMatch(),
+                'client-timeout': M.retryMatch(),
+                'version-mismatch': M.versionMismatch(),
                 'room-in-use': M.roomInUse(),
                 'peer-left': M.peerLeft(),
                 timeout: kind === 'join' ? M.connectFailedCode() : M.connectFailed(),

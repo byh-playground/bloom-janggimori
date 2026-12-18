@@ -306,8 +306,6 @@ const textOf = (v) => (typeof v === 'string' ? v : LOCALE.text(v));
 const gaugeRule = () => M.gaugeRule({ attack: ATTACK_COST, move: MOVE_COST });
 let resetClock;
 function configureSession(bossMode) {
-    $('guideGoal').textContent = bossMode ? M.guideGoalBoss({ n: BOSS_COUNT }) : M.guideGoal();
-    $('guideTime').textContent = bossMode ? M.guideTimeBoss() : M.guideTime();
     document.body.classList.toggle('boss-run', bossMode);
     resetGoldFeedback();
     viewState.speed = 1;
@@ -436,16 +434,16 @@ cv.addEventListener('pointerdown', (e) => {
 });
 // The compact line describes the path; the full rules stay in the piece details.
 const movementSummary = {
-    p: M.movePawn(),
-    g: M.movePalace(),
-    k: M.movePalace(),
-    h: M.moveHorse(),
-    e: M.moveElephant(),
-    c: M.moveCannon(),
-    r: M.moveChariot(),
-    slam: M.moveSlam(),
-    charge: M.moveCharge(),
-    pounce: M.movePounce(),
+    p: M.movePawn,
+    g: M.movePalace,
+    k: M.movePalace,
+    h: M.moveHorse,
+    e: M.moveElephant,
+    c: M.moveCannon,
+    r: M.moveChariot,
+    slam: M.moveSlam,
+    charge: M.moveCharge,
+    pounce: M.movePounce,
 };
 function projectedUnit(u) {
     if (S.phase !== 'shop' || !u) return u;
@@ -507,7 +505,7 @@ HP ${u.hp}/${unitStat(u, 'hp')}`
         ? ''
         : TYPES[u.t].summary
           ? textOf(TYPES[u.t].summary)
-          : movementSummary[TYPES[u.t].pattern ?? u.t];
+          : movementSummary[TYPES[u.t].pattern ?? u.t]?.();
     if (movement.textContent !== description) movement.textContent = description;
     movement.title = movement.hidden ? '' : textOf(TYPES[u.t].movement);
 }
@@ -718,7 +716,8 @@ function renderUI() {
         const board = shop ? visibleOcc() : null;
         $('shop').innerHTML = S.shops[localSide]
             .map((offer, i) => {
-                if (!offer) return `<button class="offer sold" disabled>${M.purchased()}</button>`;
+                if (!offer)
+                    return `<button class="offer sold" disabled aria-label="${M.purchased()}" title="${M.purchased()}"><span aria-hidden="true">✓</span></button>`;
                 const { t, element } = offer;
                 const type = TYPES[t],
                     cost = buyCost(localSide, t);
@@ -1294,6 +1293,9 @@ function openHelp() {
     if ($('help').open || S.phase === 'deploy') return;
     $('gameMenu').open = false;
     if ($('augmentDialog').open) $('augmentDialog').close();
+    const bossMode = S.bossMode;
+    $('guideGoal').textContent = bossMode ? M.guideGoalBoss({ n: BOSS_COUNT }) : M.guideGoal();
+    $('guideTime').textContent = bossMode ? M.guideTimeBoss() : M.guideTime();
     $('guideSynergy').textContent = M.synergyGuide({
         thresholds: SYNERGY_THRESHOLDS.join('·'),
     });

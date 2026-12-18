@@ -326,5 +326,5 @@ GameKit 0.68.1의 boot 모듈로 게임 코드·사운드 디코드·기물 PNG 
 
 - 진입점은 `createSimulationRuntime` 한 곳이다. 쇼케이스·솔로·레이드·온라인이 각자 매치 권위를 하나만 만든다. 입력 명령 처리, 결정론 전투, 틱 진행과 온라인 스냅샷·복구는 여기에서 실행한다. 브라우저 메인은 WebRTC 연결과 로비, 명령 전달, 표시 데이터·보간·GPU·효과음만 담당한다.
 - GameKit Simulation Host가 동일한 런타임의 SAB, Transferable, inline 순서를 선택한다. inline도 별도로 빌드된 같은 런타임 모듈을 사용하므로 창의 표시 스토어와 게임 모델의 모듈 상태를 공유하지 않는다. 화면 프레임은 표시용 데이터만 고정 슬롯에 전달하며, 네트워크 체크포인트 및 명령·권위 RNG가 올라오지 않는다.
-- 온라인 WebRTC 패킷은 GameKit Packet Transport를 통해 권위 런타임으로 전달한다. 기존 피어 락스텝의 10 TPS·전투 및 `janggimori-duel-27`은 그대로다. 메인은 같은 전투 틱을 직접 실행하지 않는다.
+- 온라인 WebRTC 패킷은 GameKit Packet Transport를 통해 권위 런타임으로 전달한다. 피어 락스텝의 10 TPS와 전투는 유지한다. 첫 증강 후보 판정이 바뀌는 v0.30.0부터 `janggimori-duel-28`로 매칭을 격리한다. 메인은 같은 전투 틱을 직접 실행하지 않는다.
 - Pages와 OpenGame은 `tools/stage-game.mjs`를 사용한다. 공통 GameKit 패키저가 같은 핀의 SHA를 검증하고 내용 주소형 런타임과 해시를 HTML에 연결한다. 개발 원본에 배포 해시를 적지 않는다. OpenGame 등 임베드에서는 이전처럼 설치 버튼과 서비스 워커를 사용하지 않는다.
