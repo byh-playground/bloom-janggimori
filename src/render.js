@@ -67,6 +67,7 @@ import {
     king,
     visibleEffects,
     selection,
+    placementId,
     mergePending,
     visibleBoard,
     isVisible,
@@ -1327,10 +1328,11 @@ function drawBoard() {
     const picked = viewState.shopDrag?.unit ?? get(selection),
         selected = isVisible(picked) ? picked : null,
         b = visibleOcc();
-    const field = deploymentField(selected, b);
+    const guide = viewState.shopDrag?.unit ?? get(placementId) ?? selected;
+    const field = deploymentField(guide, b);
     const options = field?.options;
     const merging = viewState.shopDrag?.merge;
-    const preview = merging ? null : previewFor(selected, viewState.hover);
+    const preview = merging ? null : previewFor(guide, viewState.hover);
     const defense = preview?.ghost ? preview.defense : field?.defense;
     if (defense) drawThreats(defense);
     if (options && mergePending) {
@@ -1359,7 +1361,7 @@ function drawBoard() {
         const p = proj(selected.x, selected.y);
         world.disc(p.x, p.y, 25 + (viewY(selected.y) / 9) * 8, 17, '#ffec924b');
     }
-    drawIntent(preview, selected);
+    drawIntent(preview, guide);
     if (viewState.keyCursor && S.phase === 'shop') {
         const p = proj(viewState.keyCursor.x, viewState.keyCursor.y);
         const scale = unitViewScale(viewState.keyCursor.y);

@@ -1658,16 +1658,41 @@ function reuseProjectedUnits(previous, next) {
         return updateProjectionRecord(actor, unit);
     });
 }
+function newProjectedBenchId(previous, next) {
+    const seen = new Set(previous.units.map(({ id }) => id));
+    return (
+        next.units.findLast(
+            (u) =>
+                u.s === localSide &&
+                u.raidFor == null &&
+                !u.summoned &&
+                u.x === null &&
+                alive(u) &&
+                !seen.has(u.id),
+        )?.id ?? null
+    );
+}
+
 export function applyMatchProjection(state, message, changeScene = false) {
     const wasShop = S?.phase === 'shop';
+    const wasPlacing = placementId !== null && selection === placementId;
+    // Read new confirmed arrivals before the identity-preserving merge mutates old actors.
+    const added =
+        !changeScene && wasShop && state.phase === 'shop' ? newProjectedBenchId(S, state) : null;
     if (S && !changeScene) state.units = reuseProjectedUnits(S.units, state.units);
     S = state;
     mergePending = S.pending[localSide];
     if (changeScene) {
         selection = placementId = null;
     } else {
-        placementId = benchChoice(placementId);
-        if (mergePending || (wasShop && S.phase === 'deploy') || !isVisible(get(selection)))
+        placementId = benchChoice(added ?? placementId);
+        if (
+            mergePending ||
+            added !== null ||
+            wasPlacing ||
+            (wasShop && S.phase === 'deploy') ||
+            !isVisible(get(selection))
+        )
             selection = placementId;
     }
     if (message !== null) msg = message;
