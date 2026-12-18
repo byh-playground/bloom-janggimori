@@ -647,10 +647,7 @@ function drawCutePiece(u, pos, time, wall, recovery = 0) {
         world.disc(p.x + 5 * sc, p.y + 5 * sc, r * 0.72, 8 * sc, '#31261e50', 1 - height * 0.75);
     } else drawPieceShadow(u, pos, p, 2, r * 0.98, 8 * sc, '#3e2e2350');
     drawSelection(u, p, r, 11 * sc);
-    drawRig(u, pos, time, wall, fusionOpacity(u), 0, recovery);
-}
-function fusionOpacity(u) {
-    return viewState.shopFusion && !viewState.shopFusion.ids.has(u.id) ? 0.35 : 1;
+    drawRig(u, pos, time, wall, 1, 0, recovery);
 }
 function drawSelection(u, p, r, h) {
     if (viewState.shopFusion) {
@@ -1429,7 +1426,8 @@ function drawBoard() {
     drawSynergyPulse(ctx, arr, wall);
     labelBounds.length = 0;
     for (const { u, p } of arr) {
-        if (focus || p.arriving || fusionOpacity(u) < 1) continue;
+        if (focus || p.arriving) continue;
+        if (mergePending && !mergePending.eligible.includes(u.id)) continue;
         // The gauge follows the rendered pose, including contact and the return trip.
         const anchor = p;
         if (effects.length) {
@@ -1492,7 +1490,7 @@ function drawPiece(u, pos, glyph = true) {
     const cy = p.y - 8 * sc - pos.z;
     drawPieceShadow(u, pos, p, 5 * sc, r * 0.93, h * 0.47, '#31261e50');
     drawSelection(u, p, r, h + 4);
-    const opacity = fusionOpacity(u);
+    const opacity = 1;
     world.token(viewTeam(u.s), u.star, u.t === 'k', p.x, cy, sc, opacity);
     if (skinMode === 'symbol') {
         const [n, z, x, y] = ART_EMBLEMS[u.t];

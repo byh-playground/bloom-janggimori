@@ -9,12 +9,10 @@ const M = LOCALE.messages({
         en: ({ star, elements }) => 'Merge preview · ' + star + '-star ' + elements,
     },
     keeper: { ko: ' · 남긴 기물의 속성', en: " · Keeps the chosen piece's element" },
-    buy: { ko: ' · 다시 탭: 구매', en: ' · Tap again to buy' },
 });
 
 export class ShopFusion {
     static #offer = null;
-    static #touch = false;
 
     static paint() {
         const preview = viewState.shopFusion;
@@ -25,18 +23,15 @@ export class ShopFusion {
                 .join(' / ');
             const label =
                 M.result({ star: preview.star, elements }) +
-                (preview.elements.length > 1 ? M.keeper() : '') +
-                (this.#touch ? M.buy() : '');
+                (preview.elements.length > 1 ? M.keeper() : '');
             if (message.textContent !== label) message.textContent = label;
         }
         message.hidden = !preview;
         $('boardHint').hidden = !!preview;
         for (const button of $('bench').querySelectorAll('[data-u]')) {
-            if (preview) {
-                button.dataset.fusion = preview.ids.has(Number(button.dataset.u))
-                    ? 'material'
-                    : 'dimmed';
-            } else delete button.dataset.fusion;
+            if (preview && preview.ids.has(Number(button.dataset.u)))
+                button.dataset.fusion = 'material';
+            else delete button.dataset.fusion;
         }
     }
 
@@ -45,19 +40,17 @@ export class ShopFusion {
         delete this.#offer.dataset.fusion;
         this.#offer.removeAttribute('aria-describedby');
         this.#offer = null;
-        this.#touch = false;
         viewState.shopFusion = null;
         this.paint();
         invalidate();
     }
 
-    static open(button, touch = false) {
+    static open(button) {
         if (!button || button.disabled) return false;
         const preview = shopFusion(localSide, Number(button.dataset.i));
         if (!preview) return false;
         this.clear();
         this.#offer = button;
-        this.#touch = touch;
         button.dataset.fusion = 'offer';
         button.setAttribute('aria-describedby', 'shopFusionStatus');
         viewState.shopFusion = preview;
@@ -66,12 +59,9 @@ export class ShopFusion {
         return true;
     }
 
-    static allowBuy(button, event) {
-        const touch = event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents;
-        if (touch && (!this.#touch || this.#offer !== button)) {
-            this.clear();
-            return !this.open(button, true);
-        }
+    // Buying is always one tap: with a single field piece the merge spot is
+    // fixed, and with two the keeper choice (with its blur) comes after buying.
+    static allowBuy() {
         this.clear();
         return true;
     }
@@ -98,9 +88,7 @@ export class ShopFusion {
             const button = offerAt(event.target);
             if (button?.matches(':focus-visible') && !this.open(button)) this.clear();
         });
-        shop.addEventListener('focusout', () => {
-            if (!this.#touch) this.clear();
-        });
+        shop.addEventListener('focusout', () => this.clear());
         window.addEventListener(
             'pointerdown',
             (event) => {
