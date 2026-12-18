@@ -158,7 +158,7 @@ const metrics = {
 };
 const dialog = $('roundReport');
 const body = $('reportBody');
-let current, player, skin, icon, highlight;
+let current, player, skin, language, icon, highlight;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const count = (u, k) =>
     k === 'procs' ? Object.values(u.procs).reduce((sum, n) => sum + n, 0) : u[k];
@@ -509,13 +509,15 @@ export function renderRoundReport(picked, glyph, skinMode) {
     if (!canView && dialog.open) dialog.close();
     $('roundRecap').hidden =
         !canView || !shop || !!picked || $('mergeMsg').classList.contains('show');
-    $('augmentRecap').hidden = $('fieldReport').hidden = !shop || !canView;
+    $('augmentRecap').hidden = !shop || !canView;
+    $('fieldReport').hidden = !shop || !canView || !$('roundRecap').hidden;
     $('endReport').hidden = !canView || S.phase !== 'end';
     $('reportMenu').hidden = !canView;
     const changed = current !== report || player !== localSide;
     if (!changed && viewState.spotlight?.startMs === null && !$('augmentDialog').open)
         viewState.spotlight.startMs = viewState.frameTimeMs;
-    if (canView && !changed && skin === skinMode) return;
+    if (canView && !changed && skin === skinMode && language === LOCALE.locale) return;
+    language = LOCALE.locale;
     current = canView ? report : null;
     player = localSide;
     skin = skinMode;

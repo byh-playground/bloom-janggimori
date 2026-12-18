@@ -303,7 +303,7 @@ const M = LOCALE.messages({
 });
 const textOf = (v) => (typeof v === 'string' ? v : LOCALE.text(v));
 
-const gaugeRule = M.gaugeRule({ attack: ATTACK_COST, move: MOVE_COST });
+const gaugeRule = () => M.gaugeRule({ attack: ATTACK_COST, move: MOVE_COST });
 let resetClock;
 function configureSession(bossMode) {
     $('guideGoal').textContent = bossMode ? M.guideGoalBoss({ n: BOSS_COUNT }) : M.guideGoal();
@@ -499,7 +499,7 @@ HP ${u.hp}/${unitStat(u, 'hp')}`
               : M.attackIn({ time: secondsLeft(v.remainingMs) });
     chip.title = v?.ended
         ? v.label
-        : label.textContent + ' · ' + value.textContent + ' · ' + gaugeRule;
+        : label.textContent + ' · ' + value.textContent + ' · ' + gaugeRule();
     chip.setAttribute('aria-label', chip.title);
     const movement = $('selectedMove');
     movement.hidden = !u || S.phase !== 'shop';
@@ -699,6 +699,7 @@ function renderUI() {
     $('shopStatus').textContent = shop ? M.shopFlow() : M.inBattle();
     const counts = phaseShop ? synergyCounts(localSide) : null;
     const shopSig = JSON.stringify([
+        LOCALE.locale,
         counts,
         phaseShop && roster.map((u) => [u.id, u.x, u.y]),
         S.shops[localSide],
@@ -813,6 +814,7 @@ function renderUI() {
     }
     const n = Math.max(BENCH, pending.length),
         benchSig = JSON.stringify([
+            LOCALE.locale,
             pending.map((u) => [u.id, u.star, u.element, u.hp]),
             placementId,
             mergePending?.eligible,
@@ -1126,6 +1128,7 @@ function setKeyCursor(x, y) {
     };
     viewState.keyCursor = cursor;
     viewState.hover = cursor;
+    $('board').focus({ preventScroll: true });
     invalidate();
 }
 function clearKeyCursor() {
@@ -1151,6 +1154,7 @@ function cycleBench(step) {
 document.addEventListener('keydown', (event) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target;
+    const nativeControl = target.matches?.('button, summary, a');
     if (target.matches?.('input, textarea, select, [contenteditable]')) return;
     const dialog = document.querySelector('dialog[open]');
     const digit = /^Digit([1-9])$/.test(event.code) ? Number(event.code.slice(5)) : 0;
@@ -1208,8 +1212,7 @@ document.addEventListener('keydown', (event) => {
             clearKeyCursor();
             break;
         case 'Enter': {
-            if (target.id === 'start' || target.id === 'again') return;
-            if (target.matches?.('button, summary, a')) target.blur();
+            if (nativeControl) return;
             if (S.phase === 'end') {
                 event.preventDefault();
                 $('again').click();
@@ -1237,8 +1240,7 @@ document.addEventListener('keydown', (event) => {
             break;
         }
         case 'Space':
-            if (target.id === 'start' || target.id === 'again') return;
-            if (target.matches?.('button, summary, a')) target.blur();
+            if (nativeControl) return;
             event.preventDefault();
             if (!$('start').disabled) $('start').click();
             break;
@@ -1274,7 +1276,8 @@ document.addEventListener('keydown', (event) => {
             if (digit >= 1 && digit <= 5 && canEditInputs() && !mergePending) {
                 event.preventDefault();
                 command('buy', { index: digit - 1 });
-                if (!viewState.keyCursor) setKeyCursor(4, localSide === 0 ? 7 : 2);
+                const cursor = viewState.keyCursor;
+                setKeyCursor(cursor?.x ?? 4, cursor?.y ?? (localSide === 0 ? 7 : 2));
                 renderUI();
             } else if (digit >= 1 && mergePending?.eligible[digit - 1]) {
                 event.preventDefault();
@@ -1337,7 +1340,7 @@ export function initUI() {
         },
         exit: () => $('resetBtn').click(),
     });
-    $('cdHud').setAttribute('aria-label', gaugeRule);
+    $('cdHud').setAttribute('aria-label', gaugeRule());
     $('gaugeGuide').textContent = M.gaugeGuide({
         attack: ATTACK_COST,
         move: MOVE_COST,

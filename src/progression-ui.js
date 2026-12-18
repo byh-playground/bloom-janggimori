@@ -70,7 +70,7 @@ export function renderProgressionUI() {
     const bar = $('synergyBar');
     const roster =
         $('synergyDialog').open || S.augmentOffers[side].length ? augmentRoster(side) : {};
-    const signature = JSON.stringify([counts, owned.length]);
+    const signature = JSON.stringify([LOCALE.locale, counts, owned.length]);
     if (bar.dataset.sig !== signature) {
         bar.dataset.sig = signature;
         bar.innerHTML =
@@ -100,7 +100,14 @@ export function renderProgressionUI() {
         if (dialog.open) dialog.close();
         return;
     }
-    const offerSig = JSON.stringify([S.round, offers, allowed, roster, document.body.dataset.skin]);
+    const offerSig = JSON.stringify([
+        LOCALE.locale,
+        S.round,
+        offers,
+        allowed,
+        roster,
+        document.body.dataset.skin,
+    ]);
     if ($('augmentChoices').dataset.sig !== offerSig) {
         $('augmentChoices').dataset.sig = offerSig;
         $('augmentTitle').textContent = M.augmentTitle({ round: S.round });

@@ -1,30 +1,40 @@
-import { initHome, showCast } from './home.js';
+import { initHome, showCast, renderHomeLanguage } from './home.js';
+import { LOCALE } from './i18n.js';
 import { $, viewState } from './view-state.js';
 import { tutorialCompleted } from './tutorial.js';
 import { initPwa } from './pwa-ui.js';
 import { initSound } from './sound.js';
 import { initRenderer } from './render.js';
 import { ART_ICONS } from './rig-art.js';
-import { initUI } from './ui.js';
-import { startLocal } from './runtime.js';
+import { initUI, renderUI } from './ui.js';
+import { startLocal, updateSimulationLanguage } from './runtime.js';
 import { createOnlineLobby } from './online-lobby.js';
 
 let lobby;
 // Only go back to a menu created by this document. A refreshed deep link
 // can retain history.state even though its previous document is gone.
 let hasLocalMenu = false;
+function playAddress(mode) {
+    const current = new URLSearchParams(location.search);
+    const params = new URLSearchParams();
+    for (const key of ['lang', 'debug']) {
+        if (current.has(key)) params.set(key, current.get(key));
+    }
+    if (mode) params.set(mode, '1');
+    return location.pathname + (params.size ? '?' + params : '');
+}
 async function home(rematch = false) {
     if (!rematch && hasLocalMenu && history.state?.localMatch) {
         history.back();
         return;
     }
-    history.replaceState(null, '', location.pathname + (rematch ? '?match=1' : ''));
+    history.replaceState(null, '', playAddress(rematch ? 'match' : ''));
     await startLocal(true);
     if (rematch) lobby.open({ auto: true });
 }
 async function play(mode) {
     hasLocalMenu = true;
-    history.pushState({ localMatch: true }, '', '?' + mode + '=1');
+    history.pushState({ localMatch: true }, '', playAddress(mode));
     await enterGame();
 }
 export async function prepareGame(boot) {
@@ -35,6 +45,11 @@ export async function prepareGame(boot) {
     boot.begin('scene');
     showCast(ART_ICONS);
     initUI();
+    LOCALE.observe((language) => {
+        renderHomeLanguage();
+        updateSimulationLanguage(language);
+        renderUI();
+    });
     viewState.returnHome = home;
     lobby = createOnlineLobby();
     $('menuStart').onclick = () => {

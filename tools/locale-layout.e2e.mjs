@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+
+function readRun() {
+    const { state, hostMode } = window.__game;
+    return {
+        hostMode,
+        seed: state.matchSeed,
+        tick: state.tick,
+        round: state.round,
+        phase: state.phase,
+        gold: state.gold,
+        units: state.units.map(({ id, t, x, y, hp }) => [id, t, x, y, hp]),
+    };
+}
+
+async function checkShopAndRecap(page) {
+    const geometry = await page.evaluate(() => {
+        const recap = document.getElementById('roundRecap');
+        const hint = document.querySelector('.arena-context .boardhint');
+        const cards = Array.from(document.querySelectorAll('.offer:not(.sold)')).map((card) => {
+            const name = card.querySelector('.offername');
+            const cost = card.querySelector('.coinlabel');
+            const cardBox = card.getBoundingClientRect();
+            const nameBox = name.getBoundingClientRect();
+            const costBox = cost.getBoundingClientRect();
+            return {
+                name: name.textContent,
+                separate: nameBox.bottom <= costBox.top + 1,
+                fits:
+                    name.scrollWidth <= name.clientWidth + 1 &&
+                    nameBox.left >= cardBox.left - 1 &&
+                    nameBox.right <= cardBox.right + 1,
+            };
+        });
+        return {
+            cards,
+            recapVisible: !recap.hidden,
+            recapClear:
+                recap.getBoundingClientRect().bottom <= hint.getBoundingClientRect().top + 1,
+            duplicateHidden: document.getElementById('fieldReport').hidden,
+        };
+    });
+    assert.equal(geometry.cards.length, 5);
+    for (const card of geometry.cards) assert.ok(card.separate && card.fits, JSON.stringify(card));
+    assert.ok(geometry.recapVisible && geometry.recapClear && geometry.duplicateHidden);
+}
+
+export async function verifyLocaleAndLayout(browser, pages) {
+    const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        locale: 'en-US',
+        reducedMotion: 'reduce',
+    });
+    try {
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        await page.goto(pages + '?lang=en', { waitUntil: 'commit' });
+        await page.locator('#splash').waitFor({ state: 'hidden' });
+        await page.keyboard.press('1');
+        await page.locator('#modeDialog').waitFor({ state: 'visible' });
+        await page.keyboard.press('1');
+        await page.locator('#augmentDialog').waitFor({ state: 'visible' });
+        await page.keyboard.press('1');
+        await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
+        const initial = await page.evaluate(readRun);
+        await page.keyboard.press('1');
+        await page.waitForFunction((gold) => window.__game.state.gold[0] < gold, initial.gold[0]);
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() =>
+            window.__game.state.units.some(
+                (unit) => unit.s === 0 && unit.t !== 'k' && unit.x != null,
+            ),
+        );
+        await page.keyboard.press('KeyF');
+        await page.keyboard.press('KeyF');
+        for (const round of [2, 3]) {
+            await page.keyboard.press('Space');
+            await page.waitForFunction((expected) => {
+                const state = window.__game.state;
+                return state.phase === 'shop' && state.round === expected;
+            }, round);
+        }
+        await checkShopAndRecap(page);
+
+        const before = await page.evaluate(readRun);
+        const menu = page.locator('#gameMenu');
+        await menu.locator('summary').click();
+        await page.locator('#settingsBtn').click();
+        const language = page.locator('html');
+        for (const [locale, button, round] of [
+            ['ko', '#langKo', /3라운드/],
+            ['en', '#langEn', /Round 3/],
+        ]) {
+            await page.locator(button).click();
+            assert.equal(await language.getAttribute('lang'), locale);
+            assert.match(await page.locator('#roundLabel').textContent(), round);
+            assert.equal(await page.locator(button).getAttribute('aria-pressed'), 'true');
+            assert.deepEqual(await page.evaluate(readRun), before);
+            const names = (await page.locator('.offername').allTextContents()).join(' ');
+            assert.equal(/[가-힣]/u.test(names), locale === 'ko');
+        }
+        await page.locator('#soundClose').click();
+        await page.locator('#start').press('Space');
+        await page.waitForFunction((started) => {
+            const state = window.__game.state;
+            return state.phase === 'battle' && state.round === 3 && state.tick > started;
+        }, before.tick);
+        assert.deepEqual(errors, []);
+        console.log(
+            '390×844: keyboard menu, augment, buy/deploy/start; English cards/recap fit; EN→KO→EN preserved round 3, gold, units and authority; next tick advanced',
+        );
+    } finally {
+        await context.close();
+    }
+}

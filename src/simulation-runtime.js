@@ -12,6 +12,7 @@ import {
     dirty,
     consumeDirty,
     msg,
+    say,
     observePresentation,
     withoutPresentation,
     setLocalSide,
@@ -190,6 +191,11 @@ export function createSimulationRuntime(io, init) {
                 const oldState = link?.state;
                 link?.receive(message.packet);
                 if (oldState !== link?.state) schedule.resetTiming();
+            } else if (type === 'language') {
+                // Not a network command: presentation language cannot change lockstep state.
+                setLocale(message.language);
+                say('');
+                publish();
             } else if (type === 'clock') {
                 if (paused !== message.paused || speed !== message.speed) schedule.resetTiming();
                 if (!online && deployAtMs !== null && paused !== message.paused) {

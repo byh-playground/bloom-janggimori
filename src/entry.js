@@ -149,8 +149,12 @@ const PAGE = LOCALE.messages({
     },
 });
 
-LOCALE.applyPage(document, PAGE);
-document.title = PAGE.documentTitle();
+function applyLanguage() {
+    LOCALE.applyPage(document, PAGE);
+    document.title = PAGE.documentTitle();
+}
+applyLanguage();
+LOCALE.observe(applyLanguage);
 initSplash();
 const splash = document.getElementById('splash');
 const boot = createBoot({
