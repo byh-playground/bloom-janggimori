@@ -263,8 +263,15 @@ export function elementFor(seed, side, rollIndex) {
             ELEMENT_IDS.length
     ];
 }
-export function offerAugments(seed, round, owned) {
-    return AUGMENT_IDS.filter((id) => !owned.includes(id))
+// First shop has neither fused pieces nor a history to reason from. Prefer
+// playable openers, and only show a unit trait if its piece is obtainable here.
+const FIRST_COMBAT_EFFECTS = ['spawnShieldPct', 'openingReset'];
+export function offerAugments(seed, round, owned, obtainableTypes) {
+    const first = round === AUGMENT_ROUNDS[0];
+    const ranked = AUGMENT_IDS.filter((id) => {
+        const unit = AUGMENTS[id].unit;
+        return !owned.includes(id) && (!first || !unit || obtainableTypes.has(unit));
+    })
         .map((id) => ({
             id,
             rank: statelessRandom(
@@ -273,8 +280,14 @@ export function offerAugments(seed, round, owned) {
             ),
         }))
         .sort((a, b) => a.rank - b.rank || AUGMENT_IDS.indexOf(a.id) - AUGMENT_IDS.indexOf(b.id))
-        .slice(0, 3)
         .map((entry) => entry.id);
+    const offers = ranked.slice(0, 3);
+    if (!first) return offers;
+    const opener = ranked.find((id) =>
+        FIRST_COMBAT_EFFECTS.some((key) => AUGMENTS[id].effects?.[key]),
+    );
+    if (opener && !offers.includes(opener)) offers[offers.length - 1] = opener;
+    return offers;
 }
 export function countSynergies(units, side) {
     const counts = Object.fromEntries(ELEMENT_IDS.map((id) => [id, 0]));

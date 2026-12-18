@@ -100,12 +100,14 @@ export function renderProgressionUI() {
         if (dialog.open) dialog.close();
         return;
     }
+    const shopTypes = new Set(S.shops[side].filter(Boolean).map(({ t }) => t));
     const offerSig = JSON.stringify([
         LOCALE.locale,
         S.round,
         offers,
         allowed,
         roster,
+        [...shopTypes],
         document.body.dataset.skin,
     ]);
     if ($('augmentChoices').dataset.sig !== offerSig) {
@@ -114,7 +116,7 @@ export function renderProgressionUI() {
         $('augmentChoices').innerHTML = offers
             .map(
                 (id) =>
-                    `<button type="button" class="augment-choice" data-augment="${id}" ${allowed ? '' : 'disabled'}>${AUGMENTS[id].unit ? callbacks.glyph(AUGMENTS[id].unit) : `<span class="trait-icon">${augmentIcon(id)}</span>`}${augmentContent(id, roster)}</button>`,
+                    `<button type="button" class="augment-choice" data-augment="${id}" ${allowed ? '' : 'disabled'}>${AUGMENTS[id].unit ? callbacks.glyph(AUGMENTS[id].unit) : `<span class="trait-icon">${augmentIcon(id)}</span>`}${augmentContent(id, roster, false, shopTypes)}</button>`,
             )
             .join('');
         for (const button of $('augmentChoices').querySelectorAll('[data-augment]'))

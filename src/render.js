@@ -1155,16 +1155,16 @@ function drawIntent(p, unit) {
 }
 // Two-syllable callouts leave room for adjacent damage numbers.
 const PROC_CAPTION = {
-    assault: M.procAssault(),
-    guardian: M.procGuardian(),
-    steppingStone: M.procSteppingStone(),
-    quake: M.procQuake(),
-    piercing: M.procPiercing(),
-    breakthrough: M.procBreakthrough(),
-    locomotive: M.procLocomotive(),
-    reinforcements: M.procReinforcements(),
-    judgment: M.procJudgment(),
-    fragmentation: M.procFragmentation(),
+    assault: M.procAssault,
+    guardian: M.procGuardian,
+    steppingStone: M.procSteppingStone,
+    quake: M.procQuake,
+    piercing: M.procPiercing,
+    breakthrough: M.procBreakthrough,
+    locomotive: M.procLocomotive,
+    reinforcements: M.procReinforcements,
+    judgment: M.procJudgment,
+    fragmentation: M.procFragmentation,
 };
 // Multiple procs from one charging piece share the newest impact position.
 // Keep the original events intact for sound, reports and world-space effects.
@@ -1173,7 +1173,7 @@ function combatCaptions(effects) {
     const hits = [];
     for (const e of effects) {
         if (e.kind === 'augmentProc') {
-            const name = PROC_CAPTION[e.augmentId];
+            const name = PROC_CAPTION[e.augmentId]?.();
             if (!name) continue;
             const previous = chains.get(e.sourceId);
             const caption = previous ? previous.caption + ' → ' + name : name;

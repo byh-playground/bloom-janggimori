@@ -10,6 +10,7 @@ const M = LOCALE.messages({
     field: { ko: '전장', en: 'Battlefield' },
     bench: { ko: '대기석', en: 'Bench' },
     noPiece: { ko: '해당 기물 없음', en: 'No matching piece' },
+    inShop: { ko: '현재 상점에서 구매 가능', en: 'Available in this shop' },
     active: { ko: '적용 중', en: 'Active' },
     activeOnPick: { ko: '선택 즉시 적용', en: 'Applies immediately on selection' },
     activeWhenDeployed: { ko: '배치하면 적용', en: 'Applies when deployed' },
@@ -52,7 +53,7 @@ function augmentRoster(side) {
     }
     return roster;
 }
-function stockSummary(a, group, owned) {
+function stockSummary(a, group, owned, offered) {
     const field = group?.field ?? {},
         bench = group?.bench ?? {};
     const describe = (location, stars) => {
@@ -76,6 +77,10 @@ function stockSummary(a, group, owned) {
         state = 'progress';
         hint = missing > 0 ? M.needMore({ n: missing }) : M.mergeReady();
     }
+    if (!group && offered && !owned) {
+        state = 'progress';
+        hint = M.inShop();
+    }
     return `<span class="augment-stock" data-state="${state}"><b>${hint}</b> <span>${counts || M.mergeNeed({ n: MERGE_COUNT })}</span></span>`;
 }
 function augmentTierTable(a, activeStar) {
@@ -90,7 +95,7 @@ function augmentTierTable(a, activeStar) {
     return `<span class="augment-matrix">${entry(M.tier(), columns)}${rows.join('')}</span>`;
 }
 
-function augmentContent(id, roster, owned = false) {
+function augmentContent(id, roster, owned = false, shopTypes = null) {
     const a = AUGMENTS[id];
     const title = a.unit
         ? LOCALE.text(TYPES[a.unit].name) + ' · ' + LOCALE.text(a.name)
@@ -100,6 +105,10 @@ function augmentContent(id, roster, owned = false) {
     if (!a.unit) return summary;
     const group = roster[a.unit];
     const activeStars = Object.keys(group?.field ?? {}).map(Number);
-    return summary + stockSummary(a, group, owned) + augmentTierTable(a, activeStars);
+    return (
+        summary +
+        stockSummary(a, group, owned, shopTypes?.has(a.unit)) +
+        augmentTierTable(a, activeStars)
+    );
 }
 export { augmentIcon, augmentRoster, augmentContent, augmentTierTable };
