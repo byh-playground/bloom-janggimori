@@ -1293,6 +1293,11 @@ function openHelp() {
     if ($('help').open || S.phase === 'deploy') return;
     $('gameMenu').open = false;
     if ($('augmentDialog').open) $('augmentDialog').close();
+    $('gaugeGuide').textContent = M.gaugeGuide({
+        attack: ATTACK_COST,
+        move: MOVE_COST,
+        left: MOVE_COST - ATTACK_COST,
+    });
     const bossMode = S.bossMode;
     $('guideGoal').textContent = bossMode ? M.guideGoalBoss({ n: BOSS_COUNT }) : M.guideGoal();
     $('guideTime').textContent = bossMode ? M.guideTimeBoss() : M.guideTime();
@@ -1343,11 +1348,6 @@ export function initUI() {
         exit: () => $('resetBtn').click(),
     });
     $('cdHud').setAttribute('aria-label', gaugeRule());
-    $('gaugeGuide').textContent = M.gaugeGuide({
-        attack: ATTACK_COST,
-        move: MOVE_COST,
-        left: MOVE_COST - ATTACK_COST,
-    });
 }
 export function startSession(
     resetTiming,
