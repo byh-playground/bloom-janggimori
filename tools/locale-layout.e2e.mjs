@@ -52,6 +52,51 @@ function waitForShop(page, round) {
     }, round);
 }
 
+async function verifyNextPlacementGuide(page) {
+    const previous = await page.evaluate(
+        () => window.__game.state.units.find((u) => u.s === 0 && u.t !== 'k' && u.x !== null).id,
+    );
+    await page.locator('#shop button[data-i="1"]:enabled').click();
+    const newId = await page.waitForFunction(
+        () => window.__game.state.units.find((u) => u.s === 0 && u.x === null)?.id,
+    );
+    const next = await newId.jsonValue();
+    const guide = await page.evaluate(async () => {
+        const game = await import('./src/game.js');
+        const { deploymentOptions } = await import('./src/render.js');
+        return {
+            picked: game.selection,
+            pending: game.placementId,
+            options: deploymentOptions(game.get(game.selection), game.visibleOcc())?.length ?? 0,
+        };
+    });
+    assert.equal(
+        guide.picked,
+        next,
+        'A confirmed purchase must replace the old placement selection',
+    );
+    assert.equal(guide.pending, next);
+    assert.ok(guide.options > 0, 'The selected bench piece must have real board guide options');
+
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(
+        ([before, placed]) =>
+            [before, placed].every((id) =>
+                window.__game.state.units.some((u) => u.id === id && u.x !== null),
+            ),
+        [previous, next],
+    );
+    const remaining = await page.evaluate(async () => {
+        const { selection, placementId } = await import('./src/game.js');
+        return { selection, placementId };
+    });
+    assert.deepEqual(remaining, { selection: null, placementId: null });
+    console.log(
+        '390×844 extra purchase: old selection replaced, legal guide visible, second place',
+    );
+}
+
 export async function verifyLocaleAndLayout(browser, pages) {
     const context = await browser.newContext({
         viewport: { width: 390, height: 844 },
@@ -89,6 +134,7 @@ export async function verifyLocaleAndLayout(browser, pages) {
                 (unit) => unit.s === 0 && unit.t !== 'k' && unit.x != null,
             ),
         );
+        await verifyNextPlacementGuide(page);
         await page.keyboard.press('KeyF');
         await page.keyboard.press('KeyF');
         await page.locator('#start[data-coach="true"]').click();
