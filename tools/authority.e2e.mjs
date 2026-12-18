@@ -122,7 +122,9 @@ try {
     await embedded.close();
 
     await verifyLocaleAndLayout(browser, pages);
-    await verifyWorkerDuel(browser, base, process.env.JANGGI_TEST_CARRIER === 'loopback');
+    const loopback = process.env.JANGGI_TEST_CARRIER === 'loopback';
+    await verifyWorkerDuel(browser, base, loopback);
+    await verifyWorkerDuel(browser, base, loopback, { timeout: true });
 } finally {
     clearTimeout(deadline);
     await browser?.close();

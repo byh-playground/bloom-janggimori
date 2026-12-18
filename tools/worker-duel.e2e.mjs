@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function verifyWorkerDuel(browser, base, loopback) {
+export async function verifyWorkerDuel(browser, base, loopback, { timeout = false } = {}) {
     const page = await browser.newPage({ viewport: { width: 820, height: 870 } });
     try {
         await page.goto(base + '/frames.html');
@@ -118,10 +118,59 @@ export async function verifyWorkerDuel(browser, base, loopback) {
                         close: () => peer.close(),
                     };
                     const { startOnlineRuntime } = await import('/src/online-runtime.js');
-                    window.testDuel = await startOnlineRuntime(room);
+                    const starting = startOnlineRuntime(room);
+                    window.testEntryMask = document.querySelector('#connectionDialog').open;
+                    window.testDuel = await starting;
+                    window.testEntryMs = performance.now();
                 }),
             ),
         );
+        for (const frame of peers) {
+            assert.equal(await frame.evaluate(() => window.testEntryMask), true);
+            await frame.locator('#connectionDialog').waitFor({ state: 'hidden' });
+        }
+        if (timeout) {
+            for (const [index, frame] of peers.entries()) {
+                await frame.locator('#augmentClock').waitFor({ state: 'visible' });
+                assert.match(
+                    await frame.locator('#augmentClock').textContent(),
+                    index === 0 ? /배치 [1-9]0?초/ : /Plan [1-9]0?s/,
+                );
+            }
+            const observed = await Promise.all(
+                peers.map(async (frame) => {
+                    await frame.waitForFunction(
+                        () => window.__game.state.phase === 'battle',
+                        undefined,
+                        {
+                            timeout: 20_000,
+                        },
+                    );
+                    return frame.evaluate(() => {
+                        const s = window.__game.state;
+                        return {
+                            elapsed: s.shopElapsedTicks,
+                            ready: s.ready,
+                            augments: s.augments,
+                            units: s.units.map((u) => u.id),
+                            benches: s.units.filter((u) => u.x === null).length,
+                            shopsFilled: s.shops.every((shop) => shop.every(Boolean)),
+                        };
+                    });
+                }),
+            );
+            assert.deepEqual(observed[0], observed[1]);
+            assert.equal(observed[0].elapsed, 100);
+            assert.deepEqual(observed[0].ready, [true, true]);
+            assert.deepEqual(
+                observed[0].augments.map((set) => set.length),
+                [1, 1],
+            );
+            assert.equal(observed[0].benches, 0);
+            assert.equal(observed[0].shopsFilled, true);
+            console.log('Timed native duel: both seats left prep after 100 ticks with no auto-buy');
+            return;
+        }
         // Both iframes share one physical Playwright pointer. Dispatch UI actions
         // in order so two pointer moves cannot steal one another's purchase.
         for (const [side, frame] of peers.entries()) {

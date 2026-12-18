@@ -8,6 +8,7 @@ import { finishFocus } from './finish-focus.js';
 import { actionDisplay, gaugeLabel, secondsLeft } from './action-display.js';
 import {
     S,
+    TIME,
     emitPresentation,
     localSide,
     setLocalSide,
@@ -180,6 +181,7 @@ const M = LOCALE.messages({
     ended: { ko: '종료', en: 'Ended' },
     deploying: { ko: '등장', en: 'Deploying' },
     bossPrep: { ko: '보스전 준비', en: 'Boss Prep' },
+    planningTime: { ko: ({ n }) => `배치 ${n}초`, en: ({ n }) => `Plan ${n}s` },
     secretDeploy: { ko: '비밀 배치', en: 'Secret Deploy' },
     me: { ko: '나', en: 'You' },
     choMe: { ko: '초 · 나', en: 'Cho · You' },
@@ -632,6 +634,14 @@ function renderUI() {
     }
     const phaseShop = S.phase === 'shop';
     const shop = canEditInputs();
+    const timedPlan = S.online && phaseShop && S.shopLimitTicks > 0;
+    const planRemaining = timedPlan ? Math.max(0, S.shopLimitTicks - S.shopElapsedTicks) : 0;
+    const planText = timedPlan
+        ? M.planningTime({ n: Math.ceil((planRemaining * TIME.stepMs) / 1000) })
+        : '';
+    document.body.classList.toggle('timed-plan', timedPlan);
+    $('augmentClock').hidden = !timedPlan;
+    if ($('augmentClock').textContent !== planText) $('augmentClock').textContent = planText;
     $('gold').textContent = `${S.gold[localSide]}G`;
     $('battleGold').textContent = `${S.gold[localSide]}G`;
     $('battleGold').hidden = phaseShop;
@@ -649,8 +659,9 @@ function renderUI() {
         : raid
           ? M.roundBoss({ round: S.round })
           : M.round({ round: S.round });
-    $('clock').textContent =
-        S.phase === 'battle'
+    const clockText =
+        planText ||
+        (S.phase === 'battle'
             ? arena?.done
                 ? M.waiting()
                 : M.seconds({ n: (Math.max(0, durationMs - S.elapsedMs) / 1000).toFixed(1) })
@@ -660,13 +671,17 @@ function renderUI() {
                 ? M.deploying()
                 : raid
                   ? M.bossPrep()
-                  : M.secretDeploy();
+                  : M.secretDeploy());
+    const clock = $('clock');
+    if (clock.textContent !== clockText) clock.textContent = clockText;
     $('timerBar').style.width =
-        (S.phase === 'battle'
-            ? 100 * (1 - S.elapsedMs / durationMs)
-            : S.phase === 'end'
-              ? 0
-              : 100) + '%';
+        (timedPlan
+            ? (100 * planRemaining) / S.shopLimitTicks
+            : S.phase === 'battle'
+              ? 100 * (1 - S.elapsedMs / durationMs)
+              : S.phase === 'end'
+                ? 0
+                : 100) + '%';
     for (let s = 0; s < 2; s++) {
         const k = s === 1 && raid ? bossFor(localSide) : king(s === 0 ? localSide : 1 - localSide);
         const max = k ? unitStat(k, 'hp') : raid.hp;
@@ -724,11 +739,7 @@ function renderUI() {
                 const count = starters[t] ?? 0;
                 const merge = count >= MERGE_COUNT - 1;
                 const chain = merge && (pairs[t] ?? 0) >= MERGE_COUNT - 1;
-                const disabled =
-                    !shop ||
-                    mergePending ||
-                    S.gold[localSide] < cost ||
-                    (pending.length >= BENCH && !merge);
+                const disabled = !shop || mergePending || !canBuyOffer(t, pending.length, merge);
                 // Buying the third copy consumes it. The survivor's own element is retained.
                 const threshold =
                     !disabled &&
@@ -969,15 +980,22 @@ const HOLD_MS = 450;
 const DRAG_DISTANCE_PX = 7;
 let drag = null;
 let suppressClick = false;
+function canBuyOffer(type, benchCount, canMerge) {
+    return S.gold[localSide] >= buyCost(localSide, type) && (benchCount < BENCH || canMerge);
+}
 function validDrag() {
-    return (
-        canEditInputs() &&
-        !mergePending &&
-        drag.round === S.round &&
-        (drag.index == null
-            ? get(drag.unit.id)?.x === null
-            : drag.offer === S.shops[localSide][drag.index])
-    );
+    if (!canEditInputs() || mergePending || drag.round !== S.round) return false;
+    if (drag.index === null) return get(drag.unit.id)?.x === null;
+    const offer = S.shops[localSide][drag.index];
+    if (
+        !offer ||
+        drag.shopGeneration !== S.shopGeneration?.[localSide] ||
+        drag.unit.t !== offer.t ||
+        drag.unit.element !== offer.element
+    )
+        return false;
+    const benchCount = ownUnits(localSide).filter((u) => u.x === null).length;
+    return canBuyOffer(offer.t, benchCount, shopMerges(localSide, drag.index));
 }
 function clearDrag() {
     clearTimeout(drag.timer);
@@ -1008,17 +1026,17 @@ function startDrag(e) {
         x: e.clientX,
         y: e.clientY,
         mode: 'press',
-        el,
     };
     if (index === null) return;
-    drag.offer = S.shops[localSide][index];
+    drag.shopGeneration = S.shopGeneration?.[localSide];
     drag.timer = setTimeout(() => {
         if (!validDrag()) return cancelDrag();
         drag.mode = 'info';
         ShopFusion.clear();
         suppressClick = true;
         toggleDetail(false);
-        showShopTip(index, el.getBoundingClientRect(), glyph);
+        const card = $('shop').querySelector(`[data-i="${index}"]`);
+        if (card) showShopTip(index, card.getBoundingClientRect(), glyph);
     }, HOLD_MS);
 }
 function moveDrag(e) {
@@ -1028,7 +1046,6 @@ function moveDrag(e) {
         if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAG_DISTANCE_PX) return;
         clearTimeout(drag.timer);
         suppressClick = true;
-        if (drag.el.disabled) return cancelDrag();
         drag.mode = 'move';
         ShopFusion.clear();
         if (drag.index === null) select(drag.unit.id);

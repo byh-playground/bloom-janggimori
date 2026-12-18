@@ -102,6 +102,9 @@ const M = LOCALE.messages({
     shopUnlocked: { ko: '상점 잠금 해제', en: 'Shop unlocked' },
 });
 export const TICK_RATE = 10;
+const ONLINE_SHOP_LIMIT_TICKS = 10 * TICK_RATE;
+const SHOP_SIZE = 5;
+const RNG_RANGE = 4294967296;
 export const FRAGMENT_FLIGHT_MS = 500;
 const SUMMON_FLIGHT_MS = 400;
 export const DEPLOYMENT = { flightMs: 480, staggerMs: 100, settleMs: 120 };
@@ -597,12 +600,16 @@ export function toggleLock(s) {
     invalidate();
     return true;
 }
+const nextRandomSeed = (value) => (Math.imul(value, 1664525) + 1013904223) >>> 0;
 function rng() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
+    seed = nextRandomSeed(seed);
+    return seed / RNG_RANGE;
 }
-function roll() {
-    let r = rng();
+function shopSeedAfterBlock(value) {
+    for (let slot = 0; slot < SHOP_SIZE; slot++) value = nextRandomSeed(value);
+    return value;
+}
+function roll(r) {
     for (const [t, p] of ODDS) {
         r -= p;
         if (r < 0) return t;
@@ -610,10 +617,16 @@ function roll() {
     return 'r';
 }
 function rollShop(side, focused = false) {
-    const shop = Array.from({ length: 5 }, () => ({
-        t: roll(),
+    let typeSeed = S.shopTypeSeeds[side];
+    const shop = Array.from({ length: SHOP_SIZE }, () => ({
+        t: roll(S.online ? (typeSeed = nextRandomSeed(typeSeed)) / RNG_RANGE : rng()),
         element: elementFor(S.matchSeed, side, ++S.elementRolls[side]),
     }));
+    S.shopGeneration[side]++;
+    // Online seats get alternating blocks of five draws from the original
+    // stream: same opening offers, no dependency on the other seat's rerolls.
+    // Solo keeps its previous deterministic stream, including AI.
+    if (S.online) S.shopTypeSeeds[side] = shopSeedAfterBlock(typeSeed);
     const minimum = focused ? hasAugment(side, 'recruitElementCount') : 0;
     if (minimum) {
         const counts = synergyCounts(side);
@@ -1282,6 +1295,7 @@ function reset(useSeed = 1, { online = false, round = 1, bossMode = false } = {}
         ready: [false, false],
         pending: [null, null],
         deployElapsedMs: 0,
+        shopElapsedTicks: 0,
         round,
         roundStartTick: 0,
         get timeMs() {
@@ -1298,6 +1312,8 @@ function reset(useSeed = 1, { online = false, round = 1, bossMode = false } = {}
         shops: [[], []],
         matchSeed: seed,
         elementRolls: [0, 0],
+        shopGeneration: [0, 0],
+        shopTypeSeeds: [seed, shopSeedAfterBlock(seed)],
         augments: [[], []],
         augmentOffers: [[], []],
         rerollUsed: [false, false],
@@ -1318,6 +1334,8 @@ function reset(useSeed = 1, { online = false, round = 1, bossMode = false } = {}
         tick: 0,
     };
     S.shops = [rollShop(0), S.bossMode ? [] : rollShop(1)];
+    // Start combat randomness at the legacy post-opening-shop position.
+    if (S.online) seed = S.shopTypeSeeds[0];
     S.units.push(unit('k', 0, 1, 4, 8));
     if (!S.bossMode) S.units.push(unit('k', 1, 1, 4, 1));
     prepareRaid();
@@ -1399,6 +1417,7 @@ function endRound() {
     S.phase = 'shop';
     emitPresentation({ kind: 'phase', phase: S.phase });
     S.ready = [false, false];
+    S.shopElapsedTicks = 0;
     S.deployElapsedMs = 0;
     S.round++;
     S.rerollUsed = [false, false];
@@ -1586,6 +1605,30 @@ export function applyShopCommand(side, command) {
     return false;
 }
 
+// Called once per confirmed online shop frame, after its ordered commands.
+export function advanceOnlineShop() {
+    if (!S.online || S.phase !== 'shop') return;
+    S.shopElapsedTicks++;
+    invalidate();
+    if (S.ready.every(Boolean)) {
+        beginDeployment();
+        return;
+    }
+    if (S.shopElapsedTicks !== ONLINE_SHOP_LIMIT_TICKS) return;
+    for (const side of [0, 1]) {
+        const augment = S.augmentOffers[side][0];
+        if (augment) chooseAugment(side, augment);
+        // Every canonical merge consumes two live units. Always reuse the
+        // existing first keeper so chaining and effects match manual choice.
+        while (S.pending[side]) {
+            if (!chooseMerge(S.pending[side].eligible[0], side))
+                throw new Error('Invalid pending merge at online shop deadline');
+        }
+        S.ready[side] = true;
+    }
+    beginDeployment();
+}
+
 export function advanceDeployment() {
     if (!S.online || S.phase !== 'deploy') return;
     S.deployElapsedMs = Math.min(deploymentDurationMs, S.deployElapsedMs + STEP_MS);
@@ -1614,6 +1657,9 @@ export function projectMatch() {
         online: S.online,
         bossMode: S.bossMode,
         deployElapsedMs: S.deployElapsedMs,
+        shopElapsedTicks: S.shopElapsedTicks,
+        shopLimitTicks: S.online ? ONLINE_SHOP_LIMIT_TICKS : 0,
+        shopGeneration: S.shopGeneration,
         winner: S.winner,
         lastRound: S.lastRound,
         units: S.units,
@@ -1876,6 +1922,10 @@ export function validMatchState(snapshot) {
         !Number.isFinite(state.deployElapsedMs) ||
         state.deployElapsedMs < 0 ||
         state.deployElapsedMs > deploymentDurationMs ||
+        !Number.isSafeInteger(state.shopElapsedTicks) ||
+        state.shopElapsedTicks < 0 ||
+        state.shopElapsedTicks > ONLINE_SHOP_LIMIT_TICKS ||
+        (state.phase === 'shop' && state.shopElapsedTicks === ONLINE_SHOP_LIMIT_TICKS) ||
         !Array.isArray(state.units) ||
         state.units.length > 5000
     )
@@ -1908,6 +1958,11 @@ export function validMatchState(snapshot) {
         state.matchSeed < 1 ||
         state.matchSeed > 0xffffffff ||
         !pair(state.elementRolls, (n) => Number.isSafeInteger(n) && n >= 0) ||
+        !pair(state.shopGeneration, (n) => Number.isSafeInteger(n) && n >= 0) ||
+        state.shopGeneration[0] < 1 ||
+        state.shopGeneration[1] < (state.bossMode ? 0 : 1) ||
+        !pair(state.shopTypeSeeds, (n) => Number.isInteger(n) && n >= 0 && n < RNG_RANGE) ||
+        state.elementRolls.some((n, side) => n !== SHOP_SIZE * state.shopGeneration[side]) ||
         !pair(state.rerollUsed, (v) => typeof v === 'boolean') ||
         !pair(
             state.augmentUses,

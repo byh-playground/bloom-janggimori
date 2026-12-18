@@ -35,16 +35,26 @@ const M = LOCALE.messages({
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
+export async function startOnlineRuntime(room, { autoMatch = false, entry = {} } = {}) {
     const screen = $('gameScreen');
-    const epoch = await switchArena(false);
+    const dialog = $('connectionDialog');
+    const timing = { ...entry, runtimeAtMs: performance.now() };
+    $('connectionTitle').textContent = M.checkingConnection();
+    $('connectionMessage').textContent = M.preparingField();
+    $('connectionRetry').hidden = true;
+    $('connectionExit').disabled = true;
+    $('connectionCopy').disabled = true;
+    dialog.oncancel = (event) => event.preventDefault();
+    if (!dialog.open) dialog.showModal();
+    const epoch = await switchArena(false, dialog);
     if (epoch === null) {
+        if (dialog.open) dialog.close();
         room.close();
         return null;
     }
+    timing.arenaAtMs = performance.now();
     const role = room.localPlayerId === 'a' ? 'host' : 'guest';
     const seed = hashBytes(encoder.encode(room.sessionId)) || 1;
-    const dialog = $('connectionDialog');
     const session = {
         status: 'connecting',
         tick: 0,
@@ -131,7 +141,8 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
         if (decoder.decode(bytes) === 'leave' && S.phase !== 'end') fail(M.peerLeft());
     });
     window.addEventListener('pagehide', dispose, { once: true });
-    dialog.oncancel = (event) => event.preventDefault();
+    $('connectionExit').disabled = false;
+    $('connectionCopy').disabled = false;
     $('connectionCopy').textContent = M.copyConnection();
     $('connectionDiagnostics').hidden = true;
     $('connectionExit').onclick = () => leave();
@@ -146,6 +157,14 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
                 session: session.status,
                 round: S.round,
                 tick: session.tick,
+                entry: Object.fromEntries(
+                    Object.entries(timing).map(([key, value]) => [
+                        key,
+                        typeof value === 'number'
+                            ? Math.round(value - (timing.requestedAtMs ?? timing.runtimeAtMs))
+                            : value,
+                    ]),
+                ),
                 events,
             },
             null,
@@ -179,6 +198,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
             invalidate();
         }
         if (phase === 'playing') {
+            timing.inputEnabledAtMs ??= performance.now();
             if (dialog.open) dialog.close();
             return;
         }
@@ -208,6 +228,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
                 online: controls,
                 submit: (command) => controls.submit(command),
                 onHost(simulationHost) {
+                    timing.authorityAtMs = performance.now();
                     host = simulationHost;
                     network = bindSimulationPacketTransport({
                         id: linkId,
@@ -216,7 +237,10 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
                         onError: () => fail(M.syncError()),
                     });
                 },
-                present: presentConnection,
+                present() {
+                    timing.firstFrameAtMs ??= performance.now();
+                    presentConnection();
+                },
                 onError(error) {
                     record('runtime-error', error.name);
                     fail(M.syncError());
@@ -226,12 +250,13 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
                     else if (event.type === 'session') {
                         if (event.status !== session.status) invalidate();
                         Object.assign(session, event);
+                        if (event.tick > 0) timing.firstConfirmedTickAtMs ??= performance.now();
                     } else if (event.type === 'diagnostic')
                         record(event.event.type, event.event.reason);
                     else if (event.type === 'command-result' && event.id === pending) {
                         pending = 0;
                         invalidate();
-                        if (!event.accepted)
+                        if (event.accepted === false)
                             emitPresentation({ kind: 'denied', side: role === 'host' ? 0 : 1 });
                     }
                 },
@@ -242,6 +267,7 @@ export async function startOnlineRuntime(room, { autoMatch = false } = {}) {
             return null;
         }
     } catch (error) {
+        if (dialog.open) dialog.close();
         dispose();
         throw error;
     }

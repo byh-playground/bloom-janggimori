@@ -134,6 +134,7 @@ export function createOnlineLobby() {
             return;
         }
         stopPresence();
+        const entry = { requestedAtMs: performance.now(), kind };
         const current = { controller: new AbortController(), room: null };
         attempt = current;
         $('onlineChoices').hidden = true;
@@ -159,6 +160,7 @@ export function createOnlineLobby() {
                           version: NETWORK_VERSION,
                       };
             if (attempt !== current) return;
+            entry.signalingAtMs = performance.now();
             $('onlineLobbyStatus').textContent = M.connecting();
             const room = await createNostrRoom({
                 ...ROOM_OPTIONS,
@@ -176,17 +178,19 @@ export function createOnlineLobby() {
                 return;
             }
             current.room = room;
+            entry.roomCreatedAtMs = performance.now();
             if (kind === 'host') {
                 showInvite(room.room);
                 $('onlineLobbyStatus').textContent = M.waitingFriend();
             }
             await room.opened;
+            entry.rtcOpenAtMs = performance.now();
             if (attempt !== current) return;
             attempt = null;
             stopPresence();
             dialog.close();
             try {
-                await startOnlineRuntime(room, { autoMatch: kind === 'auto' });
+                await startOnlineRuntime(room, { autoMatch: kind === 'auto', entry });
             } catch (error) {
                 room.close();
                 viewState.returnHome();

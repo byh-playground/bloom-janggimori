@@ -59,7 +59,9 @@ export function createSimulationRuntime(io, init) {
         if (!online) return;
         const applied = session.getCommandSequences();
         if (commandId && applied[init.role] >= commandId.sequence) {
-            io.emit({ type: 'command-result', id: commandId.id, accepted: true });
+            // A recovered snapshot can acknowledge the sequence without replaying
+            // this command locally. Do not fabricate a gameplay result in that case.
+            io.emit({ type: 'command-result', id: commandId.id, accepted: commandId.accepted });
             commandId = null;
         }
         const status = session.status;
@@ -118,7 +120,10 @@ export function createSimulationRuntime(io, init) {
                     if (frame.resimulating || frame.maintenance || frame.predicted) {
                         return withoutPresentation(() => matchAdapter.step(frame));
                     }
-                    return matchAdapter.step(frame);
+                    return matchAdapter.step(frame, (role, sequence, accepted) => {
+                        if (role === init.role && commandId?.sequence === sequence)
+                            commandId.accepted = accepted;
+                    });
                 },
                 load(bytes, context) {
                     matchAdapter.load(bytes, context);
