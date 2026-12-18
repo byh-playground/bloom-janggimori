@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 import { verifyWorkerDuel } from './worker-duel.e2e.mjs';
+import { verifyLocaleAndLayout } from './locale-layout.e2e.mjs';
 
 const out = await mkdtemp(join(tmpdir(), 'janggimori-authority-'));
 const mime = {
@@ -117,6 +118,7 @@ try {
     );
     await embedded.close();
 
+    await verifyLocaleAndLayout(browser, pages);
     await verifyWorkerDuel(browser, base, process.env.JANGGI_TEST_CARRIER === 'loopback');
 } finally {
     clearTimeout(deadline);

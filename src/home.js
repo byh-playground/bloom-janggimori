@@ -1,6 +1,6 @@
 import { LOCALE } from './i18n.js';
 import { $ } from './view-state.js';
-import { MOTTO, titleMark } from './title-mark.js';
+import { titleMotto, titleMark } from './title-mark.js';
 
 const M = LOCALE.messages({
     gameTitle: { ko: '장기모리', en: 'Janggimori' },
@@ -43,9 +43,8 @@ export function initHome() {
     const icon = (raw) =>
         `<svg viewBox="0 0 32 32" aria-hidden="true" stroke="#442f43" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.5">${raw}</svg>`;
     menu.querySelector('.menu-stage').insertAdjacentHTML('afterbegin', valley());
-    menu.querySelector('h1').setAttribute('aria-label', M.gameTitle());
     menu.querySelector('h1').innerHTML = titleMark();
-    menu.querySelector('.menu-brand p').textContent = MOTTO;
+    renderHomeLanguage();
     $('menuStart').insertAdjacentHTML(
         'afterbegin',
         icon('<path d="M8 6Q8 2 12 5L27 14Q30 16 27 18L12 27Q8 30 8 26Z" fill="#fff"/>'),
@@ -62,10 +61,16 @@ export function initHome() {
             '<path d="M3 21V27H29V21 M16 4V21 L9 14 M16 21L23 14" stroke-width="3.5" fill="none"/>',
         ),
     );
-    $('menuSettings').setAttribute('aria-label', M.settings());
     $('menuSettings').innerHTML = icon(
         '<path d="M13 2H19L20 6L23 7L27 6L30 11L27 15V17L30 21L27 26L23 25L20 26L19 30H13L12 26L9 25L5 26L2 21L5 17V15L2 11L5 6L9 7L12 6Z" fill="#85bcea"/><circle cx="16" cy="16" r="5" fill="#fff"/>',
     );
+}
+
+export function renderHomeLanguage() {
+    const menu = $('mainMenu');
+    menu.querySelector('h1').setAttribute('aria-label', M.gameTitle());
+    menu.querySelector('.menu-brand p').textContent = titleMotto();
+    $('menuSettings').setAttribute('aria-label', M.settings());
 }
 
 export function showCast(portraits) {

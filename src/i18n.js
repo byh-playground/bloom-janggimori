@@ -26,7 +26,35 @@ const options = {
           }),
 };
 
-const browserLocale = createLocale(options);
+const listeners = new Set();
+const browserLocale = createLocale(
+    BROWSER
+        ? {
+              ...options,
+              location: {
+                  get search() {
+                      return location.search;
+                  },
+                  get href() {
+                      return location.href;
+                  },
+                  // GameKit still resolves and persists the locale. Only the page's
+                  // navigation port changes: switching language must not remount a match.
+                  replace(href) {
+                      const language = new URL(href).searchParams.get('lang');
+                      try {
+                          history.replaceState(history.state, '', href);
+                      } catch {
+                          // An embedded host may restrict history without restricting rendering.
+                      }
+                      if (language === activeLocale.locale) return;
+                      setLocale(language);
+                      for (const listener of listeners) listener(language);
+                  },
+              },
+          }
+        : options,
+);
 let activeLocale = browserLocale;
 
 // Runtime phrases are presentation-only. A dedicated Worker has no saved page locale.
@@ -61,6 +89,9 @@ export const LOCALE = {
     },
     number: (...args) => activeLocale.number(...args),
     plural: (...args) => activeLocale.plural(...args),
-    applyPage: browserLocale.applyPage,
+    applyPage: (...args) => activeLocale.applyPage(...args),
+    observe(listener) {
+        listeners.add(listener);
+    },
     choose: browserLocale.choose,
 };

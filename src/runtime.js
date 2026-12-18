@@ -6,6 +6,7 @@ import {
     emitPresentation,
     applyMatchProjection,
     deploymentDurationMs,
+    say,
 } from './game.js';
 import { drawBoard, configureArenaCamera, clearPreview } from './render.js';
 import { startSession, renderUI } from './ui.js';
@@ -19,6 +20,11 @@ import { readPresentation, SIMULATION_FRAME_BYTES } from './simulation-frame.js'
 let current;
 let generation = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+export function updateSimulationLanguage(language) {
+    say('');
+    current?.host?.send({ type: 'language', language });
+}
+
 export async function stopSimulation(expectedEpoch = generation) {
     if (expectedEpoch !== generation) return;
     const running = current;
@@ -52,7 +58,14 @@ export async function switchArena(preview) {
 
 export async function launchSimulation(epoch, init, hooks = {}) {
     if (epoch !== generation) return null;
-    const running = { host: null, frame: 0, received: null, paused: null, speed: 1 };
+    const running = {
+        host: null,
+        frame: 0,
+        received: null,
+        paused: null,
+        speed: 1,
+        language: LOCALE.locale,
+    };
     current = running;
     const preview = init.mode === 'preview';
     let revision = -1;
@@ -79,7 +92,7 @@ export async function launchSimulation(epoch, init, hooks = {}) {
             runtimeModuleUrl,
             workerUrl,
             frameBytes: SIMULATION_FRAME_BYTES,
-            init: { ...init, language: LOCALE.locale, reducedMotion: reducedMotion.matches },
+            init: { ...init, language: running.language, reducedMotion: reducedMotion.matches },
             onEvent(event) {
                 if (epoch !== generation) return;
                 if (event.type === 'effect') {
@@ -102,6 +115,8 @@ export async function launchSimulation(epoch, init, hooks = {}) {
         }
         running.host = host;
         hooks.onHost?.(host);
+        if (running.language !== LOCALE.locale)
+            host.send({ type: 'language', language: LOCALE.locale });
         sendClock();
         document.addEventListener('visibilitychange', sendClock);
         running.cleanup = () => document.removeEventListener('visibilitychange', sendClock);

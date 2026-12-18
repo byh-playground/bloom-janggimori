@@ -252,8 +252,12 @@ function bindControls() {
         dialog.showModal();
         void unlockMusic();
     };
-    $('langKo').setAttribute('aria-pressed', String(LOCALE.locale === 'ko'));
-    $('langEn').setAttribute('aria-pressed', String(LOCALE.locale === 'en'));
+    const refreshLanguage = () => {
+        $('langKo').setAttribute('aria-pressed', String(LOCALE.locale === 'ko'));
+        $('langEn').setAttribute('aria-pressed', String(LOCALE.locale === 'en'));
+    };
+    refreshLanguage();
+    LOCALE.observe(refreshLanguage);
     $('langKo').onclick = () => LOCALE.choose('ko');
     $('langEn').onclick = () => LOCALE.choose('en');
     $('menuSettings').onclick = () => open($('menuSettings'));

@@ -1190,6 +1190,36 @@ body.battle-mode #gameScreen .team .team-wallet-line:has(#battleGold:not([hidden
     width: 100%;
 }
 
+/* Keep the full localized name and the amount in separate rows on small cards. */
+@media (orientation: portrait), (max-width: 540px) {
+    #gameScreen .offer .offer-caption {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 2px 3px;
+        justify-items: center;
+    }
+    #gameScreen .offer .offername {
+        font-size: clamp(9px, 2.8vw, 11px);
+        line-height: 1.15;
+        text-align: center;
+    }
+    #gameScreen .offer .offer-caption .coinlabel {
+        justify-self: center;
+        font-size: 10px;
+        line-height: 1.15;
+    }
+    #gameScreen .offer .offer-caption .coinlabel::before {
+        width: 10px;
+        height: 10px;
+    }
+}
+#gameScreen .arena-context:has(#roundRecap:not([hidden])) {
+    grid-template-rows: 28px minmax(0, 1fr);
+}
+#gameScreen .arena-context #roundRecap {
+    height: 28px;
+    margin-right: 0;
+}
+
 /* Charge takes priority over the repeated cost reminder in a narrow chip. */
 #gameScreen .arena-context .cd-chip {
     container-type: inline-size;
