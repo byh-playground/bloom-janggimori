@@ -529,25 +529,6 @@ function hasPlacement(t, board) {
     return false;
 }
 
-// Blur everything on the board except the keeper candidates A/B, so the
-// choice point is where the two pieces stand out.
-function paintMergeBlur() {
-    const blur = $('mergeBlur');
-    const candidates = mergePending
-        ? mergePending.eligible.map(get).filter((u) => u && u.x !== null)
-        : [];
-    blur.hidden = candidates.length < 2;
-    if (blur.hidden) return;
-    const scale = blur.clientWidth / CW;
-    blur.style.setProperty('--r', 80 * scale + 'px');
-    candidates.slice(0, 2).forEach((u, i) => {
-        const p = proj(u.x, u.y);
-        const name = i ? '--b' : '--a';
-        blur.style.setProperty(name + 'x', p.x * scale + 'px');
-        blur.style.setProperty(name + 'y', (p.y - 36) * (blur.clientHeight / CH) + 'px');
-    });
-}
-
 function mergeSummary(roster, counts) {
     const candidates = deploymentOptions(null, visibleOcc());
     if (!candidates) return '';
@@ -824,7 +805,6 @@ function renderUI() {
     $('benchCount').textContent = `${pending.length} / ${BENCH}`;
     const mergePanel = $('mergeMsg');
     mergePanel.classList.toggle('show', !!mergePending);
-    paintMergeBlur();
     mergePanel.inert = !shop;
     const comparison = mergePending ? mergeSummary(roster, counts) : '';
     if (mergePanel.dataset.comparison !== comparison) {
