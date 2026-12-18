@@ -60,7 +60,7 @@ export class ShopFusion {
     }
 
     // Buying is always one tap: with a single field piece the merge spot is
-    // fixed, and with two the keeper choice (with its blur) comes after buying.
+    // fixed, and with two the keeper choice (with its dimming) comes after buying.
     static allowBuy() {
         this.clear();
         return true;
