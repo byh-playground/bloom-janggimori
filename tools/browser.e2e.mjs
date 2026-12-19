@@ -502,7 +502,11 @@ try {
         { timeout: 25000 },
     );
     assert.ok(await page.evaluate(() => window.__game.state.tick > 0));
-    await page.locator('#tutorialExit').click();
+    const completion = page.locator('#tutorialGoal[data-stage="done"]');
+    await completion.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#tutorialExit').isHidden(), true);
+    assert.equal(await completion.locator('.tutorial-countdown').isVisible(), true);
+    await completion.waitFor({ state: 'hidden', timeout: 8000 });
     assert.equal(
         await page.evaluate(() => localStorage.getItem('janggimori.tutorial.completed')),
         '1',
