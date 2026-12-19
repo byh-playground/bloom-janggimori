@@ -76,8 +76,8 @@ const PAGE = LOCALE.messages({
     toShop: { ko: '상점으로', en: 'Back to Shop' },
     tacticalAugment: { ko: '전술 증강', en: 'Tactical Augment' },
     augmentPrompt: {
-        ko: '하나를 고르세요. 기물별 효과는 2성부터 적용돼요.',
-        en: 'Choose one. Piece effects apply from 2 stars.',
+        ko: '하나를 고르세요.',
+        en: 'Choose one.',
     },
     exitToMainMenu: { ko: '메인으로 나가기', en: 'Exit to Main Menu' },
     fiveElementsSynergy: { ko: '오행 시너지', en: 'Five Elements Synergy' },
