@@ -937,7 +937,6 @@ function renderUI() {
     if (viewState.shopDrag && S.online) viewState.shopDrag.unit = shopPiece(localSide, drag.index);
     const candidate = viewState.shopDrag?.unit ?? get(selection);
     const picked = isVisible(candidate) ? candidate : null;
-    renderTutorial();
     if (shop && placementId && selection !== placementId && !viewState.shopDrag)
         $('boardHint').textContent = M.tapToDeploy({
             name: textOf(TYPES[get(placementId).t].name),
@@ -947,6 +946,7 @@ function renderUI() {
             ? M.dropToMerge()
             : M.dropToBuyDeploy();
     if (mergePending) $('boardHint').textContent = M.chooseMergeKeeper();
+    renderTutorial(!!viewState.shopDrag || !!mergePending);
     $('boardHint').title = $('boardHint').textContent;
     const inspected = picked || king(localSide);
     const shown = projectedUnit(inspected);

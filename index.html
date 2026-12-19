@@ -143,7 +143,7 @@
                     <div class="game-menu-pop">
                         <strong
                             ><span data-i18n="gameTitle">장기모리</span>
-                            <span id="version">v0.31.3</span></strong
+                            <span id="version">v0.31.4</span></strong
                         >
                         <button
                             class="small"
@@ -170,6 +170,15 @@
             </header>
             <main class="layout">
                 <section class="panel board-panel">
+                    <div id="tutorialGoal" class="tutorial-goal" hidden>
+                        <div class="tutorial-objective" role="status" aria-atomic="true">
+                            <span class="goal-phase"
+                                ><span id="tutorialName"></span> <b id="tutorialStep"></b
+                            ></span>
+                            <strong id="tutorialAction"></strong>
+                        </div>
+                        <button id="tutorialExit" type="button" hidden></button>
+                    </div>
                     <div class="field">
                         <div class="arena-camera" id="arenaCamera">
                             <canvas
@@ -284,14 +293,7 @@
                                     >기물을 사서 내 진영에 놓아 보세요.</span
                                 >
                                 <span id="shopFusionStatus" role="status" hidden></span>
-                                <button
-                                    id="tutorialExit"
-                                    class="tutorial-exit"
-                                    hidden
-                                    data-i18n="skip"
-                                >
-                                    건너뛰기
-                                </button>
+
                                 <button
                                     id="quickSell"
                                     type="button"

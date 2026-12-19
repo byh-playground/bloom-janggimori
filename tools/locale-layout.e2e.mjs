@@ -133,7 +133,7 @@ export async function verifyLocaleAndLayout(browser, pages) {
         await page.keyboard.press('1');
         await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
         await page.locator('#shop[data-coach]').waitFor({ state: 'visible' });
-        assert.match(await page.locator('#boardHint').textContent(), /1\/5/);
+        assert.match(await page.locator('#tutorialStep').textContent(), /1\/5/);
         await page.keyboard.press('1');
         const sold = page.locator('.offer.sold').first();
         assert.equal(await sold.getAttribute('aria-label'), '구매 완료');
