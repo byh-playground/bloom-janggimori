@@ -1583,4 +1583,3 @@ export {
     initRenderer,
     renderStats,
 };
-
