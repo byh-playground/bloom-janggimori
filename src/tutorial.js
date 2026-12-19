@@ -76,7 +76,7 @@ let unsubscribe;
 function recordLesson(event) {
     if (!viewState.tutorialActive) return;
     if (event.kind === 'reset') battleLesson = null;
-    if (event.kind !== 'phase') return;
+    if (event.kind !== 'phase' || battleLesson === 'done') return;
     if (event.phase === 'deploy' || event.phase === 'battle') battleLesson = 'watch';
     else if (battleLesson === 'watch' && (event.phase === 'shop' || event.phase === 'end'))
         battleLesson = 'done';
