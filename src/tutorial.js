@@ -1,9 +1,14 @@
 import {
+    H,
     S,
+    W,
+    canPlace,
     get,
     ownUnits,
     placementId,
     selection,
+    shopPiece,
+    visibleOcc,
     localSide,
     observePresentation,
     invalidate,
@@ -12,6 +17,7 @@ import { AUGMENT_ROUNDS } from './progression.js';
 import { LOCALE } from './i18n.js';
 import { $, viewState } from './view-state.js';
 
+const RECOMMENDED_ARMY_SIZE = 3;
 const STORAGE_KEY = 'janggimori.tutorial.completed';
 
 const M = LOCALE.messages({
@@ -23,6 +29,11 @@ const M = LOCALE.messages({
     buy: { ko: '상점에서 기물 하나를 사세요', en: 'Buy a piece from the shop' },
     selectBench: { ko: '대기석의 기물을 고르세요', en: 'Choose a piece from your bench' },
     place: { ko: '내 진영의 빛나는 칸에 놓으세요', en: 'Place it on a marked square' },
+    recruit: { ko: '병력을 더 모으세요', en: 'Recruit another piece' },
+    army: {
+        ko: ({ n, total }) => `배치 ${n}/${total}`,
+        en: ({ n, total }) => `Deployed ${n}/${total}`,
+    },
     start: { ko: '전투 시작을 누르세요', en: 'Start the battle' },
     watch: { ko: '기물이 스스로 싸우는 모습을 보세요', en: 'Watch your pieces fight' },
     doneShop: {
@@ -53,29 +64,26 @@ function finishTutorial() {
     $('boardHint').textContent = M.afterTutorial();
 }
 function clearCoach() {
-    document.querySelectorAll('[data-coach]').forEach((el) => delete el.dataset.coach);
+    markTarget(null);
+    $('tutorialArmy').hidden = true;
     $('tutorialGoal').hidden = true;
     $('tutorialExit').hidden = true;
     $('boardHint').hidden = false;
 }
-// Learn from committed actions, not a round number or the surviving roster.
-let lesson = 'buy';
+// Only combat and its conclusion are historical; preparation reads the current roster.
+let battleLesson;
 let unsubscribe;
 function recordLesson(event) {
     if (!viewState.tutorialActive) return;
-    if (event.kind === 'reset') lesson = 'buy';
-    if (event.side === localSide) {
-        if (lesson === 'buy' && event.kind === 'buy') lesson = 'place';
-        else if (lesson === 'place' && event.kind === 'place') lesson = 'start';
-    }
-    if (event.kind !== 'phase') return;
-    if (lesson === 'start' && event.phase === 'battle') lesson = 'watch';
-    else if (lesson === 'watch' && (event.phase === 'shop' || event.phase === 'end'))
-        lesson = 'done';
+    if (event.kind === 'reset') battleLesson = null;
+    if (event.kind !== 'phase' || battleLesson === 'done') return;
+    if (event.phase === 'deploy' || event.phase === 'battle') battleLesson = 'watch';
+    else if (battleLesson === 'watch' && (event.phase === 'shop' || event.phase === 'end'))
+        battleLesson = 'done';
 }
 export function initTutorial() {
     clearCoach();
-    lesson = 'buy';
+    battleLesson = null;
     unsubscribe?.();
     unsubscribe = observePresentation(recordLesson);
     viewState.tutorialActive = new URLSearchParams(location.search).has('tutorial');
@@ -90,10 +98,64 @@ export function isTutorialOpeningDraft() {
         S.augmentOffers[localSide].length > 0
     );
 }
-// The same lesson drives the objective, the control highlight, and the board markers.
+// Guidance reads the live board and existing enabled offers; it never gates Start.
 const steps = ['buy', 'place', 'start', 'watch', 'done'];
+function canDeploy(unit, board) {
+    for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) if (canPlace(unit, x, y, board)) return true;
+    return false;
+}
+function preparationGoal() {
+    const roster = ownUnits(localSide).filter((u) => u.t !== 'k');
+    const deployed = roster.filter((u) => u.x !== null).length;
+    const start = { stage: 'start', caption: M.start(), target: 'start', deployed };
+    if (deployed >= RECOMMENDED_ARMY_SIZE) return start;
+
+    const board = visibleOcc();
+    const reserve = new Set(
+        roster.filter((u) => u.x === null && canDeploy(u, board)).map(({ id }) => id),
+    );
+    if (reserve.size) {
+        const picked = get(placementId) ?? get(selection);
+        return reserve.has(picked?.id)
+            ? { stage: 'place', caption: M.place(), target: 'board', deployed }
+            : {
+                  stage: 'place',
+                  caption: M.selectBench(),
+                  target: 'bench',
+                  choices: [...$('bench').querySelectorAll('button[data-u]:enabled')].filter(
+                      (button) => reserve.has(Number(button.dataset.u)),
+                  ),
+                  deployed,
+              };
+    }
+    const offers = [...$('shop').querySelectorAll('.offer[data-i]:enabled:not(.ready)')].filter(
+        (button) => {
+            const piece = shopPiece(localSide, Number(button.dataset.i));
+            return piece && canDeploy(piece, board);
+        },
+    );
+    if (!offers.length) return start;
+    return {
+        stage: roster.length ? 'place' : 'buy',
+        caption: roster.length ? M.recruit() : M.buy(),
+        target: 'shop',
+        choices: offers.slice(0, 1),
+        deployed,
+    };
+}
+function markTarget(target, choices = []) {
+    document.querySelectorAll('[data-coach]').forEach((el) => {
+        if (el.id !== target) delete el.dataset.coach;
+    });
+    document.querySelectorAll('[data-coach-choice]').forEach((el) => {
+        if (!choices.includes(el)) delete el.dataset.coachChoice;
+    });
+    if (target) $(target).dataset.coach = 'true';
+    for (const button of choices) button.dataset.coachChoice = 'true';
+}
 export function guidePlacement() {
-    return viewState.tutorialActive && lesson === 'place' && S.phase === 'shop';
+    return viewState.tutorialActive && $('board').dataset.coach === 'true';
 }
 export function renderTutorial(contextualHint = false) {
     if (!viewState.tutorialActive) return;
@@ -102,44 +164,40 @@ export function renderTutorial(contextualHint = false) {
         clearCoach();
         return;
     }
-    const done = lesson === 'done';
-    const observing = lesson === 'watch' || (lesson === 'start' && S.phase === 'deploy');
-    const hasBench = lesson === 'place' && ownUnits(localSide).some((u) => u.x === null);
-    const stage = observing ? 'watch' : lesson === 'place' && !hasBench ? 'buy' : lesson;
-    const pending = get(placementId) ?? get(selection);
-    const chooseBench =
-        stage === 'place' && !(pending && pending.x === null && pending.s === localSide);
-    if (!observing && !done && S.phase !== 'shop') {
+    const done = battleLesson === 'done';
+    const watching = battleLesson === 'watch' || S.phase === 'deploy' || S.phase === 'battle';
+    if (!done && !watching && S.phase !== 'shop') {
         clearCoach();
         return;
     }
-    let target = null;
-    if (stage === 'buy') target = 'shop';
-    if (stage === 'place') target = chooseBench ? 'bench' : 'board';
-    if (stage === 'start') target = 'start';
-    if (done) target = S.phase === 'end' ? 'again' : 'shop';
-    const caption = done
-        ? S.phase === 'end'
-            ? M.doneRun()
-            : M.doneShop()
-        : chooseBench
-          ? M.selectBench()
-          : M[stage]();
-    const count = steps.indexOf(stage) + 1 + '/' + steps.length;
+    let hint;
+    if (done) {
+        hint =
+            S.phase === 'end'
+                ? { stage: 'done', caption: M.doneRun(), target: 'again' }
+                : { stage: 'done', caption: M.doneShop() };
+    } else if (watching) {
+        hint = { stage: 'watch', caption: M.watch() };
+    } else {
+        hint = preparationGoal();
+    }
+    const count = steps.indexOf(hint.stage) + 1 + '/' + steps.length;
     for (const [id, text] of [
         ['tutorialName', M.title()],
         ['tutorialStep', count],
-        ['tutorialAction', caption],
+        [
+            'tutorialArmy',
+            hint.deployed == null ? '' : M.army({ n: hint.deployed, total: RECOMMENDED_ARMY_SIZE }),
+        ],
+        ['tutorialAction', hint.caption],
         ['tutorialExit', done ? M.done() : M.skip()],
     ]) {
         if ($(id).textContent !== text) $(id).textContent = text;
     }
+    $('tutorialArmy').hidden = hint.deployed == null;
     $('boardHint').hidden = true;
     goal.hidden = false;
-    goal.dataset.stage = stage;
+    goal.dataset.stage = hint.stage;
     $('tutorialExit').hidden = false;
-    document.querySelectorAll('[data-coach]').forEach((el) => {
-        if (el.id !== target) delete el.dataset.coach;
-    });
-    if (target) $(target).dataset.coach = 'true';
+    markTarget(hint.target, hint.choices);
 }

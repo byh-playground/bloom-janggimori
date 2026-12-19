@@ -134,6 +134,9 @@ export async function verifyLocaleAndLayout(browser, pages) {
         await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
         await page.locator('#shop[data-coach]').waitFor({ state: 'visible' });
         assert.match(await page.locator('#tutorialStep').textContent(), /1\/5/);
+        assert.match(await page.locator('#tutorialArmy').innerText(), /0\/3/);
+        const recommended = page.locator('#shop .offer[data-coach-choice]:enabled:not(.ready)');
+        assert.equal(await recommended.count(), 1);
         await page.keyboard.press('1');
         const sold = page.locator('.offer.sold').first();
         assert.equal(await sold.getAttribute('aria-label'), '구매 완료');
@@ -145,10 +148,17 @@ export async function verifyLocaleAndLayout(browser, pages) {
                 (unit) => unit.s === 0 && unit.t !== 'k' && unit.x != null,
             ),
         );
+        await page.waitForFunction(() =>
+            document.getElementById('tutorialArmy').textContent.endsWith('1/3'),
+        );
         await verifyNextPlacementGuide(page);
         await page.keyboard.press('KeyF');
         await page.keyboard.press('KeyF');
-        await page.locator('#start[data-coach="true"]').click();
+        // Three pieces are recommended, not a precondition for starting.
+        await page.waitForFunction(() =>
+            document.getElementById('tutorialArmy').textContent.endsWith('2/3'),
+        );
+        await page.locator('#start:enabled').click();
         await waitForShop(page, 2);
         await page.locator('#start:enabled').press('Enter');
         await waitForShop(page, 3);
