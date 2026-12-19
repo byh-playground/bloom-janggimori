@@ -160,8 +160,18 @@ export async function verifyLocaleAndLayout(browser, pages) {
         );
         await page.locator('#start:enabled').click();
         await waitForShop(page, 2);
+        const completion = page.locator('#tutorialGoal[data-stage="done"]');
+        await completion.waitFor({ state: 'visible' });
+        assert.equal(await page.locator('#tutorialExit').isHidden(), true);
+        assert.equal(await completion.locator('.tutorial-countdown').isVisible(), true);
+        assert.equal(
+            await page.evaluate(() => localStorage.getItem('janggimori.tutorial.completed')),
+            '1',
+        );
+
         await page.locator('#start:enabled').press('Enter');
         await waitForShop(page, 3);
+        assert.equal(await page.locator('#tutorialGoal').isHidden(), true);
         await checkShopAndRecap(page);
 
         const before = await page.evaluate(readRun);

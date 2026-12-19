@@ -1280,6 +1280,7 @@ html[lang='en']
 /* The objective is part of the board layout, not a popup over a playable cell. */
 #gameScreen .tutorial-goal {
     --coach-gold: #ffcf68;
+    position: relative;
     display: flex;
     align-items: center;
     align-self: center;
@@ -1338,9 +1339,35 @@ html[lang='en']
     border: 1px solid #9a8379;
     border-radius: 8px;
 }
-#gameScreen .tutorial-goal[data-stage='done'] #tutorialExit {
-    color: #352d33;
-    background: #ffcf68;
+#gameScreen .tutorial-goal[data-stage='done'] {
+    pointer-events: none;
+    padding-bottom: 8px;
+}
+.tutorial-countdown {
+    display: none;
+    position: absolute;
+    inset: auto 4px 3px 4px;
+    height: 3px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: #6b5454;
+}
+.tutorial-goal[data-stage='done'] .tutorial-countdown {
+    display: block;
+}
+.tutorial-countdown i {
+    display: block;
+    height: 100%;
+    background: var(--coach-gold);
+    transform-origin: left center;
+}
+.tutorial-goal[data-stage='done'] .tutorial-countdown i {
+    animation: tutorial-countdown var(--completion-duration) linear both;
+}
+@keyframes tutorial-countdown {
+    to {
+        transform: scaleX(0);
+    }
 }
 #gameScreen #shop[data-coach],
 #gameScreen #board[data-coach] {
@@ -1348,8 +1375,7 @@ html[lang='en']
 }
 #gameScreen #shop .offer[data-coach-choice],
 #gameScreen #bench .occupied[data-coach-choice],
-#gameScreen #start[data-coach],
-#gameScreen #again[data-coach] {
+#gameScreen #start[data-coach] {
     outline: 3px solid #ffce62;
     outline-offset: -3px;
     box-shadow: inset 0 0 0 4px #694525;

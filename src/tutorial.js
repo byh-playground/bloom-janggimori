@@ -18,6 +18,7 @@ import { LOCALE } from './i18n.js';
 import { $, viewState } from './view-state.js';
 
 const RECOMMENDED_ARMY_SIZE = 3;
+const COMPLETION_DURATION_MS = 5000;
 const STORAGE_KEY = 'janggimori.tutorial.completed';
 
 const M = LOCALE.messages({
@@ -41,7 +42,6 @@ const M = LOCALE.messages({
         en: 'First battle complete! Build your army',
     },
     doneRun: { ko: '첫 전투 완료', en: 'First battle complete' },
-    done: { ko: '완료', en: 'Done' },
     skip: { ko: '건너뛰기', en: 'Skip' },
 });
 
@@ -52,21 +52,45 @@ export function tutorialCompleted() {
         return false;
     }
 }
-function finishTutorial() {
-    viewState.tutorialActive = false;
+let completionTimer;
+function persistTutorialCompletion() {
     try {
         localStorage.setItem(STORAGE_KEY, '1');
     } catch {
         // The tutorial is still dismissible when storage is unavailable.
     }
+    const address = new URL(location.href);
+    if (address.searchParams.has('tutorial')) {
+        address.searchParams.delete('tutorial');
+        address.searchParams.set('play', '1');
+        try {
+            history.replaceState(history.state, '', address);
+        } catch {
+            // Embedded games can restrict changes to their address.
+        }
+    }
+}
+function cancelCompletion() {
+    clearTimeout(completionTimer);
+    completionTimer = undefined;
+}
+function dismissTutorial() {
+    cancelCompletion();
+    viewState.tutorialActive = false;
     clearCoach();
     invalidate();
     $('boardHint').textContent = M.afterTutorial();
+}
+function showCompletion() {
+    if (completionTimer !== undefined) return;
+    persistTutorialCompletion();
+    completionTimer = setTimeout(dismissTutorial, COMPLETION_DURATION_MS);
 }
 function clearCoach() {
     markTarget(null);
     $('tutorialArmy').hidden = true;
     $('tutorialGoal').hidden = true;
+    delete $('tutorialGoal').dataset.stage;
     $('tutorialExit').hidden = true;
     $('boardHint').hidden = false;
 }
@@ -75,19 +99,27 @@ let battleLesson;
 let unsubscribe;
 function recordLesson(event) {
     if (!viewState.tutorialActive) return;
-    if (event.kind === 'reset') battleLesson = null;
+    if (event.kind === 'reset') {
+        if (completionTimer !== undefined) dismissTutorial();
+        battleLesson = null;
+    }
     if (event.kind !== 'phase' || battleLesson === 'done') return;
     if (event.phase === 'deploy' || event.phase === 'battle') battleLesson = 'watch';
     else if (battleLesson === 'watch' && (event.phase === 'shop' || event.phase === 'end'))
         battleLesson = 'done';
 }
 export function initTutorial() {
+    cancelCompletion();
     clearCoach();
+    $('tutorialGoal').style.setProperty('--completion-duration', COMPLETION_DURATION_MS + 'ms');
     battleLesson = null;
     unsubscribe?.();
     unsubscribe = observePresentation(recordLesson);
     viewState.tutorialActive = new URLSearchParams(location.search).has('tutorial');
-    $('tutorialExit').onclick = finishTutorial;
+    $('tutorialExit').onclick = () => {
+        persistTutorialCompletion();
+        dismissTutorial();
+    };
 }
 // The opening draft is the introduction to the five board lessons, not a sixth step.
 export function isTutorialOpeningDraft() {
@@ -160,11 +192,11 @@ export function guidePlacement() {
 export function renderTutorial(contextualHint = false) {
     if (!viewState.tutorialActive) return;
     const goal = $('tutorialGoal');
-    if (S.augmentOffers[localSide].length || contextualHint) {
+    const done = battleLesson === 'done';
+    if (!done && (S.augmentOffers[localSide].length || contextualHint)) {
         clearCoach();
         return;
     }
-    const done = battleLesson === 'done';
     const watching = battleLesson === 'watch' || S.phase === 'deploy' || S.phase === 'battle';
     if (!done && !watching && S.phase !== 'shop') {
         clearCoach();
@@ -174,7 +206,7 @@ export function renderTutorial(contextualHint = false) {
     if (done) {
         hint =
             S.phase === 'end'
-                ? { stage: 'done', caption: M.doneRun(), target: 'again' }
+                ? { stage: 'done', caption: M.doneRun() }
                 : { stage: 'done', caption: M.doneShop() };
     } else if (watching) {
         hint = { stage: 'watch', caption: M.watch() };
@@ -190,14 +222,15 @@ export function renderTutorial(contextualHint = false) {
             hint.deployed == null ? '' : M.army({ n: hint.deployed, total: RECOMMENDED_ARMY_SIZE }),
         ],
         ['tutorialAction', hint.caption],
-        ['tutorialExit', done ? M.done() : M.skip()],
+        ['tutorialExit', M.skip()],
     ]) {
         if ($(id).textContent !== text) $(id).textContent = text;
     }
     $('tutorialArmy').hidden = hint.deployed == null;
-    $('boardHint').hidden = true;
+    $('boardHint').hidden = !done || !contextualHint;
     goal.hidden = false;
     goal.dataset.stage = hint.stage;
-    $('tutorialExit').hidden = false;
+    $('tutorialExit').hidden = done;
     markTarget(hint.target, hint.choices);
+    if (done) showCompletion();
 }
