@@ -1363,7 +1363,7 @@ function drawBoard() {
         for (const { candidate } of options) {
             const p = proj(candidate.x, candidate.y);
             const scale = unitViewScale(candidate.y);
-            world.ring(p.x, p.y, 15 * scale, 8 * scale, '#ffcf68');
+            world.ring(p.x, p.y, 15 * scale, 8 * scale, '#fff0a0');
         }
     }
     if (selected && onBoard(selected) && S.phase !== 'end') {
@@ -1583,3 +1583,4 @@ export {
     initRenderer,
     renderStats,
 };
+
