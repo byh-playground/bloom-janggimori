@@ -182,6 +182,11 @@ const M = LOCALE.messages({
     deploying: { ko: '등장', en: 'Deploying' },
     bossPrep: { ko: '보스전 준비', en: 'Boss Prep' },
     planningTime: { ko: ({ n }) => `배치 ${n}초`, en: ({ n }) => `Plan ${n}s` },
+    battlePrep: { ko: '전투 준비', en: 'Battle Prep' },
+    infoFor: {
+        ko: ({ name }) => `${name} 정보`,
+        en: ({ name }) => `${name} Info`,
+    },
     secretDeploy: { ko: '비밀 배치', en: 'Secret Deploy' },
     me: { ko: '나', en: 'You' },
     choMe: { ko: '초 · 나', en: 'Cho · You' },
@@ -671,7 +676,9 @@ function renderUI() {
                 ? M.deploying()
                 : raid
                   ? M.bossPrep()
-                  : M.secretDeploy());
+                  : S.online
+                    ? M.secretDeploy()
+                    : M.battlePrep());
     const clock = $('clock');
     if (clock.textContent !== clockText) clock.textContent = clockText;
     $('timerBar').style.width =
@@ -940,7 +947,14 @@ function renderUI() {
             : M.dropToBuyDeploy();
     if (mergePending) $('boardHint').textContent = M.chooseMergeKeeper();
     $('boardHint').title = $('boardHint').textContent;
-    const shown = projectedUnit(picked || king(localSide));
+    const inspected = picked || king(localSide);
+    const shown = projectedUnit(inspected);
+    const infoButton = $('infoBtn');
+    infoButton.disabled = !inspected || !!mergePending || !phaseShop;
+    if (inspected) {
+        const infoLabel = M.infoFor({ name: textOf(TYPES[inspected.t].name) });
+        if (infoButton.textContent !== infoLabel) infoButton.textContent = infoLabel;
+    }
     renderCooldownHUD(picked, picked ? shown : null);
     renderRoundReport(picked, glyph, skinMode);
     ShopFusion.paint();
@@ -955,8 +969,7 @@ function renderUI() {
     $('quickSell').textContent = sellable ? M.sellCost({ cost: price(picked) }) : M.sell();
     $('quickSell').hidden = !sellable;
     if ($('detailPop').classList.contains('show')) {
-        const u = picked || king(localSide);
-        if (u && !mergePending && phaseShop) renderInspect(u, shown, glyph, sellable);
+        if (!infoButton.disabled) renderInspect(inspected, shown, glyph, sellable);
         else toggleDetail(false);
     }
     renderGoldFeedback();
