@@ -1,4 +1,12 @@
-import { S, ownUnits, invalidate, ATTACK_COST, MOVE_COST } from './game.js';
+import {
+    S,
+    ownUnits,
+    localSide,
+    observePresentation,
+    invalidate,
+    ATTACK_COST,
+    MOVE_COST,
+} from './game.js';
 import { LOCALE } from './i18n.js';
 import { $, viewState } from './view-state.js';
 
@@ -54,39 +62,59 @@ function clearCoach() {
     document.querySelectorAll('[data-coach]').forEach((el) => delete el.dataset.coach);
     $('tutorialExit').hidden = true;
 }
+// Learn from committed actions, not a round number or the surviving roster.
+let lesson = 'buy';
+let unsubscribe;
+function recordLesson(event) {
+    if (!viewState.tutorialActive) return;
+    if (event.kind === 'reset') lesson = 'buy';
+    if (event.side === localSide) {
+        if (lesson === 'buy' && event.kind === 'buy') lesson = 'place';
+        else if (lesson === 'place' && event.kind === 'place') lesson = 'start';
+    }
+    if (event.kind !== 'phase') return;
+    if (lesson === 'start' && event.phase === 'battle') lesson = 'watch';
+    else if (lesson === 'watch' && (event.phase === 'shop' || event.phase === 'end'))
+        lesson = 'done';
+}
 export function initTutorial() {
+    lesson = 'buy';
+    unsubscribe?.();
+    unsubscribe = observePresentation(recordLesson);
     viewState.tutorialActive = new URLSearchParams(location.search).has('tutorial');
     $('tutorialExit').onclick = finishTutorial;
 }
 export function renderTutorial() {
     if (!viewState.tutorialActive) return;
-    const own = ownUnits(0).filter((u) => u.t !== 'k');
     let target = null;
     let label;
-    const done = S.round > 1 || S.phase === 'end';
+    const done = lesson === 'done';
     if (done) {
         target = S.phase === 'end' ? 'again' : 'shop';
         label = M.collectMore();
-    } else if (S.phase === 'deploy') {
+    } else if (lesson === 'start' && S.phase === 'deploy') {
         label = M.newPieceJoins();
-    } else if (S.phase === 'battle') {
+    } else if (lesson === 'watch' && S.phase === 'battle') {
         if (S.raid?.[0].done) {
             label = M.waitOpponent();
         } else {
             target = 'cdHud';
             label = M.gaugeCosts({ attack: ATTACK_COST, move: MOVE_COST });
         }
-    } else if (own.some((u) => u.x !== null)) {
+    } else if (S.phase !== 'shop') {
+        // The missing action is unavailable now. Leave the normal combat HUD alone.
+        label = null;
+    } else if (lesson === 'start') {
         target = 'start';
         label = M.startBossBattle();
-    } else if (own.length) {
+    } else if (lesson === 'place' && ownUnits(localSide).some((u) => u.x === null)) {
         target = 'board';
         label = M.tapEmptySquare();
     } else {
         target = 'shop';
         label = M.buyPiece();
     }
-    if ($('boardHint').textContent !== label) $('boardHint').textContent = label;
+    if (label && $('boardHint').textContent !== label) $('boardHint').textContent = label;
     document.querySelectorAll('[data-coach]').forEach((el) => {
         if (el.id !== target) delete el.dataset.coach;
     });
