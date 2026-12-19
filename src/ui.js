@@ -639,6 +639,7 @@ function renderUI() {
     }
     const phaseShop = S.phase === 'shop';
     const shop = canEditInputs();
+    $('shopKeyHints').hidden = !shop || !!mergePending;
     const timedPlan = S.online && phaseShop && S.shopLimitTicks > 0;
     const planRemaining = timedPlan ? Math.max(0, S.shopLimitTicks - S.shopElapsedTicks) : 0;
     const planText = timedPlan
