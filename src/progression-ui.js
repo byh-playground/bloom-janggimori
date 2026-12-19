@@ -11,6 +11,7 @@ import { $ } from './view-state.js';
 import { updateSynergyFeedback, highlightElement } from './synergy-feedback.js';
 import { augmentIcon, augmentRoster, augmentContent } from './augment-display.js';
 import { renderSynergyDetails } from './synergy-display.js';
+import { isTutorialOpeningDraft } from './tutorial.js';
 import { LOCALE } from './i18n.js';
 
 const M = LOCALE.messages({
@@ -29,6 +30,7 @@ const M = LOCALE.messages({
         ko: ({ count }) => `증강 ${count}개`,
         en: ({ count }) => `Augments: ${count}`,
     },
+    tutorialDraft: { ko: '튜토리얼 · 첫 증강', en: 'Tutorial · First Augment' },
     augmentTitle: {
         ko: ({ round }) => `${round}라운드 · 전술 증강`,
         en: ({ round }) => `Round ${round} · Tactical Augment`,
@@ -101,7 +103,9 @@ export function renderProgressionUI() {
         return;
     }
     const shopTypes = new Set(S.shops[side].filter(Boolean).map(({ t }) => t));
+    const tutorialDraft = isTutorialOpeningDraft();
     const offerSig = JSON.stringify([
+        tutorialDraft,
         LOCALE.locale,
         S.round,
         offers,
@@ -112,7 +116,9 @@ export function renderProgressionUI() {
     ]);
     if ($('augmentChoices').dataset.sig !== offerSig) {
         $('augmentChoices').dataset.sig = offerSig;
-        $('augmentTitle').textContent = M.augmentTitle({ round: S.round });
+        $('augmentTitle').textContent = tutorialDraft
+            ? M.tutorialDraft()
+            : M.augmentTitle({ round: S.round });
         $('augmentChoices').innerHTML = offers
             .map(
                 (id) =>

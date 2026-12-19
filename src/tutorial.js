@@ -7,6 +7,7 @@ import {
     ATTACK_COST,
     MOVE_COST,
 } from './game.js';
+import { AUGMENT_ROUNDS } from './progression.js';
 import { LOCALE } from './i18n.js';
 import { $, viewState } from './view-state.js';
 
@@ -84,8 +85,21 @@ export function initTutorial() {
     viewState.tutorialActive = new URLSearchParams(location.search).has('tutorial');
     $('tutorialExit').onclick = finishTutorial;
 }
+// The opening draft is the introduction to the five board lessons, not a sixth step.
+export function isTutorialOpeningDraft() {
+    return (
+        viewState.tutorialActive &&
+        S.phase === 'shop' &&
+        S.round === AUGMENT_ROUNDS[0] &&
+        S.augmentOffers[localSide].length > 0
+    );
+}
 export function renderTutorial() {
     if (!viewState.tutorialActive) return;
+    if (isTutorialOpeningDraft()) {
+        clearCoach();
+        return;
+    }
     let target = null;
     let label;
     const done = lesson === 'done';

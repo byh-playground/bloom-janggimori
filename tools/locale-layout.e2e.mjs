@@ -14,6 +14,8 @@ function readRun() {
 }
 
 async function checkShopAndRecap(page) {
+    // A projected round number can advance before its visible report is laid out.
+    await page.locator('#roundRecap').waitFor({ state: 'visible' });
     const geometry = await page.evaluate(() => {
         const recap = document.getElementById('roundRecap');
         const hint = document.querySelector('.arena-context .boardhint');
@@ -35,6 +37,8 @@ async function checkShopAndRecap(page) {
         return {
             cards,
             recapVisible: !recap.hidden,
+            recapBox: recap.getBoundingClientRect().toJSON(),
+            hintBox: hint.getBoundingClientRect().toJSON(),
             recapClear:
                 recap.getBoundingClientRect().bottom <= hint.getBoundingClientRect().top + 1,
             duplicateHidden: document.getElementById('fieldReport').hidden,
@@ -42,7 +46,10 @@ async function checkShopAndRecap(page) {
     });
     assert.equal(geometry.cards.length, 5);
     for (const card of geometry.cards) assert.ok(card.separate && card.fits, JSON.stringify(card));
-    assert.ok(geometry.recapVisible && geometry.recapClear && geometry.duplicateHidden);
+    assert.ok(
+        geometry.recapVisible && geometry.recapClear && geometry.duplicateHidden,
+        JSON.stringify(geometry),
+    );
 }
 
 function waitForShop(page, round) {
@@ -113,6 +120,8 @@ export async function verifyLocaleAndLayout(browser, pages) {
         await page.locator('#modeDialog').waitFor({ state: 'visible' });
         await page.keyboard.press('1');
         await page.locator('#augmentDialog').waitFor({ state: 'visible' });
+        assert.match(await page.locator('#augmentTitle').innerText(), /튜토리얼/);
+        assert.equal(await page.locator('#shop[data-coach]').count(), 0);
         const augments = page.locator('#augmentChoices [data-augment]');
         assert.equal(await augments.count(), 3);
         assert.ok(
@@ -123,6 +132,8 @@ export async function verifyLocaleAndLayout(browser, pages) {
         assert.equal(await page.locator('#augmentChoices [data-state="empty"]').count(), 0);
         await page.keyboard.press('1');
         await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
+        await page.locator('#shop[data-coach]').waitFor({ state: 'visible' });
+        assert.match(await page.locator('#boardHint').textContent(), /1\/5/);
         await page.keyboard.press('1');
         const sold = page.locator('.offer.sold').first();
         assert.equal(await sold.getAttribute('aria-label'), '구매 완료');
