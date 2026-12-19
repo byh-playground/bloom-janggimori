@@ -148,12 +148,16 @@ export async function verifyLocaleAndLayout(browser, pages) {
                 (unit) => unit.s === 0 && unit.t !== 'k' && unit.x != null,
             ),
         );
-        assert.match(await page.locator('#tutorialArmy').innerText(), /1\/3/);
+        await page.waitForFunction(() =>
+            document.getElementById('tutorialArmy').textContent.endsWith('1/3'),
+        );
         await verifyNextPlacementGuide(page);
         await page.keyboard.press('KeyF');
         await page.keyboard.press('KeyF');
         // Three pieces are recommended, not a precondition for starting.
-        assert.match(await page.locator('#tutorialArmy').innerText(), /2\/3/);
+        await page.waitForFunction(() =>
+            document.getElementById('tutorialArmy').textContent.endsWith('2/3'),
+        );
         await page.locator('#start:enabled').click();
         await waitForShop(page, 2);
         await page.locator('#start:enabled').press('Enter');
