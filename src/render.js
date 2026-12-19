@@ -1,3 +1,4 @@
+import { guidePlacement } from './tutorial.js';
 import { motion } from './strike.js';
 import { crestSpread } from './rank-feedback.js';
 import { finishFocus } from './finish-focus.js';
@@ -1355,6 +1356,14 @@ function drawBoard() {
         for (const target of targets) {
             const p = proj(target.x, target.y);
             world.ring(p.x, p.y, 32, 17, '#fff0a0');
+        }
+    }
+    // Mark only the squares offered by the real placement rules. No tutorial-only legality.
+    if (options?.length && !merging && !mergePending && guidePlacement()) {
+        for (const { candidate } of options) {
+            const p = proj(candidate.x, candidate.y);
+            const scale = unitViewScale(candidate.y);
+            world.ring(p.x, p.y, 15 * scale, 8 * scale, '#ffcf68');
         }
     }
     if (selected && onBoard(selected) && S.phase !== 'end') {

@@ -1276,3 +1276,96 @@ html[lang='en']
             'hints hints';
     }
 }
+
+/* The objective is part of the board layout, not a popup over a playable cell. */
+#gameScreen .tutorial-goal {
+    --coach-gold: #ffcf68;
+    display: flex;
+    align-items: center;
+    align-self: center;
+    justify-content: space-between;
+    gap: 14px;
+    width: min(540px, calc(100% - 12px));
+    flex: none;
+    min-height: 49px;
+    box-sizing: border-box;
+    margin: 4px 0;
+    padding: 4px 8px 4px 14px;
+    border: 1px solid #805e42;
+    border-left: 4px solid var(--coach-gold);
+    border-radius: 10px;
+    background: #352d33;
+    color: #fffbf0;
+    box-shadow: 0 2px 4px #24171e33;
+}
+#gameScreen .tutorial-goal[hidden] {
+    display: none;
+}
+.tutorial-objective {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+.goal-phase {
+    font-size: 12px;
+    font-weight: 750;
+    color: #ffda8e;
+    line-height: 1.15;
+}
+#tutorialStep {
+    margin-inline-start: 4px;
+    font-variant-numeric: tabular-nums;
+}
+#tutorialAction {
+    font-size: clamp(16px, 2.1vw, 20px);
+    line-height: 1.24;
+    text-wrap: pretty;
+}
+#gameScreen .tutorial-goal #tutorialExit {
+    align-self: stretch;
+    min-height: 38px;
+    min-width: 44px;
+    padding-inline: 8px;
+    margin: 0;
+    font-size: 13px;
+    background: transparent;
+    color: #f4e5d8;
+    border: 1px solid #9a8379;
+    border-radius: 8px;
+}
+#gameScreen .tutorial-goal[data-stage='done'] #tutorialExit {
+    color: #352d33;
+    background: #ffcf68;
+}
+#gameScreen #shop[data-coach],
+#gameScreen #board[data-coach] {
+    outline: none;
+}
+#gameScreen #shop[data-coach] .offer:not(:disabled):not(.sold),
+#gameScreen #bench[data-coach] .occupied:not(:disabled),
+#gameScreen #start[data-coach],
+#gameScreen #again[data-coach] {
+    outline: 3px solid #ffce62;
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 4px #694525;
+}
+body.battle-mode #gameScreen:has(#tutorialGoal:not([hidden])) .command-dock::before {
+    content: none;
+}
+@media (max-height: 470px) {
+    #gameScreen .tutorial-goal {
+        margin-block: 1px;
+        min-height: 38px;
+        padding-block: 1px;
+        gap: 6px;
+    }
+    #gameScreen .tutorial-goal #tutorialExit {
+        min-height: 32px;
+    }
+    .goal-phase {
+        font-size: 11px;
+    }
+    #tutorialAction {
+        font-size: 15px;
+    }
+}

@@ -389,7 +389,23 @@ try {
         preview: null,
         unsellable: true,
     });
-    assert.match(await page.locator('#boardHint').textContent(), /1\/5/);
+    assert.match(await page.locator('#tutorialStep').textContent(), /1\/5/);
+    assert.equal(await page.locator('#tutorialGoal').isVisible(), true);
+    assert.equal(await page.locator('#shop').getAttribute('data-coach'), 'true');
+    assert.ok(
+        await page
+            .locator('#tutorialAction')
+            .evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 15),
+    );
+    assert.ok(
+        await page
+            .locator('#tutorialGoal')
+            .evaluate(
+                (el) =>
+                    el.getBoundingClientRect().bottom <=
+                    document.querySelector('.field').getBoundingClientRect().top + 1,
+            ),
+    );
     const cameraBeforeBuy = await page.locator('#arenaCamera').boundingBox();
     await page.locator('#shop button[data-i]').first().click();
     await page.locator('#selectedMove').waitFor({ state: 'visible' });
