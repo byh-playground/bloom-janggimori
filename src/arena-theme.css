@@ -1316,6 +1316,11 @@ html[lang='en']
     margin-inline-start: 4px;
     font-variant-numeric: tabular-nums;
 }
+#tutorialArmy {
+    margin-inline-start: 8px;
+    color: #fff3d1;
+    font-variant-numeric: tabular-nums;
+}
 #tutorialAction {
     font-size: clamp(16px, 2.1vw, 20px);
     line-height: 1.24;
@@ -1341,8 +1346,8 @@ html[lang='en']
 #gameScreen #board[data-coach] {
     outline: none;
 }
-#gameScreen #shop[data-coach] .offer:not(:disabled):not(.sold),
-#gameScreen #bench[data-coach] .occupied:not(:disabled),
+#gameScreen #shop .offer[data-coach-choice],
+#gameScreen #bench .occupied[data-coach-choice],
 #gameScreen #start[data-coach],
 #gameScreen #again[data-coach] {
     outline: 3px solid #ffce62;

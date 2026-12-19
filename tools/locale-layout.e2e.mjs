@@ -134,6 +134,9 @@ export async function verifyLocaleAndLayout(browser, pages) {
         await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
         await page.locator('#shop[data-coach]').waitFor({ state: 'visible' });
         assert.match(await page.locator('#tutorialStep').textContent(), /1\/5/);
+        assert.match(await page.locator('#tutorialArmy').innerText(), /0\/3/);
+        const recommended = page.locator('#shop .offer[data-coach-choice]:enabled:not(.ready)');
+        assert.equal(await recommended.count(), 1);
         await page.keyboard.press('1');
         const sold = page.locator('.offer.sold').first();
         assert.equal(await sold.getAttribute('aria-label'), '구매 완료');
