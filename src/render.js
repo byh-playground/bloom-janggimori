@@ -388,7 +388,9 @@ function rr(x, y, w, h, r, fill, stroke) {
 }
 let skinMode = 'cute';
 try {
-    const stored = localStorage.getItem('janggi-skin');
+    const stored = document.body.classList.contains('showcase-demo')
+        ? null
+        : localStorage.getItem('janggi-skin');
     if (['cute', 'classic', 'symbol'].includes(stored)) skinMode = stored;
 } catch {
     /* storage unavailable; keep the current skin */

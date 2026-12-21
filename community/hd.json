@@ -1,0 +1,44 @@
+{
+    "version": 3,
+    "sdk": 3,
+    "id": "janggimori",
+    "name": "장기모리",
+    "building": "building.json",
+    "interior": "interior.json",
+    "actions": [
+        {
+            "id": "showcase",
+            "name": "쇼케이스",
+            "surface": "panel"
+        },
+        {
+            "id": "solo",
+            "name": "AI 대전",
+            "surface": "game"
+        },
+        {
+            "id": "raid",
+            "name": "보스 12연전",
+            "surface": "game"
+        },
+        {
+            "id": "online",
+            "name": "온라인 대전",
+            "surface": "game",
+            "party": true
+        }
+    ],
+    "rooms": [
+        {
+            "minPlayers": 1,
+            "maxPlayers": 1,
+            "actions": ["showcase", "solo", "raid", "online"]
+        },
+        {
+            "minPlayers": 2,
+            "maxPlayers": 2,
+            "actions": ["showcase", "ready"],
+            "startAction": "online"
+        }
+    ]
+}

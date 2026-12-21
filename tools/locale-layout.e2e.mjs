@@ -124,13 +124,15 @@ export async function verifyLocaleAndLayout(browser, pages) {
         assert.equal(await page.locator('#shop[data-coach]').count(), 0);
         const augments = page.locator('#augmentChoices [data-augment]');
         assert.equal(await augments.count(), 3);
-        assert.ok(
-            (await augments.evaluateAll((cards) => cards.map((card) => card.dataset.augment))).some(
-                (id) => id === 'recruits' || id === 'opening',
-            ),
+        // The first random choice can be Emergency Rescue, which puts a piece on the
+        // bench and correctly replaces the round recap with a placement prompt.
+        // Use the guaranteed opening combat choice to keep this a recap scenario.
+        const opening = await augments.evaluateAll((cards) =>
+            cards.findIndex((card) => ['recruits', 'opening'].includes(card.dataset.augment)),
         );
+        assert.ok(opening >= 0);
         assert.equal(await page.locator('#augmentChoices [data-state="empty"]').count(), 0);
-        await page.keyboard.press('1');
+        await page.keyboard.press(String(opening + 1));
         await page.locator('#augmentDialog').waitFor({ state: 'hidden' });
         await page.locator('#shop[data-coach]').waitFor({ state: 'visible' });
         assert.match(await page.locator('#tutorialStep').textContent(), /1\/5/);

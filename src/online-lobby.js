@@ -69,7 +69,8 @@ const M = LOCALE.messages({
 
 const queue = { url: MATCHMAKING_URL, gameCode: GAME_CODE, version: NETWORK_VERSION };
 
-export function createOnlineLobby() {
+export function createOnlineLobby(connection) {
+    let runtime;
     const dialog = $('onlineLobby');
     let attempt = null;
     let presence = null;
@@ -144,21 +145,23 @@ export function createOnlineLobby() {
             kind === 'auto' ? M.findingOpponent() : M.preparingFriend();
         try {
             const invite =
-                kind === 'auto'
-                    ? await findOneToOneRoom({
-                          ...queue,
-                          signal: current.controller.signal,
-                          onQueued() {
-                              if (attempt === current)
-                                  $('onlineLobbyStatus').textContent = M.waitingOpponent();
-                          },
-                      })
-                    : {
-                          role: kind === 'host' ? 'host' : 'join',
-                          room: kind === 'join' ? code : undefined,
-                          namespace: FRIEND_NAMESPACE,
-                          version: NETWORK_VERSION,
-                      };
+                kind === 'party'
+                    ? { ...connection.duel(), version: NETWORK_VERSION }
+                    : kind === 'auto'
+                      ? await findOneToOneRoom({
+                            ...queue,
+                            signal: current.controller.signal,
+                            onQueued() {
+                                if (attempt === current)
+                                    $('onlineLobbyStatus').textContent = M.waitingOpponent();
+                            },
+                        })
+                      : {
+                            role: kind === 'host' ? 'host' : 'join',
+                            room: kind === 'join' ? code : undefined,
+                            namespace: FRIEND_NAMESPACE,
+                            version: NETWORK_VERSION,
+                        };
             if (attempt !== current) return;
             entry.signalingAtMs = performance.now();
             $('onlineLobbyStatus').textContent = M.connecting();
@@ -190,10 +193,15 @@ export function createOnlineLobby() {
             stopPresence();
             dialog.close();
             try {
-                await startOnlineRuntime(room, { autoMatch: kind === 'auto', entry });
+                runtime = await startOnlineRuntime(room, {
+                    autoMatch: kind === 'auto',
+                    entry,
+                    party: kind === 'party' ? connection : null,
+                });
+                if (connection?.signal.aborted) runtime?.dispose();
             } catch (error) {
                 room.close();
-                viewState.returnHome();
+                if (!connection) viewState.returnHome();
                 throw error;
             }
         } catch (error) {
@@ -201,6 +209,10 @@ export function createOnlineLobby() {
             if (attempt !== current && current.controller.signal.aborted) return;
             if (attempt && attempt !== current) return;
             attempt = null;
+            if (kind === 'party') {
+                if (!connection.signal.aborted) throw error;
+                return;
+            }
             if (!dialog.open) dialog.showModal();
             const message = {
                 'queue-timeout': M.retryMatch(),
@@ -217,14 +229,23 @@ export function createOnlineLobby() {
     $('onlineFind').onclick = () => void start('auto');
     $('onlineHost').onclick = () => void start('host');
     $('onlineJoin').onclick = () => void start('join');
-    $('onlineCancel').onclick = cancel;
+    function leaveLobby() {
+        cancel();
+        if (connection) void connection.requestReturn();
+    }
+    $('onlineCancel').onclick = leaveLobby;
     dialog.addEventListener('cancel', (event) => {
         event.preventDefault();
-        cancel();
+        leaveLobby();
     });
     window.addEventListener('pagehide', cancel, { once: true });
 
     return {
+        duel: () => start('party'),
+        dispose() {
+            cancel();
+            return runtime?.dispose();
+        },
         open({ code = '', auto = false } = {}) {
             if (dialog.open) return;
             $('onlineCode').value = code;

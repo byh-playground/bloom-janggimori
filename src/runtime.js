@@ -134,12 +134,13 @@ export async function launchSimulation(epoch, init, hooks = {}) {
         if (epoch !== generation) return null;
         if (!running.received) throw new Error('GameKit did not publish an initial frame');
         if (preview) initShowcase((index) => host.send({ type: 'scene', index }));
-        startSession(sendClock, {
-            ...hooks,
-            hostMode: host.mode,
-            side: init.role === 'guest' ? 1 : 0,
-            bossMode: init.mode === 'raid',
-        });
+        if (!hooks.showcaseOnly)
+            startSession(sendClock, {
+                ...hooks,
+                hostMode: host.mode,
+                side: init.role === 'guest' ? 1 : 0,
+                bossMode: init.mode === 'raid',
+            });
         function draw(now = performance.now()) {
             if (epoch !== generation) return;
             consume();
@@ -164,9 +165,9 @@ export async function launchSimulation(epoch, init, hooks = {}) {
                     if (S.online) deploy?.advanceConfirmed(S.deployElapsedMs, now, TIME.stepMs);
                     else deploy?.advanceLocal(now - (running.lastDraw ?? now));
                 }
-                flushSound();
+                if (!hooks.showcaseOnly) flushSound();
                 drawBoard();
-                if (dirty) renderUI();
+                if (dirty && !hooks.showcaseOnly) renderUI();
             }
             running.lastDraw = now;
             running.frame = requestAnimationFrame(draw);
@@ -179,7 +180,7 @@ export async function launchSimulation(epoch, init, hooks = {}) {
     }
 }
 
-export async function startLocal(preview, bossMode = false) {
+export async function startLocal(preview, bossMode = false, tutorial) {
     const epoch = await switchArena(preview);
     if (epoch === null) return null;
     resetSoundPresentation();
@@ -189,6 +190,7 @@ export async function startLocal(preview, bossMode = false) {
         epoch,
         { mode: preview ? 'preview' : bossMode ? 'raid' : 'solo', seed: Date.now() >>> 0 },
         {
+            tutorial,
             submit(command) {
                 if (preview || pending || !current?.host) return false;
                 const id = ++count;

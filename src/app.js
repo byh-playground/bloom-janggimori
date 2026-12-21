@@ -7,7 +7,7 @@ import { initSound } from './sound.js';
 import { initRenderer } from './render.js';
 import { ART_ICONS } from './rig-art.js';
 import { initUI, renderUI } from './ui.js';
-import { startLocal, updateSimulationLanguage } from './runtime.js';
+import { startLocal, stopSimulation, updateSimulationLanguage } from './runtime.js';
 import { createOnlineLobby } from './online-lobby.js';
 
 let lobby;
@@ -36,7 +36,7 @@ async function play(mode) {
     history.pushState({ localMatch: true }, '', playAddress(mode));
     await enterGame();
 }
-export async function prepareGame(boot) {
+export async function prepareGame(boot, connection) {
     initPwa();
     initHome();
     $('menuVersion').textContent = $('version').textContent.trim();
@@ -49,8 +49,26 @@ export async function prepareGame(boot) {
         updateSimulationLanguage(language);
         renderUI();
     });
-    viewState.returnHome = home;
-    lobby = createOnlineLobby();
+    viewState.returnHome = connection ? () => connection.requestReturn() : home;
+    lobby = createOnlineLobby(connection);
+    if (connection) {
+        connection.signal.throwIfAborted();
+        connection.onDeactivate(async () => {
+            await lobby.dispose();
+            await stopSimulation();
+        });
+        if (connection.action === 'online') {
+            if (connection.party) await lobby.duel();
+            else {
+                await startLocal(true);
+                if (!connection.signal.aborted) lobby.open({ auto: true });
+            }
+        } else {
+            await startLocal(false, connection.action === 'raid', !tutorialCompleted());
+        }
+        boot.finish('scene');
+        return;
+    }
     $('menuStart').onclick = () => {
         $('modeDialog').showModal();
         $('modeSolo').focus();
