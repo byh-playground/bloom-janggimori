@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { format, resolveConfig } from 'prettier';
-import { MOTTO, titleMark } from '../src/title-mark.js';
+import { titleMotto, titleMark } from '../src/title-mark.js';
+import { setLocale } from '../src/i18n.js';
 import { buildPwa } from '../vendor/pwa-build.mjs';
 
+setLocale('ko');
 const avif = async (path) => 'data:image/avif;base64,' + (await readFile(path)).toString('base64');
 const [image, scene] = await Promise.all([
     avif('assets/app-icon.avif'),
@@ -36,7 +38,7 @@ try {
         ${general(867, 263, 52)}
         <g transform="translate(24 174)">
             ${titleMark().replace('<svg ', '<svg width="548" height="226" ')}
-            <text x="274" y="191" fill="white" font-family="sans-serif" text-anchor="middle" font-size="22" font-weight="900">${MOTTO}</text>
+            <text x="274" y="191" fill="white" font-family="sans-serif" text-anchor="middle" font-size="22" font-weight="900">${titleMotto()}</text>
         </g>
         </svg>`,
     );

@@ -524,3 +524,22 @@ body.showcase-mode #gameScreen .field {
         font-size: 13px;
     }
 }
+
+body.showcase-demo #mainMenu {
+    max-width: none;
+    background: #212b39;
+    pointer-events: none;
+}
+body.showcase-demo #mainMenu .menu-brand,
+body.showcase-demo #mainMenu .menu-actions {
+    display: none;
+}
+body.showcase-demo #mainMenu #showcaseHost {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(100%, calc(100dvh * 760 / 650));
+    height: auto;
+    border-radius: 0;
+    box-shadow: none;
+}

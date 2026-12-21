@@ -108,14 +108,14 @@ function recordLesson(event) {
     else if (battleLesson === 'watch' && (event.phase === 'shop' || event.phase === 'end'))
         battleLesson = 'done';
 }
-export function initTutorial() {
+export function initTutorial(requested = new URLSearchParams(location.search).has('tutorial')) {
     cancelCompletion();
     clearCoach();
     $('tutorialGoal').style.setProperty('--completion-duration', COMPLETION_DURATION_MS + 'ms');
     battleLesson = null;
     unsubscribe?.();
     unsubscribe = observePresentation(recordLesson);
-    viewState.tutorialActive = new URLSearchParams(location.search).has('tutorial');
+    viewState.tutorialActive = requested;
     $('tutorialExit').onclick = () => {
         persistTutorialCompletion();
         dismissTutorial();

@@ -1382,14 +1382,14 @@ export function initUI() {
 }
 export function startSession(
     resetTiming,
-    { side = 0, online = null, bossMode = false, submit, restart, hostMode } = {},
+    { side = 0, online = null, bossMode = false, submit, restart, hostMode, tutorial } = {},
 ) {
     cancelDrag();
     ShopFusion.clear();
     resetClock = resetTiming;
     viewState.online = online;
     setLocalSide(side);
-    initTutorial();
+    initTutorial(tutorial);
     if (bossMode || online || document.body.classList.contains('showcase-mode'))
         viewState.tutorialActive = false;
     configureSession(bossMode);

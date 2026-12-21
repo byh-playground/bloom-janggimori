@@ -12,6 +12,7 @@ await Promise.all(
         'src',
         'vendor',
         'assets',
+        'community',
         'manifest.webmanifest',
         'sw.js',
         'pwa',

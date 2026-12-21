@@ -153,49 +153,56 @@ function applyLanguage() {
     LOCALE.applyPage(document, PAGE);
     document.title = PAGE.documentTitle();
 }
-applyLanguage();
-LOCALE.observe(applyLanguage);
-initSplash();
-const splash = document.getElementById('splash');
-const boot = createBoot({
-    stages: [
-        { id: 'modules', weight: 15 },
-        { id: 'audio', weight: 20 },
-        { id: 'parts', weight: 20 },
-        { id: 'sprites', weight: 25 },
-        { id: 'boss', weight: 10 },
-        { id: 'scene', weight: 10 },
-    ],
-});
-const unbind = bindBootProgress(boot, {
-    progress: document.getElementById('bootProgress'),
-    label: document.getElementById('bootStatus'),
-    labels: {
-        modules: PAGE.bootPreparing(),
-        audio: PAGE.bootAudio(),
-        parts: PAGE.bootParts(),
-        sprites: PAGE.bootSprites(),
-        boss: PAGE.bootBoss(),
-        scene: PAGE.bootScene(),
-    },
-    done: PAGE.bootDone(),
-});
-try {
-    boot.begin('modules');
-    const { prepareGame } = await import('./app.js');
-    boot.finish('modules');
-    await prepareGame(boot);
-    boot.complete();
-    await yieldFrame();
-    splash.hidden = true;
-} catch (error) {
-    console.error(error);
-    boot.fail(error);
-    document.getElementById('bootStatus').textContent =
-        error.message === 'WebGL 2 required' ? PAGE.bootWebglError() : PAGE.bootLoadError();
-    const retry = document.getElementById('bootRetry');
-    retry.hidden = false;
-    retry.onclick = () => location.reload();
-} finally {
-    unbind();
+export async function startGame(connection) {
+    applyLanguage();
+    LOCALE.observe(applyLanguage);
+    initSplash();
+    const splash = document.getElementById('splash');
+    const boot = createBoot({
+        stages: [
+            { id: 'modules', weight: 15 },
+            { id: 'audio', weight: 20 },
+            { id: 'parts', weight: 20 },
+            { id: 'sprites', weight: 25 },
+            { id: 'boss', weight: 10 },
+            { id: 'scene', weight: 10 },
+        ],
+    });
+    const unbind = bindBootProgress(boot, {
+        progress: document.getElementById('bootProgress'),
+        label: document.getElementById('bootStatus'),
+        labels: {
+            modules: PAGE.bootPreparing(),
+            audio: PAGE.bootAudio(),
+            parts: PAGE.bootParts(),
+            sprites: PAGE.bootSprites(),
+            boss: PAGE.bootBoss(),
+            scene: PAGE.bootScene(),
+        },
+        done: PAGE.bootDone(),
+    });
+    try {
+        boot.begin('modules');
+        const { prepareGame } = await import('./app.js');
+        boot.finish('modules');
+        await prepareGame(boot, connection);
+        boot.complete();
+        await yieldFrame();
+        splash.hidden = true;
+        if (connection && !connection.party) connection.ready();
+    } catch (error) {
+        if (connection) {
+            if (!connection.signal.aborted) throw error;
+            return;
+        }
+        console.error(error);
+        boot.fail(error);
+        document.getElementById('bootStatus').textContent =
+            error.message === 'WebGL 2 required' ? PAGE.bootWebglError() : PAGE.bootLoadError();
+        const retry = document.getElementById('bootRetry');
+        retry.hidden = false;
+        retry.onclick = () => location.reload();
+    } finally {
+        unbind();
+    }
 }

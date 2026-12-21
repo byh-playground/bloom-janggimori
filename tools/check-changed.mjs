@@ -1,5 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+const require = createRequire(import.meta.url);
 
 const base = process.env.BASE_SHA;
 if (!base || !/^[0-9a-f]{40}$/.test(base)) {
@@ -20,7 +23,10 @@ const eslint = changed.filter((file) => /\.(js|mjs|cjs|html?)$/i.test(file));
 
 function check(command, args) {
     if (args.length === 0) return;
-    execFileSync('npm', ['exec', '--', command, ...args], { stdio: 'inherit' });
+    const manifest = require.resolve(command + '/package.json');
+    const { bin } = require(manifest);
+    const cli = resolve(dirname(manifest), typeof bin === 'string' ? bin : bin[command]);
+    execFileSync(process.execPath, [cli, ...args], { stdio: 'inherit' });
 }
 if (prettier.length) check('prettier', ['--check', '--ignore-unknown', ...prettier]);
 if (eslint.length) check('eslint', ['--no-warn-ignored', ...eslint]);

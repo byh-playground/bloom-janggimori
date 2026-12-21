@@ -8,6 +8,7 @@ import { LOCALE } from './i18n.js';
 
 const M = LOCALE.messages({
     mainMenu: { ko: '메인으로', en: 'Main Menu' },
+    hall: { ko: '대기방으로', en: 'Return to hall' },
     reconnectFailed: {
         ko: '상대와 다시 연결하지 못했어요.',
         en: 'Could not reconnect to your opponent.',
@@ -35,7 +36,8 @@ const M = LOCALE.messages({
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-export async function startOnlineRuntime(room, { autoMatch = false, entry = {} } = {}) {
+export async function startOnlineRuntime(room, { autoMatch = false, entry = {}, party } = {}) {
+    let announced = false;
     const screen = $('gameScreen');
     const dialog = $('connectionDialog');
     const timing = { ...entry, runtimeAtMs: performance.now() };
@@ -83,6 +85,7 @@ export async function startOnlineRuntime(room, { autoMatch = false, entry = {} }
         if (disposed || failure) return;
         failure = reason;
         record('failed', reason);
+        if (party && !announced) void party.requestReturn();
         invalidate();
     };
     const healthy = () =>
@@ -92,19 +95,20 @@ export async function startOnlineRuntime(room, { autoMatch = false, entry = {} }
         if (disposed) return;
         disposed = true;
         network?.close();
-        void stopSimulation(epoch);
+        const closing = stopSimulation(epoch);
         unsubscribeRoom?.();
         unsubscribeApp?.();
         room.close();
         window.removeEventListener('pagehide', dispose);
+        return closing;
     }
     function leave(again = false) {
         if (disposed || screen.inert) return;
         // Reliable app channel carries intentional leave, not a fabricated battle win.
         room.app.send(encoder.encode('leave'));
         screen.inert = true;
-        setTimeout(() => {
-            dispose();
+        setTimeout(async () => {
+            await dispose();
             viewState.returnHome(again && autoMatch);
         }, 150);
     }
@@ -125,7 +129,7 @@ export async function startOnlineRuntime(room, { autoMatch = false, entry = {} }
         },
         exit: () => leave(),
         again: () => leave(true),
-        againLabel: autoMatch ? $('connectionRetry').textContent : M.mainMenu(),
+        againLabel: party ? M.hall() : autoMatch ? $('connectionRetry').textContent : M.mainMenu(),
     };
 
     let unsubscribeRoom;
@@ -198,6 +202,10 @@ export async function startOnlineRuntime(room, { autoMatch = false, entry = {} }
             invalidate();
         }
         if (phase === 'playing') {
+            if (party && !announced && session.tick > 0) {
+                announced = true;
+                party.ready();
+            }
             timing.inputEnabledAtMs ??= performance.now();
             if (dialog.open) dialog.close();
             return;

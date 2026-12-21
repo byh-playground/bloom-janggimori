@@ -15,7 +15,10 @@ const options = {
     locales: ['ko', 'en'],
     fallback: 'en',
     storageKey: 'bloom-janggimori:locale',
-    isolated: BROWSER && new URLSearchParams(location.search).has('debug'),
+    isolated:
+        BROWSER &&
+        (new URLSearchParams(location.search).has('debug') ||
+            new URLSearchParams(location.search).has('showcaseDemo')),
     ...(BROWSER
         ? { storage: guardedStorage() }
         : {
