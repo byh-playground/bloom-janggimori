@@ -134,8 +134,10 @@ try {
             };
         });
     });
+    const release = JSON.parse(await readFile(join(out, 'gamekit-release.json'), 'utf8'));
     for (const name of ['entry', 'app', 'preview']) {
-        const path = './src/' + name + '.js';
+        const path = './' + release.entries['src/' + name + '.js'];
+        assert.ok(path.startsWith('./gamekit-app/'));
         assert.deepEqual(
             preloads.find((item) => item.path === path),
             {

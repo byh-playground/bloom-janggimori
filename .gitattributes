@@ -1,0 +1,2 @@
+vendor/browser-* text eol=lf
+src/community/* text eol=lf
