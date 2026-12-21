@@ -26,7 +26,7 @@ await bootCommunityGame({
         { id: 'raid', surface: 'game' },
         { id: 'online', surface: 'game', party: true },
     ],
-    async load(connection) {
+    async load(connection, importGame) {
         if (
             !connection &&
             window.parent !== window &&
@@ -36,7 +36,7 @@ await bootCommunityGame({
             const { startPreview } = await import('./preview.js');
             return startPreview();
         }
-        const { startGame } = await import('./entry.js');
+        const { startGame } = await importGame();
         if (!connection?.signal.aborted) await startGame(connection);
     },
 });

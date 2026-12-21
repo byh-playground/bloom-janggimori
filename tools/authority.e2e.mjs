@@ -119,6 +119,32 @@ try {
         await frame.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())),
         false,
     );
+    const preloads = await frame.evaluate(() => {
+        const map = JSON.parse(document.querySelector('script[type="importmap"]').textContent);
+        return [...document.querySelectorAll('link[rel="modulepreload"]')].map((link) => {
+            const href = link.getAttribute('href');
+            const path = href.split('?')[0];
+            return {
+                path,
+                entry: link.hasAttribute('data-community-entry'),
+                stamped:
+                    map.imports[path] === href &&
+                    !!link.integrity &&
+                    map.integrity[href] === link.integrity,
+            };
+        });
+    });
+    for (const name of ['entry', 'app', 'preview']) {
+        const path = './src/' + name + '.js';
+        assert.deepEqual(
+            preloads.find((item) => item.path === path),
+            {
+                path,
+                entry: name === 'entry',
+                stamped: true,
+            },
+        );
+    }
     await embedded.close();
 
     await verifyLocaleAndLayout(browser, pages);
