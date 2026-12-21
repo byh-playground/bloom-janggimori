@@ -171,6 +171,9 @@ export async function verifyLocaleAndLayout(browser, pages) {
             '1',
         );
 
+        // The completion notice uses five seconds of wall time. At high battle
+        // speed the next round may finish before the notice expires.
+        await page.locator('#tutorialGoal').waitFor({ state: 'hidden', timeout: 7000 });
         await page.locator('#start:enabled').press('Enter');
         await waitForShop(page, 3);
         assert.equal(await page.locator('#tutorialGoal').isHidden(), true);
