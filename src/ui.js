@@ -1370,6 +1370,10 @@ window.__game = {
     placementGuideOptions() {
         return deploymentOptions(get(selection), visibleOcc())?.length ?? 0;
     },
+    async startOnlineRuntime(room, options) {
+        const runtime = await import('./online-runtime.js');
+        return runtime.startOnlineRuntime(room, options);
+    },
 };
 export function initUI() {
     initArenaTheme(ART_ICONS);
