@@ -1,9 +1,9 @@
+import { actions } from './community/actions.js';
 import { bootCommunityGame } from './community/bridge.js';
 
 // Loading the building must not create the game, a Worker or a matchmaking request.
 await bootCommunityGame({
     showcase: {
-        src: './?showcaseDemo=1',
         title: { ko: '장기모리 · 자동 전투', en: 'Janggimori · Auto battle' },
         tips: [
             {
@@ -19,13 +19,8 @@ await bootCommunityGame({
                 en: 'Play the AI or a 12-boss raid solo, or enter together for a private duel.',
             },
         ],
-        ready: (win) => win.document.body?.dataset.showcaseReady === 'true',
     },
-    actions: [
-        { id: 'solo', surface: 'game' },
-        { id: 'raid', surface: 'game' },
-        { id: 'online', surface: 'game', party: true },
-    ],
+    actions,
     async load(connection, importGame) {
         if (
             !connection &&

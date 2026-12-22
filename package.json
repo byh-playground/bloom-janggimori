@@ -9,14 +9,14 @@
         "serve": "npm run build:game && python3 -m http.server 8000 --directory dist",
         "build:game": "node tools/stage-game.mjs",
         "format": "prettier --write .",
-        "check": "node tools/check-gamekit.mjs && prettier --check . && eslint .",
-        "check:changed": "node tools/check-gamekit.mjs && node tools/check-changed.mjs",
+        "check": "node tools/check-community-actions.mjs && node tools/check-gamekit.mjs && node tools/verify-community-sdk.mjs && prettier --check . && eslint .",
+        "check:changed": "node tools/check-gamekit.mjs && node tools/verify-community-sdk.mjs && node tools/check-changed.mjs",
         "generate:units": "node tools/unit-atlas.mjs",
         "generate:bosses": "node tools/boss-atlas.mjs",
         "generate:pwa": "node tools/pwa.mjs",
         "check:pwa": "node tools/pwa.mjs --check",
         "study:tps": "node tools/tick-rate-study.mjs",
-        "test": "node tools/online-shop-authority.test.mjs && node tools/authority.e2e.mjs"
+        "test": "node tools/check-version.mjs && node tools/online-shop-authority.test.mjs && node tools/authority.e2e.mjs"
     },
     "devDependencies": {
         "@eslint/js": "9.39.5",
@@ -28,5 +28,5 @@
         "pngjs": "7.0.0",
         "prettier": "3.9.10"
     },
-    "version": "0.31.12"
+    "version": "0.31.13"
 }

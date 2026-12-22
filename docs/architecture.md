@@ -10,6 +10,7 @@
 
 - 기존 v0.12 목업과 GameKit 이관 후보의 Chromium 고정 시드 5종을 동일한 구매·배치 정책으로 비교한다. 각 결과의 종료 라운드, 승자, 틱 수가 일치해야 한다.
 - 모바일 390×844 HTTP 진입, 구매·배치·스킨 전환·4배속 전투·한 화면 UX를 확인한다. 실제 기기 검증은 별도다.
+- 현재 브라우저 검증은 `npm test`의 번들본 authority 스위트(`tools/authority.e2e.mjs` + worker-duel·locale-layout)와 `tools/online-shop-authority.test.mjs`다. 원본 서빙 + `import('/src/...')` 방식의 옛 스위트(browser·online·raid-render·round-report·arena-layout·audio e2e)는 2026-12-22 폐기했다: 원본 서빙은 생성물인 `src/simulation-assets.js`가 없어 부팅부터 실패하고, 스위트가 쓰는 넓은 `window.__game` 테스트 API(reset·unit·king·step 등)와 모듈 직접 import 50건은 권위 분리 이후 제거된 표면이라, 이관하려면 내부 API를 배포 번들에 다시 노출해야 했다. 번들본을 검증하는 척하는 고아 스위트를 남기지 않는다.
 - 2026-12-14 이관 후보 c2fb1d430d77fcdc0d00b3c9d6ace608047268d6: 브라우저 시나리오 통과. 시드 11/22/33/44/55의 종료 라운드 14/7/9/6/6, 승자 1/0/1/1/1, 틱 2771/1288/1695/1192/1187로 원본과 일치. 정적 검사까지 통과한 후 PR #1을 병합했다.
 
 ## WebGL 2 스프라이트 렌더링

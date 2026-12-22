@@ -23,5 +23,5 @@ export async function startPreview() {
     if (!host) return;
     window.addEventListener('pagehide', () => void stopSimulation(epoch), { once: true });
     document.getElementById('splash').hidden = true;
-    document.body.dataset.showcaseReady = 'true';
+    document.documentElement.dataset.showcaseReady = '1';
 }
