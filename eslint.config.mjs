@@ -9,6 +9,7 @@ export default [
             '**/dist/**',
             '**/build/**',
             '**/vendor/**',
+            'src/community/browser-loader.js',
             'sw.js',
             '**/third_party/**',
             '**/*.min.js',

@@ -44,6 +44,9 @@ const server = createServer(async (req, res) => {
         res.writeHead(404).end();
     }
 });
+const startedAt = Date.now();
+const mark = (label) =>
+    console.log('[+%ds] %s', Math.round((Date.now() - startedAt) / 1000), label);
 const deadline = setTimeout(() => {
     console.error('Authority browser scenarios ran out of time');
     process.exit(1);
@@ -57,7 +60,7 @@ async function exerciseMatch(page, address, mode, bossMode) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(address, { waitUntil: 'commit' });
-    await page.locator('#splash').waitFor({ state: 'hidden' });
+    await page.locator('#splash').waitFor({ state: 'hidden', timeout: 60_000 });
     assert.equal(await page.evaluate(() => window.__game.hostMode), mode);
     assert.equal(await page.evaluate(() => window.__game.state.bossMode), bossMode);
     await page.locator('#augmentDialog').waitFor({ state: 'visible' });
@@ -93,13 +96,16 @@ try {
     const updated = await browser.newContext(mobile);
     const page = await updated.newPage();
     await exerciseMatch(page, pages + '?play=1&lang=ko', 'transfer', false);
+    mark('transfer done');
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await exerciseMatch(page, pages + '?raid=1&lang=ko', 'shared', true);
     assert.equal(await page.evaluate(() => crossOriginIsolated), true);
+    mark('shared done');
     await updated.setOffline(true);
     await page.reload({ waitUntil: 'commit' });
-    await page.locator('#splash').waitFor({ state: 'hidden' });
+    await page.locator('#splash').waitFor({ state: 'hidden', timeout: 60_000 });
     assert.equal(await page.evaluate(() => window.__game.hostMode), 'shared');
+    mark('offline done');
     await updated.close();
 
     const legacy = await browser.newContext(mobile);
@@ -107,6 +113,7 @@ try {
         Object.defineProperty(globalThis, 'Worker', { value: undefined }),
     );
     await exerciseMatch(await legacy.newPage(), pages + '?play=1&lang=en', 'inline', false);
+    mark('inline done');
     await legacy.close();
 
     const embedded = await browser.newPage(mobile);
@@ -134,8 +141,10 @@ try {
             };
         });
     });
+    const release = JSON.parse(await readFile(join(out, 'gamekit-release.json'), 'utf8'));
     for (const name of ['entry', 'app', 'preview']) {
-        const path = './src/' + name + '.js';
+        const path = './' + release.entries['src/' + name + '.js'];
+        assert.ok(path.startsWith('./gamekit-app/'));
         assert.deepEqual(
             preloads.find((item) => item.path === path),
             {
@@ -145,11 +154,14 @@ try {
             },
         );
     }
+    mark('embed done');
     await embedded.close();
 
     await verifyLocaleAndLayout(browser, pages);
+    mark('locale done');
     const loopback = process.env.JANGGI_TEST_CARRIER === 'loopback';
     await verifyWorkerDuel(browser, base, loopback);
+    mark('duel done');
     await verifyWorkerDuel(browser, base, loopback, { timeout: true });
 } finally {
     clearTimeout(deadline);

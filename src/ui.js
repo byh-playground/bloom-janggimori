@@ -1361,6 +1361,19 @@ window.__game = {
     get localSide() {
         return localSide;
     },
+    get selection() {
+        return selection;
+    },
+    get placementId() {
+        return placementId;
+    },
+    placementGuideOptions() {
+        return deploymentOptions(get(selection), visibleOcc())?.length ?? 0;
+    },
+    async startOnlineRuntime(room, options) {
+        const runtime = await import('./online-runtime.js');
+        return runtime.startOnlineRuntime(room, options);
+    },
 };
 export function initUI() {
     initArenaTheme(ART_ICONS);

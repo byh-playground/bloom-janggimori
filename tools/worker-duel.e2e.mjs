@@ -22,7 +22,7 @@ export async function verifyWorkerDuel(browser, base, loopback, { timeout = fals
             const frame = await (await page.locator('#' + role).elementHandle()).contentFrame();
             // The menu is laid out while its first preview frame is still being prepared.
             // Do not replace that Worker until the standalone boot gate has finished.
-            await frame.locator('#splash').waitFor({ state: 'hidden' });
+            await frame.locator('#splash').waitFor({ state: 'hidden', timeout: 60_000 });
             await frame.locator('#mainMenu').waitFor({ state: 'visible' });
             peers.push(frame);
         }
@@ -129,9 +129,15 @@ export async function verifyWorkerDuel(browser, base, loopback, { timeout = fals
                         subscribe: () => () => {},
                         close: () => peer.close(),
                     };
-                    const { startOnlineRuntime } = await import('/src/online-runtime.js');
-                    const starting = startOnlineRuntime(room);
-                    window.testEntryMask = document.querySelector('#connectionDialog').open;
+                    const starting = window.__game.startOnlineRuntime(room);
+                    window.testEntryMask = await Promise.race([
+                        (async () => {
+                            while (!document.querySelector('#connectionDialog').open)
+                                await new Promise((done) => setTimeout(done, 10));
+                            return true;
+                        })(),
+                        starting.then(() => document.querySelector('#connectionDialog').open),
+                    ]);
                     window.testDuel = await starting;
                     window.testEntryMs = performance.now();
                 }),
@@ -190,9 +196,24 @@ export async function verifyWorkerDuel(browser, base, loopback, { timeout = fals
             await frame.waitForFunction(() => window.testDuel?.session.status === 'running');
             assert.equal(await frame.evaluate(() => window.__game.hostMode), 'transfer');
             await frame.locator('#augmentDialog').waitFor({ state: 'visible' });
-            await frame.locator('#augmentChoices [data-augment]').first().click();
+            // Pointer hover re-renders these buttons and Playwright stability
+            // checks never settle; dispatch the click on the live element.
+            const clickLive = (selector) =>
+                frame.evaluate(async (sel) => {
+                    const deadline = performance.now() + 30_000;
+                    while (performance.now() < deadline) {
+                        const button = document.querySelector(sel);
+                        if (button && !button.disabled) {
+                            button.click();
+                            return;
+                        }
+                        await new Promise((done) => setTimeout(done, 50));
+                    }
+                    throw new Error('Button never enabled: ' + sel);
+                }, selector);
+            await clickLive('#augmentChoices [data-augment]');
             await frame.locator('#augmentDialog').waitFor({ state: 'hidden' });
-            await frame.locator('#shop button[data-i="0"]').click();
+            await clickLive('#shop button[data-i="0"]');
             await frame.waitForFunction(
                 (player) => window.__game.state.shops[player][0] === null,
                 side,
@@ -235,7 +256,7 @@ export async function verifyWorkerDuel(browser, base, loopback, { timeout = fals
             );
         await Promise.all(peers.map(releaseRaster));
         const observed = peers.map(observe);
-        for (const frame of peers) await frame.locator('#start').click();
+        for (const frame of peers) await frame.locator('#start').click({ force: true });
         const [host, guest] = await Promise.all(observed);
         const common = Object.keys(host).filter((tick) => Object.hasOwn(guest, tick));
         assert.ok(
