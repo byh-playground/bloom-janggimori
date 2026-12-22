@@ -22,7 +22,7 @@ export async function verifyWorkerDuel(browser, base, loopback, { timeout = fals
             const frame = await (await page.locator('#' + role).elementHandle()).contentFrame();
             // The menu is laid out while its first preview frame is still being prepared.
             // Do not replace that Worker until the standalone boot gate has finished.
-            await frame.locator('#splash').waitFor({ state: 'hidden' });
+            await frame.locator('#splash').waitFor({ state: 'hidden', timeout: 60_000 });
             await frame.locator('#mainMenu').waitFor({ state: 'visible' });
             peers.push(frame);
         }

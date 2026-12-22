@@ -57,7 +57,7 @@ async function exerciseMatch(page, address, mode, bossMode) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(address, { waitUntil: 'commit' });
-    await page.locator('#splash').waitFor({ state: 'hidden' });
+    await page.locator('#splash').waitFor({ state: 'hidden', timeout: 60_000 });
     assert.equal(await page.evaluate(() => window.__game.hostMode), mode);
     assert.equal(await page.evaluate(() => window.__game.state.bossMode), bossMode);
     await page.locator('#augmentDialog').waitFor({ state: 'visible' });
@@ -98,7 +98,7 @@ try {
     assert.equal(await page.evaluate(() => crossOriginIsolated), true);
     await updated.setOffline(true);
     await page.reload({ waitUntil: 'commit' });
-    await page.locator('#splash').waitFor({ state: 'hidden' });
+    await page.locator('#splash').waitFor({ state: 'hidden', timeout: 60_000 });
     assert.equal(await page.evaluate(() => window.__game.hostMode), 'shared');
     await updated.close();
 

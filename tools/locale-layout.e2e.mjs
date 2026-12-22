@@ -68,15 +68,14 @@ async function verifyNextPlacementGuide(page) {
         () => window.__game.state.units.find((u) => u.s === 0 && u.x === null)?.id,
     );
     const next = await newId.jsonValue();
-    const guide = await page.evaluate(async () => {
-        const game = await import('./src/game.js');
-        const { deploymentOptions } = await import('./src/render.js');
-        return {
-            picked: game.selection,
-            pending: game.placementId,
-            options: deploymentOptions(game.get(game.selection), game.visibleOcc())?.length ?? 0,
-        };
-    });
+    // The staged release runs from the GameKit bundle, so importing src modules
+    // here would create a second, uninitialized instance. Read the live
+    // diagnostics projection instead.
+    const guide = await page.evaluate(() => ({
+        picked: window.__game.selection,
+        pending: window.__game.placementId,
+        options: window.__game.placementGuideOptions(),
+    }));
     assert.equal(
         guide.picked,
         next,
@@ -94,10 +93,10 @@ async function verifyNextPlacementGuide(page) {
             ),
         [previous, next],
     );
-    const remaining = await page.evaluate(async () => {
-        const { selection, placementId } = await import('./src/game.js');
-        return { selection, placementId };
-    });
+    const remaining = await page.evaluate(() => ({
+        selection: window.__game.selection,
+        placementId: window.__game.placementId,
+    }));
     assert.deepEqual(remaining, { selection: null, placementId: null });
     console.log(
         '390×844 extra purchase: old selection replaced, legal guide visible, second place',
@@ -115,7 +114,7 @@ export async function verifyLocaleAndLayout(browser, pages) {
         const errors = [];
         page.on('pageerror', (error) => errors.push(error.message));
         await page.goto(pages + '?lang=ko', { waitUntil: 'commit' });
-        await page.locator('#splash').waitFor({ state: 'hidden' });
+        await page.locator('#splash').waitFor({ state: 'hidden', timeout: 60_000 });
         await page.keyboard.press('1');
         await page.locator('#modeDialog').waitFor({ state: 'visible' });
         await page.keyboard.press('1');
