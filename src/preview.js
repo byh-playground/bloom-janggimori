@@ -1,4 +1,5 @@
 import { createBoot } from '../vendor/boot.js';
+import { bindShowcasePause } from './community/bridge.js';
 import { initRenderer } from './render.js';
 import { launchSimulation, stopSimulation, switchArena } from './runtime.js';
 
@@ -21,6 +22,11 @@ export async function startPreview() {
         { showcaseOnly: true },
     );
     if (!host) return;
+    // Pause convention: the host pauses this demo while the panel is closed.
+    // showcasePaused() reads the flag each frame, so the worker clock and
+    // board rendering stop; binding also pauses immediately when the demo
+    // booted behind a closed panel.
+    bindShowcasePause({ pause() {}, resume() {} });
     window.addEventListener('pagehide', () => void stopSimulation(epoch), { once: true });
     document.getElementById('splash').hidden = true;
     document.documentElement.dataset.showcaseReady = '1';
