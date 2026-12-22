@@ -14,7 +14,10 @@ export function initShowcase(sendScene) {
     previousMs = performance.now();
 }
 export function showcasePaused() {
-    return !!document.querySelector('dialog[open]');
+    return (
+        !!document.querySelector('dialog[open]') ||
+        document.documentElement.dataset.showcasePaused === '1'
+    );
 }
 export function updateShowcase(nowMs, paused) {
     if (current < 0) return;
